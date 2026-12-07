@@ -225,7 +225,7 @@ func (u *Routes) RemoveNote(ctx context.Context, id string, stopID, noteID int64
 }
 
 // MoveStop returns the source and the target route after the move.
-func (u *Routes) MoveStop(ctx context.Context, id string, stopID int64, targetID string) (changed []domain.Route, err error) {
+func (u *Routes) MoveStop(ctx context.Context, id string, stopID int64, targetID string, after *int64) (changed []domain.Route, err error) {
 	err = u.repo.Atomic(ctx, func(tx Tx) error {
 		// Lock both in a fixed order, so that two opposite moves cannot block each other.
 		locked := map[string]domain.Route{}
@@ -238,14 +238,14 @@ func (u *Routes) MoveStop(ctx context.Context, id string, stopID int64, targetID
 		}
 		source, target := locked[id], locked[targetID]
 		beforeSource, beforeTarget := snapshot(source), snapshot(target)
-		if target.Settings.AutoOptimize {
+		if target.Settings.AutoOptimize || after != nil {
 			for _, d := range source.Destinations {
 				if d.ID == stopID {
 					u.survey(ctx, &target, d)
 				}
 			}
 		}
-		if err := source.MoveStopTo(stopID, &target); err != nil {
+		if err := source.MoveStopTo(stopID, &target, after); err != nil {
 			return err
 		}
 		if err := u.save(ctx, tx, beforeSource, &source); err != nil {
@@ -265,7 +265,7 @@ func (u *Routes) remove(tx Tx, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := r.CheckRemovable(); err != nil {
+	if err := r.CheckUnlocked(); err != nil {
 		return err
 	}
 	return tx.Delete(id)
@@ -314,7 +314,6 @@ const (
 	BulkOptimize  BulkAction = "optimize"
 	BulkReverse   BulkAction = "reverse"
 	BulkMerge     BulkAction = "merge"
-	BulkUnlink    BulkAction = "unlink"
 	BulkRefresh   BulkAction = "refresh"
 )
 
@@ -372,12 +371,13 @@ func (u *Routes) bulkOne(ctx context.Context, tx Tx, action BulkAction, id strin
 		switch action {
 		case BulkDispatch:
 			err = r.Dispatch(u.today())
-		case BulkUnlink:
-			err = r.Unlink()
 		case BulkRefresh:
-			// Asked for again from the router: the map may have been rebuilt.
-			r.Roads = nil
-			u.survey(ctx, &r)
+			err = r.CheckUnlocked()
+			if err == nil {
+				// Asked for again from the router: the map may have been rebuilt.
+				r.Roads = nil
+				u.survey(ctx, &r)
+			}
 		case BulkOptimize:
 			u.survey(ctx, &r)
 			err = r.Reoptimize()

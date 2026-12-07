@@ -2,7 +2,6 @@
 package domain
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -11,13 +10,26 @@ import (
 // Field is a value the user names themselves.
 type Field struct{ Name, Value string }
 
-// Break is a pause: taken at the first destination the driver leaves at or after From
-// (minutes from midnight of the route date).
-type Break struct{ From, Minutes int }
+// What a break is counted from.
+const (
+	AfterElapsed = "elapsed" // minutes since the start of the route
+	AfterTravel  = "travel"  // minutes spent driving
+	AfterStop    = "stop"    // the number of the destination
+)
+
+// Break is a rule: a pause of Minutes once After is reached, again every After more, Repeats
+// times in all. It is taken before leaving the first destination where that is so.
+type Break struct {
+	Type    string
+	After   int
+	Minutes int
+	Repeats int
+}
 
 const (
-	maxFields = 20
-	maxBreaks = 3
+	maxFields  = 20
+	maxBreaks  = 3
+	maxRepeats = 10
 )
 
 // mergeFields sets the changed fields, keeping the order; an empty value removes a field.
@@ -54,18 +66,19 @@ func mergeFields(current, changes []Field) ([]Field, error) {
 
 func checkBreaks(breaks []Break) error {
 	if len(breaks) > maxBreaks {
-		return RuleError("At most three breaks")
+		return RuleError("At most three break rules")
 	}
 	for _, b := range breaks {
-		if b.From < 0 || b.From > 24*60-1 || b.Minutes < 1 || b.Minutes > 8*60 {
-			return RuleError("A break lasts from 1 minute to 8 hours and starts within the day")
+		switch {
+		case b.Type != AfterElapsed && b.Type != AfterTravel && b.Type != AfterStop:
+			return RuleError("Unknown kind of break")
+		case b.After < 1 || b.After > 24*60:
+			return RuleError("A break needs to come after something")
+		case b.Minutes < 1 || b.Minutes > 8*60:
+			return RuleError("A break lasts from 1 minute to 8 hours")
+		case b.Repeats < 1 || b.Repeats > maxRepeats:
+			return RuleError("A break repeats from 1 to 10 times")
 		}
 	}
 	return nil
-}
-
-func sortedBreaks(breaks []Break) []Break {
-	out := append([]Break{}, breaks...)
-	slices.SortStableFunc(out, func(a, b Break) int { return cmp.Compare(a.From, b.From) })
-	return out
 }

@@ -27,16 +27,15 @@ interface Store {
   reverseMany: (ids: string[]) => void
   duplicateStop: (id: string, stopId: number) => void
   makeStart: (id: string, stopId: number) => void
-  moveStopToRoute: (id: string, stopId: number, routeId: string) => void
+  /** `after` puts the stop right after that destination of the other route. */
+  moveStopToRoute: (id: string, stopId: number, routeId: string, after?: number) => void
   /** Resolves to the id of the new stop. */
   addStop: (id: string, stop: NewStop) => Promise<number | null>
   editStop: (id: string, stopId: number, patch: StopPatch) => void
   removeStops: (id: string, stopIds: number[]) => void
   setVisitStatus: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) => void
-  /** Moves the stops of the other routes into the first one. Resolves to its id. */
-  merge: (ids: string[]) => Promise<string | null>
-  /** Stops the routes from being reordered on their own. */
-  unlink: (ids: string[]) => void
+  /** Makes a new route out of these; the first one gives it its start, assignments and settings. */
+  merge: (ids: string[]) => void
   /** Asks the road server about the routes again. */
   refreshRoads: (ids: string[]) => void
   repeat: (id: string, everyDays: number, times: number) => void
@@ -151,7 +150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       reverseMany: (ids: string[]) => void send(() => api.bulk('reverse', ids), (result) => replace(result.routes)),
       duplicateStop: (id: string, stopId: number) => void send(() => api.duplicateStop(id, stopId), (r) => replace([r])),
       makeStart: (id: string, stopId: number) => void send(() => api.makeStart(id, stopId), (r) => replace([r])),
-      moveStopToRoute: (id: string, stopId: number, routeId: string) => void send(() => api.moveStop(id, stopId, routeId), replace),
+      moveStopToRoute: (id: string, stopId: number, routeId: string, after?: number) => void send(() => api.moveStop(id, stopId, routeId, after), replace),
       addStop: async (id: string, stop: NewStop) => {
         const known = new Set(current.current.find((r) => r.id === id)?.destinations.map((d) => d.id))
         const route = await send(() => api.addStop(id, stop), (r) => replace([r]))
@@ -172,18 +171,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       setVisitStatus: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) =>
         one(id, (r) => applyVisitStatus(r, stopId, status, times), () => api.setVisitStatus(id, stopId, status, times)),
-      merge: async (ids: string[]) => {
-        const result = await send(
-          () => api.bulk('merge', ids),
-          (done) => {
-            const gone = new Set(done.removed)
-            set((all) => all.filter((r) => !gone.has(r.id)))
-            replace(done.routes)
-          },
-        )
-        return result?.routes[0]?.id ?? null
-      },
-      unlink: (ids: string[]) => void send(() => api.bulk('unlink', ids), (result) => replace(result.routes)),
+      merge: (ids: string[]) => void send(() => api.bulk('merge', ids), (result) => set((all) => [...result.routes, ...all])),
       refreshRoads: (ids: string[]) => void send(() => api.bulk('refresh', ids), (result) => replace(result.routes)),
       repeat: (id: string, everyDays: number, times: number) =>
         void send(() => api.repeat(id, everyDays, times), (copies) => set((all) => [...copies, ...all])),

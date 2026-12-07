@@ -10,7 +10,7 @@ import (
 	"routeplanner/internal/domain"
 )
 
-// merge moves the stops of all routes into the first and removes the rest.
+// merge makes one new route out of the given ones, which stay.
 func (u *Routes) merge(ctx context.Context, ids []string) (result BulkResult, err error) {
 	err = u.repo.Atomic(ctx, func(tx Tx) error {
 		result = BulkResult{}
@@ -31,28 +31,28 @@ func (u *Routes) merge(ctx context.Context, ids []string) (result BulkResult, er
 		for i, id := range ids {
 			routes[i] = found[id]
 		}
-		merged, err := domain.Merge(routes)
+		id, err := tx.NewRouteID()
 		if err != nil {
 			return err
 		}
-		if merged.Settings.AutoOptimize {
-			// The roads between stops of different routes are only learnt now.
-			u.survey(ctx, &merged)
-			if err := merged.Reoptimize(); err != nil {
-				return err
-			}
-		}
-		if err := u.save(ctx, tx, snapshot(routes[0]), &merged); err != nil {
+		merged, err := domain.Merge(routes, id, "Merged Route "+u.now().Format("Jan 2, 2006 3:04 PM"), u.timestamp())
+		if err != nil {
 			return err
 		}
-		result.Routes = []domain.Route{merged}
-		for _, id := range ids[1:] {
-			if err := tx.Delete(id); err != nil {
+		for i := range merged.Destinations {
+			if merged.Destinations[i].ID, err = tx.NewStopID(); err != nil {
 				return err
 			}
-			result.Removed = append(result.Removed, id)
 		}
-		return nil
+		// The roads between stops of different routes are only learnt now.
+		u.survey(ctx, &merged)
+		if err := merged.Reoptimize(); err != nil {
+			return err
+		}
+		u.settle(ctx, &merged)
+		merged.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: fmt.Sprintf("Merged from %d routes", len(ids))}}
+		result.Routes = []domain.Route{merged}
+		return tx.Insert(merged)
 	})
 	return result, err
 }
@@ -95,17 +95,36 @@ func (u *Routes) Repeat(ctx context.Context, id string, everyDays, times int) (c
 
 const maxInsertions = 5
 
-// Insertions finds the routes of a day that would take a new stop most cheaply, best first.
-func (u *Routes) Insertions(ctx context.Context, date string, lat, lng float64) ([]domain.Insertion, error) {
+// StopRef names a destination that is already on a route.
+type StopRef struct {
+	RouteID string
+	StopID  int64
+}
+
+// Insertions finds the routes of a day that would take a destination most cheaply, best first.
+// It is a new one at the point, or one being moved away from the route it is on.
+func (u *Routes) Insertions(ctx context.Context, date string, lat, lng float64, moving *StopRef) ([]domain.Insertion, error) {
 	routes, err := u.repo.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// No stored stop has this id, so its roads cannot be taken for another's.
 	stop := domain.NewDestination(-1, "New", "", lat, lng)
+	if moving != nil {
+		source, err := u.repo.Get(ctx, moving.RouteID)
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(source.Destinations, func(d domain.Destination) bool { return d.ID == moving.StopID })
+		if i < 0 {
+			return nil, domain.ErrNoStop
+		}
+		stop = source.Destinations[i]
+		// No stored stop has this id, so its roads cannot be taken for another's.
+		stop.ID = -1
+	}
 	found := []domain.Insertion{}
 	for _, r := range routes {
-		if r.Date != date || r.Locked || r.Status == domain.Completed {
+		if r.Date != date || r.Locked || r.Status == domain.Completed || (moving != nil && r.ID == moving.RouteID) {
 			continue
 		}
 		u.survey(ctx, &r, stop)

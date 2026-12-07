@@ -124,7 +124,7 @@ func routeOut(r domain.Route) Route {
 	}
 	breaks := make([]Break, len(r.Breaks))
 	for i, b := range r.Breaks {
-		breaks[i] = Break(b)
+		breaks[i] = Break{Type: BreakType(b.Type), After: b.After, Minutes: b.Minutes, Repeats: b.Repeats}
 	}
 	var share *string
 	if r.Share != "" {
@@ -162,7 +162,7 @@ func editIn(p RoutePatch) domain.Edit {
 	if p.Breaks != nil {
 		list := make([]domain.Break, len(*p.Breaks))
 		for i, b := range *p.Breaks {
-			list[i] = domain.Break(b)
+			list[i] = domain.Break{Type: string(b.Type), After: b.After, Minutes: b.Minutes, Repeats: b.Repeats}
 		}
 		e.Breaks = &list
 	}

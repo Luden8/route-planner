@@ -170,7 +170,8 @@ func Seed(today string, total int) []domain.Route {
 				Facility:     &facilities[number%len(facilities)],
 				Contract:     &contracts[number%len(contracts)],
 				Status:       status,
-				Locked:       status != domain.Planned,
+				// Someone locks routes once they are over; dispatching does not.
+				Locked:       status == domain.Completed,
 				Settings:     domain.DefaultSettings(),
 				Destinations: ordered,
 				Customer:     &customers[number%len(customers)],
@@ -182,7 +183,7 @@ func Seed(today string, total int) []domain.Route {
 				route.Equipment = []string{"Liftgate"}
 			}
 			if number%5 == 0 {
-				route.Breaks = []domain.Break{{From: 720, Minutes: 30}}
+				route.Breaks = []domain.Break{{Type: domain.AfterElapsed, After: 180, Minutes: 30, Repeats: 1}}
 			}
 			if status != domain.Planned || i == 0 {
 				route.Driver = &drivers[(number+i)%len(drivers)]

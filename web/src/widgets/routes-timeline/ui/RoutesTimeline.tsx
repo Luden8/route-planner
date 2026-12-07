@@ -1,4 +1,4 @@
-import { Coffee, EyeOff, House, Minus, Plus, SkipForward, X } from 'lucide-react'
+import { Coffee, EyeOff, Hourglass, House, Minus, Plus, SkipForward, X } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { STOP_TYPE_LABELS, VISIT_COLORS, VISIT_LABELS, formatWindows, metricsOf, outOfSequence, scheduleOf, type Route } from '@/entities/route'
 import { formatDate, formatDuration, formatTime, routeHref } from '@/shared/lib'
@@ -107,14 +107,16 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
                         {waits[i] >= 1 && (
                           <span
                             title={`Wait ${Math.round(waits[i])} min`}
-                            className="absolute top-3 h-6 bg-[repeating-linear-gradient(45deg,#94a3b8_0_2px,transparent_2px_6px)]"
+                            className="absolute top-3 flex h-6 items-center justify-center overflow-hidden text-slate-600"
                             style={{ left: x(arrivals[i]), width: (waits[i] / 60) * hour }}
-                          />
+                          >
+                            <Hourglass className="size-3.5 shrink-0" />
+                          </span>
                         )}
                         <button
                           type="button"
                           aria-label={`${d.alias}, ${formatTime(arrivals[i])}${outOfTurn[i] ? ', out of sequence' : ''}`}
-                          className={cx('absolute top-3 flex h-6 min-w-5 items-center justify-center overflow-hidden rounded text-xs font-semibold text-white hover:z-10 hover:ring-2 hover:ring-slate-900', late[i] && 'ring-2 ring-red-600', outOfTurn[i] && 'outline-2 outline-offset-1 outline-slate-900 outline-dashed')}
+                          className={cx('absolute top-3 flex h-6 min-w-5 items-center justify-center overflow-hidden rounded text-xs font-semibold text-white hover:z-10 hover:ring-2 hover:ring-slate-900', outOfTurn[i] && 'bg-[repeating-linear-gradient(45deg,#94a3b8_0_3px,#cbd5e1_3px_6px)]! text-slate-900!')}
                           style={{
                             left: x(from),
                             width: (service[i] / 60) * hour,
@@ -135,6 +137,14 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
                         >
                           {d.visitStatus === 'failed' ? <X className="size-3.5" /> : d.visitStatus === 'skipped' ? <SkipForward className="size-3.5" /> : i}
                         </button>
+                        {late[i] && (
+                          <span
+                            role="img"
+                            aria-label={`${d.alias}: missed time window`}
+                            className="pointer-events-none absolute top-2 z-10 size-2.5 -translate-x-1/2 rounded-full border border-white bg-red-600"
+                            style={{ left: x(from) + (service[i] / 60) * hour }}
+                          />
+                        )}
                       </Fragment>
                     )
                   })}
@@ -152,10 +162,10 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
         <span>Faded: done</span>
         <span className="inline-flex items-center gap-1"><X className="size-3.5" style={{ color: VISIT_COLORS.failed }} />Failed</span>
         <span className="inline-flex items-center gap-1"><SkipForward className="size-3.5" style={{ color: VISIT_COLORS.skipped }} />Skipped</span>
-        <span>Hatched: wait</span>
-        <span>Red outline: late</span>
+        <span className="inline-flex items-center gap-1"><Hourglass className="size-3.5" />Wait</span>
+        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-full bg-red-600" />Missed time window</span>
         <span className="inline-flex items-center gap-1"><Coffee className="size-3.5" />Break</span>
-        <span>Dashed: out of sequence</span>
+        <span className="inline-flex items-center gap-1"><span className="size-3.5 rounded-sm bg-[repeating-linear-gradient(45deg,#94a3b8_0_3px,#cbd5e1_3px_6px)]" />Out of sequence</span>
         <span className="ml-auto">Zoom</span>
         <button type="button" aria-label="Zoom timeline out" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)} className="rounded border border-slate-200 p-1 disabled:opacity-30"><Minus className="size-3.5" /></button>
         <button type="button" aria-label="Zoom timeline in" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)} className="rounded border border-slate-200 p-1 disabled:opacity-30"><Plus className="size-3.5" /></button>

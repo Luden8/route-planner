@@ -158,7 +158,6 @@ export function RoutesListPage() {
                       { label: 'Assign User', onSelect: () => setDialog({ kind: 'driver', ids: picked }) },
                       { label: 'Assign Vehicle', onSelect: () => setDialog({ kind: 'vehicle', ids: picked }) },
                       { label: 'Assign Facility', onSelect: () => setDialog({ kind: 'facility', ids: picked }) },
-                      { label: 'Unlink Routes from Optimization', onSelect: () => setDialog({ kind: 'unlink', ids: picked }) },
                       { label: 'View Manifest', onSelect: () => openManifest(picked) },
                       { label: 'Manage Custom Data', onSelect: () => setDialog({ kind: 'custom', ids: picked }) },
                       'separator',

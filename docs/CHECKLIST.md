@@ -28,7 +28,7 @@
 | L18 | Меню строки: Manifest, Share, Recurring, Insert Address, Insert Breaks | ✅ |
 | L19 | Массовые: отправить, перенести, назначить водителя и машину, копия, удалить | ✅ |
 | L20 | Массовые: склад, контракт, переоптимизация, разворот | ✅ |
-| L21 | Массовые: Merge, Compare, Manifest, Unlink (выключает автооптимизацию), Custom Data | ✅ |
+| L21 | Массовые: Merge, Compare, Manifest, Custom Data; Unlink нет (нет раздела Optimizations) | ⚠️ |
 
 ## Редактор
 
@@ -61,4 +61,6 @@
 
 ## Осталось
 
-L14: слои Weather, Locations, Orders, Avoidance Zones, Territories. Под них нужны разделы, которых нет (адресная книга, заказы, территории), или внешний источник погоды.
+- L14: слои Weather, Locations, Orders, Avoidance Zones, Territories. Под них нужны разделы, которых нет, или внешний источник погоды.
+- L21: Unlink Routes from Optimization. Нужен раздел Optimizations.
+- Из справки, не со снимков: Reverse Entire Route; приоритет остановки не влияет на оптимизацию.

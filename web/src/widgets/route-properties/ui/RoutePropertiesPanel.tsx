@@ -8,12 +8,13 @@ import { CustomFields, Row, Section, SidePanel } from '@/shared/ui'
 
 export function RoutePropertiesPanel({ route, onClose, onDialog }: { route: Route; onClose: () => void; onDialog: (dialog: DialogState) => void }) {
   const store = useStore()
-  const editable = (label: string, value: string | null, kind: DialogState['kind']) => (
+  /** `open` fields are the ones a lock leaves changeable. */
+  const editable = (label: string, value: string | null, kind: DialogState['kind'], open = false) => (
     <Row label={label}>
       <button
         type="button"
-        disabled={route.locked}
-        title={route.locked ? LOCKED : `Change ${label.toLowerCase()}`}
+        disabled={route.locked && !open}
+        title={route.locked && !open ? LOCKED : `Change ${label.toLowerCase()}`}
         onClick={() => onDialog({ kind, ids: [route.id] })}
         className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-1.5 text-left text-slate-900 hover:border-brand-600 disabled:bg-slate-50 disabled:hover:border-slate-200"
       >
@@ -52,15 +53,15 @@ export function RoutePropertiesPanel({ route, onClose, onDialog }: { route: Rout
         {editable('User', route.driver, 'driver')}
         {editable('Crew', route.crew, 'crew')}
         {editable('Vehicle', route.vehicle, 'vehicle')}
-        {editable('Facility', route.facility, 'facility')}
+        {editable('Facility', route.facility, 'facility', true)}
       </Section>
       <Section title="Customer">
-        {editable('Customer', route.customer, 'customer')}
-        {editable('Contract', route.contract, 'contract')}
+        {editable('Customer', route.customer, 'customer', true)}
+        {editable('Contract', route.contract, 'contract', true)}
       </Section>
       <Section title="Equipment and Breaks">
         {editable('Equipment', route.equipment.join(', ') || null, 'equipment')}
-        {editable('Breaks', route.breaks.map((b) => `${formatTime(b.from)}, ${b.minutes} min`).join('; ') || null, 'breaks')}
+        {editable('Breaks', route.breaks.map((b) => `${b.minutes} min ${b.type === 'stop' ? `after stop ${b.after}` : `after ${b.after} min ${b.type === 'travel' ? 'of travel' : ''}`.trim()}`).join('; ') || null, 'breaks')}
       </Section>
       <Section title="Route Custom Data">
         <CustomFields value={route.custom} readOnly={route.locked} onChange={(custom) => store.update(route.id, { custom })} />

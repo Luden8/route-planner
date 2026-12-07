@@ -35,7 +35,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
   const ask = (kind: DialogState['kind']) => () => onDialog({ kind, ids: [route.id] })
 
   /** A button that shows who or what is assigned and changes it. */
-  const assignment = (label: string, icon: ReactNode, value: string | null, options: string[], onChange: (v: string | null) => void, required = false) => {
+  const assignment = (label: string, icon: ReactNode, value: string | null, options: string[], onChange: (v: string | null) => void, required = false, fixed = false) => {
     const content = (
       <span className="inline-flex items-center gap-2">
         {icon}
@@ -43,7 +43,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
       </span>
     )
     const frame = 'h-9 whitespace-nowrap rounded-md border border-slate-200 px-2'
-    if (locked) {
+    if (fixed) {
       return <span aria-label={label} title={LOCKED} className={`inline-flex items-center bg-slate-50 opacity-60 ${frame}`}>{content}</span>
     }
     return (
@@ -87,9 +87,9 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
               { label: 'Assign User', onSelect: ask('driver'), ...lock },
               { label: 'Assign Crew', onSelect: ask('crew'), ...lock },
               { label: 'Assign Vehicle', onSelect: ask('vehicle'), ...lock },
-              { label: 'Assign Facility', onSelect: ask('facility'), ...lock },
-              { label: 'Assign Contract', onSelect: ask('contract'), ...lock },
-              { label: 'Assign Customer', onSelect: ask('customer'), ...lock },
+              { label: 'Assign Facility', onSelect: ask('facility') },
+              { label: 'Assign Contract', onSelect: ask('contract') },
+              { label: 'Assign Customer', onSelect: ask('customer') },
               { label: 'Reschedule', onSelect: ask('schedule'), ...lock },
               'separator',
               { label: locked ? 'Unlock Route' : 'Lock Route', onSelect: () => store.setLocked(route.id, !locked) },
@@ -108,7 +108,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
             <Menu caret={false} label="Route" items={[
               { label: 'Re-Optimize', onSelect: onOptimize, ...lock },
               { label: 'Reverse Route', onSelect: onReverse, disabled: !!reversal, hint: reversal ?? undefined },
-              { label: 'Refresh Directions', onSelect: () => store.refreshRoads([route.id]) },
+              { label: 'Refresh Directions', onSelect: () => store.refreshRoads([route.id]), ...lock },
             ]} />
             <Menu caret={false} label="Operations" items={[dispatchAction, { label: 'Dynamic Insert', onSelect: onDynamicInsert }]} />
           </nav>
@@ -127,8 +127,8 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {assignment('User', <User className="size-4" />, route.driver, DRIVERS, (v) => update({ driver: v }), !!route.dispatchedAt)}
-          {assignment('Vehicle', <Truck className="size-4" />, route.vehicle, VEHICLES, (v) => update({ vehicle: v }), !!route.dispatchedAt)}
+          {assignment('User', <User className="size-4" />, route.driver, DRIVERS, (v) => update({ driver: v }), !!route.dispatchedAt, locked)}
+          {assignment('Vehicle', <Truck className="size-4" />, route.vehicle, VEHICLES, (v) => update({ vehicle: v }), !!route.dispatchedAt, locked)}
           {assignment('Facility', <Building2 className="size-4" />, route.facility, FACILITIES, (v) => update({ facility: v }))}
           {assignment('Contract', <FileText className="size-4" />, route.contract, CONTRACTS, (v) => update({ contract: v }))}
           {route.dispatchedAt ? (
@@ -148,7 +148,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
       {locked && (
         <div role="status" className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-amber-800">
           <Lock className="size-4" />
-          {route.dispatchedAt ? `Dispatched ${formatDate(route.dispatchedAt)} and locked.` : 'Route is locked.'}
+          Route is locked.
           <button type="button" className="underline" onClick={() => store.setLocked(route.id, false)}>Unlock</button>
           {route.dispatchedAt && <button type="button" className="underline" onClick={() => store.cancelDispatch(route.id)}>Cancel Dispatch</button>}
         </div>

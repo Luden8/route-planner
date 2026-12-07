@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api, useStore, type Insertion } from '@/entities/route'
+import { InsertionOptions, api, useStore, type Insertion } from '@/entities/route'
 import { formatDate } from '@/shared/lib'
 import { Field, Modal, inputClass } from '@/shared/ui'
-
-const cost = (i: Insertion) =>
-  `+${i.extraMin.toFixed(0)} min, +${i.extraKm.toFixed(1)} km${i.late > 0 ? `, ${i.late} more late` : ''}`
 
 /** Offers the routes of a day that would take a new address most cheaply. */
 export function DynamicInsertDialog({ date, point, onClose, onAdded }: {
@@ -46,20 +43,7 @@ export function DynamicInsertDialog({ date, point, onClose, onAdded }: {
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!found && !error && <p className="text-slate-400">Looking at the routes of {formatDate(date)}…</p>}
       {found?.length === 0 && <p>No unlocked route on {formatDate(date)} can take it.</p>}
-      {!!found?.length && (
-        <fieldset className="space-y-1">
-          <legend className="mb-1 text-xs font-medium text-slate-500">Cheapest routes of {formatDate(date)}</legend>
-          {found.map((option, i) => (
-            <label key={option.routeId} className="flex items-start gap-2">
-              <input type="radio" name="route" className="mt-1 accent-brand-800" checked={i === chosen} onChange={() => setChosen(i)} />
-              <span>
-                <span className="block text-slate-900">{store.routes.find((r) => r.id === option.routeId)?.name}</span>
-                <span className="text-xs text-slate-500">{cost(option)}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      )}
+      {!!found?.length && <InsertionOptions legend={`Cheapest routes of ${formatDate(date)}`} options={found} routes={store.routes} chosen={chosen} onChoose={setChosen} />}
     </Modal>
   )
 }

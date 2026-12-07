@@ -108,6 +108,7 @@ test('UC-28.1 a visit is reported, shown in the list, and starts a planned route
 test('UC-28.2 visits are reported on a dispatched, locked route', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 1, ...READY })
   await backdoor(request, route).dispatch()
+  await backdoor(request, route).lock()
   await openEditor(page, route)
   await openStop(page, 'Stop A')
   await setStatus(page, 'done')

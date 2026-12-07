@@ -153,7 +153,7 @@ func TestCopiesStartClean(t *testing.T) {
 	if err := r.DuplicateStop(2, 10); err != nil {
 		t.Fatal(err)
 	}
-	if d := r.Destinations[2]; d.ID != 10 || d.Reported() || len(d.Notes) != 0 || len(d.TimeWindows) != 1 {
-		t.Errorf("a stop copy: %+v", d)
+	if d := r.Destinations[2]; d.ID != 10 || d.Reported() || len(d.Notes) != 1 || len(d.TimeWindows) != 1 {
+		t.Errorf("a stop copy keeps its data, not the visit: %+v", d)
 	}
 }

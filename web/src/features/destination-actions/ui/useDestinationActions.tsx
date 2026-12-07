@@ -1,6 +1,6 @@
 import { ArrowDownToLine, ArrowUpToLine, ClipboardCopy, CopyPlus, House, ListOrdered, MapPinPlus, Route as RouteIcon, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { LOCKED, STOP_TYPE_LABELS, distanceKm, firstMovableIndex, makeStartBlocker, movableEnd, removeStopBlocker, useStore, type Destination, type Route } from '@/entities/route'
+import { useEffect, useState, type ReactNode } from 'react'
+import { InsertionOptions, LOCKED, STOP_TYPE_LABELS, api, distanceKm, firstMovableIndex, makeStartBlocker, movableEnd, removeStopBlocker, useStore, type Destination, type Insertion, type Route } from '@/entities/route'
 import { formatDate } from '@/shared/lib'
 import { ContextMenu, Field, Modal, inputClass, type MenuEntry } from '@/shared/ui'
 
@@ -61,10 +61,16 @@ export function useDestinationActions(route: Route, { onMove, onRemove }: {
         {dialog?.kind === 'position' && dialogIndex >= 0 && (
           <PositionDialog current={dialogIndex} min={first} max={end - 1} onClose={() => setDialog(null)} onSubmit={(to) => onMove(dialogIndex, to)} />
         )}
-        {(dialog?.kind === 'move' || dialog?.kind === 'best') && dialogIndex >= 0 && (
-          <MoveDialog
-            best={dialog.kind === 'best'}
+        {dialog?.kind === 'best' && dialogIndex >= 0 && (
+          <BestRouteDialog
+            from={route}
             stop={route.destinations[dialogIndex]}
+            onClose={() => setDialog(null)}
+            onSubmit={(id, after) => store.moveStopToRoute(route.id, dialog.stopId, id, after)}
+          />
+        )}
+        {dialog?.kind === 'move' && dialogIndex >= 0 && (
+          <MoveDialog
             targets={targetsFor(store.routes, route, route.destinations[dialogIndex])}
             date={route.date}
             onClose={() => setDialog(null)}
@@ -89,37 +95,71 @@ function PositionDialog({ current, min, max, onClose, onSubmit }: { current: num
   )
 }
 
-function MoveDialog({ best, stop, targets, date, onClose, onSubmit }: {
-  best: boolean
-  stop: Destination
+function MoveDialog({ targets, date, onClose, onSubmit }: {
   targets: { route: Route; km: number }[]
   date: string
   onClose: () => void
   onSubmit: (routeId: string) => void
 }) {
   const [chosen, setChosen] = useState(targets[0]?.route.id ?? '')
-  const label = ({ route, km }: { route: Route; km: number }) => `${route.name} · ${km.toFixed(1)} km away`
   return (
-    <Modal
-      title={best ? 'Insert Into Best Route' : 'Insert Into Route'}
-      submitLabel="Move"
-      submitDisabled={!chosen}
-      onClose={onClose}
-      onSubmit={() => { onSubmit(chosen); onClose() }}
-    >
+    <Modal title="Insert Into Route" submitLabel="Move" submitDisabled={!chosen} onClose={onClose} onSubmit={() => { onSubmit(chosen); onClose() }}>
       {targets.length === 0 ? (
         <p>No other unlocked route on {formatDate(date)}.</p>
-      ) : best ? (
-        <p>Move “{stop.alias}” to <b>{label(targets[0])}</b>?</p>
       ) : (
         <Field label={`Unlocked routes on ${formatDate(date)}, nearest first`}>
           <select autoFocus className={inputClass} value={chosen} onChange={(e) => setChosen(e.target.value)}>
-            {targets.slice(0, 50).map((t) => (
-              <option key={t.route.id} value={t.route.id}>{label(t)}</option>
+            {targets.slice(0, 50).map(({ route, km }) => (
+              <option key={route.id} value={route.id}>{`${route.name} · ${km.toFixed(1)} km away`}</option>
             ))}
           </select>
         </Field>
       )}
+    </Modal>
+  )
+}
+
+/** Where the stop would add the least time and distance, at the best place of that route. */
+function BestRouteDialog({ from, stop, onClose, onSubmit }: {
+  from: Route
+  stop: Destination
+  onClose: () => void
+  onSubmit: (routeId: string, after: number) => void
+}) {
+  const store = useStore()
+  const [found, setFound] = useState<Insertion[] | null>(null)
+  const [chosen, setChosen] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let current = true
+    api.insertions(from.date, stop.lat, stop.lng, { routeId: from.id, stopId: stop.id }).then(
+      (list) => current && setFound(list),
+      (e: Error) => current && setError(e.message),
+    )
+    return () => {
+      current = false
+    }
+  }, [from.id, from.date, stop.id, stop.lat, stop.lng])
+
+  return (
+    <Modal
+      title="Insert Into Best Route"
+      submitLabel="Move"
+      submitDisabled={!found?.length}
+      onClose={onClose}
+      onSubmit={() => {
+        const best = found?.[chosen]
+        if (!best) return
+        onSubmit(best.routeId, best.after)
+        onClose()
+      }}
+    >
+      <p>Move “{stop.alias}” to the route it adds the least to.</p>
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {!found && !error && <p className="text-slate-400">Looking at the routes of {formatDate(from.date)}…</p>}
+      {found?.length === 0 && <p>No other unlocked route on {formatDate(from.date)}.</p>}
+      {!!found?.length && <InsertionOptions legend="Best first" options={found} routes={store.routes} chosen={chosen} onChoose={setChosen} />}
     </Modal>
   )
 }

@@ -33,8 +33,7 @@ func TestLockForbidsChanges(t *testing.T) {
 		"remove":   r.RemoveStops([]int64{2}),
 		"order":    r.OrderStops(order(r)),
 		"optimize": r.Reoptimize(),
-		"delete":   r.CheckRemovable(),
-		"dispatch": r.Dispatch("2026-12-07"),
+		"delete":   r.CheckUnlocked(),
 	} {
 		if !errors.Is(err, ErrLocked) {
 			t.Errorf("%s: %v", what, err)
@@ -56,7 +55,7 @@ func TestDispatch(t *testing.T) {
 		t.Fatal("dispatched without a user")
 	}
 	r = route()
-	if err := r.Dispatch("d"); err != nil || !r.Locked {
+	if err := r.Dispatch("d"); err != nil || r.Locked {
 		t.Fatal(err)
 	}
 	r.Locked = false
@@ -121,15 +120,15 @@ func TestStopActions(t *testing.T) {
 
 	target := route()
 	target.ID, target.Locked = "b", true
-	if err := r.MoveStopTo(3, &target); !errors.Is(err, ErrLocked) {
+	if err := r.MoveStopTo(3, &target, nil); !errors.Is(err, ErrLocked) {
 		t.Errorf("moved into a locked route: %v", err)
 	}
 	target = route()
 	target.ID = "b"
-	if err := r.MoveStopTo(4, &target); err == nil {
+	if err := r.MoveStopTo(4, &target, nil); err == nil {
 		t.Error("moved the start away")
 	}
-	if err := r.MoveStopTo(9, &target); err != nil || len(r.Destinations) != 5 || target.indexOfStop(9) < 0 {
+	if err := r.MoveStopTo(9, &target, nil); err != nil || len(r.Destinations) != 5 || target.indexOfStop(9) < 0 {
 		t.Errorf("move: %v", err)
 	}
 
@@ -140,7 +139,7 @@ func TestStopActions(t *testing.T) {
 	if err := r.MakeStart(3); !errors.Is(err, ErrHasVisits) {
 		t.Errorf("changed the start of a started route: %v", err)
 	}
-	if err := r.MoveStopTo(1, &target); !errors.Is(err, ErrVisited) {
+	if err := r.MoveStopTo(1, &target, nil); !errors.Is(err, ErrVisited) {
 		t.Errorf("moved a visited stop: %v", err)
 	}
 }

@@ -240,7 +240,7 @@ func (h handler) MoveStop(w http.ResponseWriter, r *http.Request, id RouteId, st
 	if !ok {
 		return
 	}
-	changed, err := h.routes.MoveStop(r.Context(), id, stopID, body.RouteId)
+	changed, err := h.routes.MoveStop(r.Context(), id, stopID, body.RouteId, body.After)
 	if err != nil {
 		fail(w, err)
 		return

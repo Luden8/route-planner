@@ -59,8 +59,17 @@ type Edit struct {
 	Settings *Settings
 }
 
+// onlyRelations tells whether the edit changes nothing but what a lock leaves open: who the
+// route is for and where it belongs.
+func (e Edit) onlyRelations() bool {
+	return (e.Facility.Set || e.Contract.Set || e.Customer.Set) &&
+		e.Name == nil && e.Date == nil && e.StartMinutes == nil && e.Settings == nil &&
+		!e.Driver.Set && !e.Vehicle.Set && !e.Crew.Set &&
+		e.Equipment == nil && len(e.Custom) == 0 && e.Breaks == nil
+}
+
 func (r *Route) Apply(e Edit) error {
-	if r.Locked {
+	if r.Locked && !e.onlyRelations() {
 		return ErrLocked
 	}
 	if r.DispatchedAt != nil {
@@ -80,7 +89,7 @@ func (r *Route) Apply(e Edit) error {
 		if err := checkBreaks(*e.Breaks); err != nil {
 			return err
 		}
-		r.Breaks = sortedBreaks(*e.Breaks)
+		r.Breaks = append([]Break{}, *e.Breaks...)
 	}
 	r.Custom = custom
 	set(&r.Equipment, e.Equipment)
@@ -110,29 +119,21 @@ func (r *Route) Apply(e Edit) error {
 	return nil
 }
 
+// Dispatch sends the route to its driver. It neither needs nor changes the lock.
 func (r *Route) Dispatch(today string) error {
 	switch {
 	case r.DispatchedAt != nil:
 		return RuleError("Already dispatched")
-	case r.Locked:
-		return ErrLocked
 	case r.Driver == nil:
 		return RuleError("Assign a user first")
 	case r.Vehicle == nil:
 		return RuleError("Assign a vehicle first")
 	}
 	r.DispatchedAt = &today
-	r.Locked = true
 	return nil
 }
 
-// CancelDispatch is allowed on a locked route: it undoes the lock that dispatching set.
-func (r *Route) CancelDispatch() {
-	if r.DispatchedAt != nil {
-		r.DispatchedAt = nil
-		r.Locked = false
-	}
-}
+func (r *Route) CancelDispatch() { r.DispatchedAt = nil }
 
 // SetStatus is allowed on a locked route. Completed marks pending stops done, Planned clears every report.
 func (r *Route) SetStatus(status string) {
@@ -150,7 +151,8 @@ func (r *Route) SetStatus(status string) {
 	}
 }
 
-func (r Route) CheckRemovable() error {
+// CheckUnlocked refuses what a lock forbids and no rule of its own covers.
+func (r Route) CheckUnlocked() error {
 	if r.Locked {
 		return ErrLocked
 	}
@@ -160,7 +162,7 @@ func (r Route) CheckRemovable() error {
 // Copy is an unlocked, not dispatched duplicate without visit reports and notes.
 func (r Route) Copy(id, createdAt string) Route {
 	r.ID = id
-	r.Name += " (Copy)"
+	r.Name += " (Duplicate)"
 	r.CreatedAt = createdAt
 	r.DispatchedAt = nil
 	r.Locked = false
@@ -360,7 +362,8 @@ func (r *Route) Reverse() error {
 	return nil
 }
 
-// DuplicateStop puts an unvisited copy next to the original, without moving fixed stops.
+// DuplicateStop puts a copy with all the data but the visit next to the original, without
+// moving fixed stops.
 func (r *Route) DuplicateStop(id, newID int64) error {
 	if r.Locked {
 		return ErrLocked
@@ -373,7 +376,7 @@ func (r *Route) DuplicateStop(id, newID int64) error {
 		return RuleError("The start cannot be duplicated")
 	}
 	copied := r.Destinations[i]
-	copied.ID, copied.VisitStatus, copied.Notes = newID, Pending, []Note{}
+	copied.ID, copied.VisitStatus, copied.Notes = newID, Pending, append([]Note{}, copied.Notes...)
 	copied.ArrivedAt, copied.DepartedAt = nil, nil
 	at := min(max(i+1, firstMovable(r.Destinations)), movableEnd(r.Destinations, r.Settings.LockLast))
 	r.Destinations = slices.Insert(slices.Clone(r.Destinations), at, copied)
@@ -412,8 +415,9 @@ func (r *Route) MakeStart(id int64) error {
 	return nil
 }
 
-// MoveStopTo takes an unvisited stop away and adds it to another route.
-func (r *Route) MoveStopTo(id int64, target *Route) error {
+// MoveStopTo takes an unvisited stop away and adds it to another route: right after the given
+// destination, or where AddStop puts it.
+func (r *Route) MoveStopTo(id int64, target *Route, after *int64) error {
 	if r.ID == target.ID {
 		return RuleError("The destination is already on this route")
 	}
@@ -426,8 +430,21 @@ func (r *Route) MoveStopTo(id int64, target *Route) error {
 	if target.Locked {
 		return ErrLocked
 	}
+	// Both are checked before either route changes.
+	taken := *target
+	taken.Destinations = slices.Clone(target.Destinations)
+	var err error
+	if after != nil {
+		err = taken.InsertStop(stop, *after)
+	} else {
+		err = taken.AddStop(stop)
+	}
+	if err != nil {
+		return err
+	}
 	if err := r.RemoveStops([]int64{id}); err != nil {
 		return err
 	}
-	return target.AddStop(stop)
+	*target = taken
+	return nil
 }

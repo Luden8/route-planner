@@ -108,11 +108,13 @@ func newSearch(r Route) search {
 func (s search) score(order []int) (out score) {
 	start := float64(s.route.StartMinutes)
 	clock := start
+	travel := 0.0
 	drive := func(from, to int) {
 		out.distanceKm += s.km[from][to]
 		clock += s.min[from][to]
+		travel += s.min[from][to]
 	}
-	taken := 0
+	var taken [maxBreaks]int
 	for k, i := range order {
 		if k > 0 {
 			drive(order[k-1], i)
@@ -124,9 +126,7 @@ func (s search) score(order []int) (out score) {
 			out.lateMin += int(math.Round(clock)) - deadline(*stop)
 		}
 		clock += wait + s.service[i]
-		var pause float64
-		pause, taken = rest(clock, s.route.Breaks, taken)
-		clock += pause
+		clock += rest(s.route.Breaks, &taken, clock-start, travel, k)
 	}
 	if s.route.Settings.RoundTrip && len(order) > 1 {
 		drive(order[len(order)-1], order[0])

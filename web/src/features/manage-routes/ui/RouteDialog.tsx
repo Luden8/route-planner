@@ -1,6 +1,6 @@
 import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
-import { LOCKED, MAX_BREAKS, dispatchBlocker, editBlocker, mergeBlocker, reverseBlocker, useStore, type Break, type RoutePatch } from '@/entities/route'
+import { BREAK_TYPES, LOCKED, MAX_BREAKS, dispatchBlocker, editBlocker, mergeBlocker, reverseBlocker, useStore, type Break, type BreakType, type RoutePatch } from '@/entities/route'
 import { CONTRACTS, CREWS, CUSTOMERS, DRIVERS, EQUIPMENT, FACILITIES, VEHICLES } from '@/shared/config'
 import { addDays, formatDate, fromTimeInput, toTimeInput } from '@/shared/lib'
 import { Button, Field, Modal, Select, inputClass } from '@/shared/ui'
@@ -10,7 +10,7 @@ import { ShareDialog } from './ShareDialog'
 export interface DialogState {
   kind:
     | 'create' | 'rename' | 'driver' | 'vehicle' | 'facility' | 'contract' | 'customer' | 'crew' | 'equipment' | 'custom' | 'breaks'
-    | 'schedule' | 'dispatch' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'unlink' | 'repeat' | 'share' | 'address'
+    | 'schedule' | 'dispatch' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'repeat' | 'share' | 'address'
   ids: string[]
 }
 
@@ -31,7 +31,6 @@ const TITLES: Record<FormKind, string> = {
   optimize: 'Re-Optimize Routes',
   reverse: 'Reverse Routes',
   merge: 'Merge Selected Routes',
-  unlink: 'Unlink Routes from Optimization',
   repeat: 'Create Recurring Schedule',
   schedule: 'Change Start Time',
   dispatch: 'Dispatch Routes',
@@ -45,12 +44,13 @@ const SUBMIT: Partial<Record<FormKind, string>> = {
   optimize: 'Re-Optimize',
   reverse: 'Reverse',
   merge: 'Merge',
-  unlink: 'Unlink',
   repeat: 'Create',
 }
 
 /** The dialogs that only change fields of the routes. */
 const EDITS: FormKind[] = ['rename', 'driver', 'vehicle', 'facility', 'contract', 'customer', 'crew', 'equipment', 'custom', 'breaks', 'schedule']
+
+const NEW_BREAK: Break = { type: 'elapsed', after: 240, minutes: 30, repeats: 1 }
 
 const REPEATS = { 1: 'Daily', 7: 'Weekly', 14: 'Every 2 weeks', 28: 'Every 4 weeks' }
 
@@ -84,7 +84,7 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
   const [crew, setCrew] = useState(first?.crew ?? null)
   const [equipment, setEquipment] = useState(first?.equipment ?? [])
   const [field, setField] = useState({ name: '', value: '' })
-  const [breaks, setBreaks] = useState<Break[]>(first?.breaks.length ? first.breaks : [{ from: 720, minutes: 30 }])
+  const [breaks, setBreaks] = useState<Break[]>(first?.breaks.length ? first.breaks : [NEW_BREAK])
   const [every, setEvery] = useState(7)
   const [times, setTimes] = useState(4)
   const [kept, setKept] = useState(first?.id ?? '')
@@ -108,7 +108,7 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
   for (const r of targets) {
     const reason =
       kind === 'dispatch' ? dispatchBlocker(r)
-      : kind === 'remove' || kind === 'optimize' || kind === 'unlink' ? (r.locked ? LOCKED : null)
+      : kind === 'remove' || kind === 'optimize' ? (r.locked ? LOCKED : null)
       : kind === 'reverse' ? reverseBlocker(r)
       : EDITS.includes(kind) ? editBlocker(r, patch)
       : null
@@ -120,7 +120,7 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
   const merging = kind === 'merge' ? mergeBlocker(targets) : null
   const incomplete =
     (kind === 'custom' && !field.name.trim()) ||
-    (kind === 'breaks' && breaks.some((b) => b.minutes < 1 || b.minutes > 480))
+    (kind === 'breaks' && breaks.some((b) => b.after < 1 || b.after > 1440 || b.minutes < 1 || b.minutes > 480 || b.repeats < 1 || b.repeats > 10))
 
   const submit = () => {
     const { ids } = state
@@ -132,10 +132,9 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
       store.optimizeMany(ids)
     } else if (kind === 'reverse') {
       store.reverseMany(ids)
-    } else if (kind === 'unlink') {
-      store.unlink(ids)
     } else if (kind === 'merge') {
-      void store.merge([kept, ...ids.filter((id) => id !== kept)])
+      store.merge([kept, ...ids.filter((id) => id !== kept)])
+      // The originals stay, but the work on them is done.
       onRemoved()
     } else if (kind === 'repeat') {
       store.repeat(ids[0], every, times)
@@ -204,20 +203,35 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
       )}
       {kind === 'breaks' && (
         <>
-          <p className="text-slate-500">A break is taken at the first destination left at or after its time.</p>
-          {breaks.map((b, i) => (
-            <div key={i} className="flex items-end gap-2">
-              <Field label="Not before">
-                <input type="time" required aria-label={`Break ${i + 1} not before`} className={inputClass} value={toTimeInput(b.from)} onChange={(e) => setBreak(i, { from: fromTimeInput(e.target.value) })} />
+          <p className="text-slate-500">A break is taken at the first destination where its rule is met.</p>
+          {breaks.map((b, i) => {
+            const number = (label: string, key: 'after' | 'minutes' | 'repeats', max: number) => (
+              <Field label={label}>
+                <input type="number" required min={1} max={max} aria-label={`Break ${i + 1} ${label.toLowerCase()}`} className={inputClass} value={b[key] || ''} onChange={(e) => setBreak(i, { [key]: Math.round(Number(e.target.value)) })} />
               </Field>
-              <Field label="Minutes">
-                <input type="number" required min={1} max={480} aria-label={`Break ${i + 1} minutes`} className={inputClass} value={b.minutes || ''} onChange={(e) => setBreak(i, { minutes: Math.round(Number(e.target.value)) })} />
-              </Field>
-              <Button variant="ghost" aria-label={`Remove break ${i + 1}`} onClick={() => setBreaks(breaks.filter((_, at) => at !== i))}><X className="size-4" /></Button>
-            </div>
-          ))}
+            )
+            return (
+              <fieldset key={i} className="space-y-2 rounded-md border border-slate-200 p-3">
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <Field label="Break Type">
+                      <select aria-label={`Break ${i + 1} type`} className={inputClass} value={b.type} onChange={(e) => setBreak(i, { type: e.target.value as BreakType })}>
+                        {Object.entries(BREAK_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </Field>
+                  </div>
+                  <Button variant="ghost" aria-label={`Remove break ${i + 1}`} onClick={() => setBreaks(breaks.filter((_, at) => at !== i))}><X className="size-4" /></Button>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {number(b.type === 'stop' ? 'After stop' : 'After, min', 'after', 1440)}
+                  {number('Duration, min', 'minutes', 480)}
+                  {number('Repeats', 'repeats', 10)}
+                </div>
+              </fieldset>
+            )
+          })}
           {breaks.length < MAX_BREAKS && (
-            <Button onClick={() => setBreaks([...breaks, { from: 900, minutes: 15 }])}><Plus className="size-4" />Add Break</Button>
+            <Button onClick={() => setBreaks([...breaks, { ...NEW_BREAK, minutes: 15 }])}><Plus className="size-4" />Add Break</Button>
           )}
         </>
       )}
@@ -238,19 +252,18 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
       )}
       {kind === 'merge' && (
         <>
-          <Field label="Keep route">
+          <Field label="First route">
             <select className={inputClass} value={kept} onChange={(e) => setKept(e.target.value)}>
               {targets.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </Field>
-          <p>The destinations of the other {targets.length - 1} move into it, and those routes are removed.</p>
+          <p>A new route is made from the destinations of all {targets.length}, in an optimized order. It takes the start, user, vehicle and settings of the first one. The originals stay.</p>
           {merging && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">{merging}.</p>}
         </>
       )}
       {(kind === 'optimize' || kind === 'reverse') && <p>{TITLES[kind].split(' ')[0]} {applicable} of {targets.length} routes? The order of destinations will change.</p>}
-      {kind === 'unlink' && <p>Turn auto-optimization off for {applicable} of {targets.length} routes? Their order then changes only by hand.</p>}
       {kind === 'remove' && <p>Remove {applicable === 1 && state.ids.length === 1 ? `“${first?.name}”` : applicable === 1 ? '1 route' : `${applicable} routes`}? This cannot be undone.</p>}
-      {kind === 'dispatch' && <p>Dispatch {applicable} of {targets.length} routes? Dispatched routes are locked.</p>}
+      {kind === 'dispatch' && <p>Dispatch {applicable} of {targets.length} routes?</p>}
       {skippedCount > 0 && (
         <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">
           {skippedCount} of {targets.length} will be skipped: {[...skipped].map(([reason, n]) => `${reason.toLowerCase()} (${n})`).join(', ')}.

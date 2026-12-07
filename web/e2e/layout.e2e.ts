@@ -24,7 +24,7 @@ test('UC-01.6 orders delivered and where the planned and actual time goes', asyn
   const api = backdoor(request, route)
   await api.stop('Stop A', { orderNo: 'A-1' })
   await api.stop('Stop B', { orderNo: 'B-1' })
-  await api.patch({ breaks: [{ from: 540, minutes: 60 }] })
+  await api.patch({ breaks: [{ type: 'stop', after: 1, minutes: 60, repeats: 1 }] })
   await api.visit('Stop A', 'done', { arrivedAt: 600, departedAt: 660 })
   await open()
   const main = page.getByRole('main')
@@ -166,18 +166,18 @@ const timeline = (page: Page) => page.getByRole('region', { name: 'Timeline' })
 
 test('UC-21.15 a break is shown on the timeline where it is taken', async ({ page, request }) => {
   const { route, open } = await one(page, request)
-  await backdoor(request, route).patch({ breaks: [{ from: 540, minutes: 30 }] })
+  await backdoor(request, route).patch({ breaks: [{ type: 'stop', after: 1, minutes: 30, repeats: 1 }] })
   await open()
   await toggle(page, 'timeline')
   await expect(timeline(page).getByRole('img', { name: 'Break, 30 min' })).toBeVisible()
 })
 
-test('UC-21.16 a destination visited out of turn is marked on the timeline', async ({ page, request }) => {
+test('UC-21.16 a destination visited out of turn is hatched on the timeline', async ({ page, request }) => {
   const { route, open } = await one(page, request)
   await backdoor(request, route).visit('Stop B', 'done')
   await open()
   await toggle(page, 'timeline')
-  await expect(timeline(page).getByRole('button', { name: /^Stop B, .*out of sequence$/ })).toBeVisible()
+  await expect(timeline(page).getByRole('button', { name: /^Stop B, .*out of sequence$/ })).toHaveClass(/repeating-linear-gradient/)
   await expect(timeline(page).getByRole('button', { name: /^Stop A.*out of sequence$/ })).toHaveCount(0)
   await backdoor(request, route).visit('Stop A', 'done')
   await open()

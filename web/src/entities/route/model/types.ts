@@ -42,10 +42,18 @@ export interface CustomField {
 }
 export const MAX_FIELDS = 20
 
-/** Taken at the first destination left at or after `from`, minutes from midnight of the route date. */
+export const BREAK_TYPES = { elapsed: 'Elapsed Time', travel: 'Travel Time', stop: 'Location Number' } as const
+export type BreakType = keyof typeof BREAK_TYPES
+
+/**
+ * A rule: a pause of `minutes` once `after` is reached (minutes on the route, minutes driving,
+ * or the number of the destination), again every `after` more, `repeats` times in all.
+ */
 export interface Break {
-  from: number
+  type: BreakType
+  after: number
   minutes: number
+  repeats: number
 }
 export const MAX_BREAKS = 3
 

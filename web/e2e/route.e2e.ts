@@ -257,16 +257,16 @@ test('UC-18.2 properties rename, reschedule, assign, change status and lock', as
   })
 })
 
-test('UC-18.3 on a locked route properties are disabled but the lock opens', async ({ page, request }) => {
+test('UC-18.3 on a locked route properties are disabled except facility, customer and contract; the lock opens', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 1 })
   await backdoor(request, route).lock()
   await openEditor(page, route)
   await page.getByRole('button', { name: /Planned Duration/ }).click()
-  for (const name of ['Route Name', 'Scheduled For', 'User', 'Vehicle', 'Facility', 'Contract']) {
-    await expect(properties(page).getByRole('button', { name, exact: true })).toBeDisabled()
-  }
+  const field = (name: string) => properties(page).getByRole('button', { name, exact: true })
+  for (const name of ['Route Name', 'Scheduled For', 'User', 'Vehicle']) await expect(field(name)).toBeDisabled()
+  for (const name of ['Facility', 'Customer', 'Contract']) await expect(field(name)).toBeEnabled()
   await properties(page).getByText('Locked — unlock').click()
-  await expect(properties(page).getByRole('button', { name: 'User', exact: true })).toBeEnabled()
+  await expect(field('User')).toBeEnabled()
 })
 
 test('UC-18.4 Route Info shows the run and plan against actual', async ({ page, request }) => {
@@ -365,7 +365,7 @@ test('UC-20.1 a route is duplicated from the editor and the list opens', async (
   await openEditor(page, route)
   await choose(page, 'File', 'Duplicate Route')
   await expect(page.getByRole('table', { name: 'Routes' })).toBeVisible()
-  const copy = async () => (await allRoutes(request)).find((r) => r.name === `${route.name} (Copy)`)?.destinations.map((d) => d.alias)
+  const copy = async () => (await allRoutes(request)).find((r) => r.name === `${route.name} (Duplicate)`)?.destinations.map((d) => d.alias)
   await expect.poll(copy).toEqual(['Start', 'Stop A', 'Stop B'])
 })
 
@@ -373,7 +373,7 @@ test('UC-20.2 a route is duplicated from its row menu', async ({ page, request }
   const route = await makeRoute(request, { stops: 1 })
   await openList(page, route.name)
   await rowMenu(page, route.name, 'Duplicate')
-  await expect(row(page, `${route.name} (Copy)`)).toBeVisible()
+  await expect(row(page, `${route.name} (Duplicate)`)).toBeVisible()
 })
 
 test('UC-20.3 a route is deleted from the editor after a confirmation', async ({ page, request }) => {
@@ -456,15 +456,16 @@ test('UC-25.4 Make Start is unavailable with reported stops or time windows', as
   await expect(menuItem(page, 'Make Start')).toHaveAttribute('title', 'Some destinations already have a visit status')
 })
 
-test('UC-25.5 a duplicated stop has no mark and no notes', async ({ page, request }) => {
+test('UC-25.5 a duplicated stop keeps its data and notes, not its visit', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 2 })
   await backdoor(request, route).visit('Stop A', 'done')
-  await backdoor(request, route).note('Stop A', 'only the original')
+  await backdoor(request, route).note('Stop A', 'ring twice')
   await openEditor(page, route)
   await stopMenu(page, 'Stop A', 'Duplicate This Destination')
   await order(request, route.id, ['Stop A', 'Stop A', 'Stop B'])
   const [, original, copy] = (await getRoute(request, route.id)).destinations
-  expect([original.visitStatus, original.notes.length, copy.visitStatus, copy.notes.length]).toEqual(['done', 1, 'pending', 0])
+  expect([original.visitStatus, original.notes.length, copy.visitStatus, copy.notes.length]).toEqual(['done', 1, 'pending', 1])
+  expect(copy.address).toBe(original.address)
 })
 
 test('UC-25.6 a stop is moved to another open route of the day, nearest first', async ({ page, request }) => {
@@ -483,15 +484,23 @@ test('UC-25.6 a stop is moved to another open route of the day, nearest first', 
   await order(request, far.id, ['Stop A', 'Stop D'])
 })
 
-test('UC-25.7 Insert Into Best Route offers the nearest at once', async ({ page, request }) => {
+test('UC-25.7 Insert Into Best Route ranks by what the stop adds and puts it at the best place', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 4, date: inDays(41) })
   await makeRoute(request, { stops: 1, date: inDays(41) })
   const near = await makeRoute(request, { stops: 4, date: inDays(41) })
   await openEditor(page, route)
   await stopMenu(page, 'Stop D', 'Insert Into Best Route')
-  await expect(dialog(page, 'Insert Into Best Route')).toContainText(`Move “Stop D” to ${near.name} · 0.0 km away?`)
+  const box = dialog(page, 'Insert Into Best Route')
+  await expect(box.getByRole('radio')).toHaveCount(2)
+  // The route that already passes the place adds only the service time.
+  await expect(box.getByRole('radio').first()).toBeChecked()
+  await expect(box.locator('label').first()).toContainText(near.name)
+  await expect(box.locator('label').first()).toContainText(/\+\d+ min \(\+\d+%\), \+0\.0 km/)
   await confirm(page, 'Insert Into Best Route', 'Move')
   await expect.poll(async () => (await stopsOf(request, near.id)).length).toBe(5)
+  // Next to the stop at the same place, not at the end.
+  const aliases = await stopsOf(request, near.id)
+  expect(Math.abs(aliases.indexOf('Stop D') - aliases.lastIndexOf('Stop D'))).toBe(1)
   await order(request, route.id, ['Stop A', 'Stop B', 'Stop C'])
 })
 

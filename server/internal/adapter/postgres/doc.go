@@ -45,8 +45,12 @@ type fieldDoc struct {
 }
 
 type breakDoc struct {
-	From    int `json:"from"`
-	Minutes int `json:"minutes"`
+	Type    string `json:"type"`
+	After   int    `json:"after"`
+	Minutes int    `json:"minutes"`
+	Repeats int    `json:"repeats"`
+	// From is how breaks were stored when they had a time of day.
+	From int `json:"from,omitempty"`
 }
 
 type eventDoc struct {
@@ -189,9 +193,11 @@ func toDoc(r domain.Route) routeDoc {
 	return routeDoc{
 		Customer: r.Customer, Crew: r.Crew, Equipment: r.Equipment, Share: r.Share, Events: events,
 		Custom: each(r.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
-		Breaks: each(r.Breaks, func(b domain.Break) breakDoc { return breakDoc(b) }),
-		Roads:  roads,
-		ID:     r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
+		Breaks: each(r.Breaks, func(b domain.Break) breakDoc {
+			return breakDoc{Type: b.Type, After: b.After, Minutes: b.Minutes, Repeats: b.Repeats}
+		}),
+		Roads: roads,
+		ID:    r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
 		Driver: r.Driver, Vehicle: r.Vehicle, Facility: r.Facility, Contract: r.Contract,
 		Status: r.Status, DispatchedAt: r.DispatchedAt, Locked: r.Locked,
 		Settings: settingsDoc(r.Settings), Destinations: stops,
@@ -218,9 +224,14 @@ func (r routeDoc) toDomain() domain.Route {
 	return domain.Route{
 		Customer: r.Customer, Crew: r.Crew, Equipment: equipment, Share: r.Share, Events: events,
 		Custom: each(r.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }),
-		Breaks: each(r.Breaks, func(b breakDoc) domain.Break { return domain.Break(b) }),
-		Roads:  roads,
-		ID:     r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
+		Breaks: each(r.Breaks, func(b breakDoc) domain.Break {
+			if b.Type == "" {
+				return domain.Break{Type: domain.AfterElapsed, After: max(1, b.From-r.StartMinutes), Minutes: b.Minutes, Repeats: 1}
+			}
+			return domain.Break{Type: b.Type, After: b.After, Minutes: b.Minutes, Repeats: b.Repeats}
+		}),
+		Roads: roads,
+		ID:    r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
 		Driver: r.Driver, Vehicle: r.Vehicle, Facility: r.Facility, Contract: r.Contract,
 		Status: r.Status, DispatchedAt: r.DispatchedAt, Locked: r.Locked,
 		Settings: domain.Settings(r.Settings), Destinations: stops,

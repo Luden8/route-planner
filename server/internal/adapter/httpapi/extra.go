@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"routeplanner/internal/domain"
+	"routeplanner/internal/usecase"
 )
 
 func (h handler) GetEvents(w http.ResponseWriter, r *http.Request, id RouteId) {
@@ -82,7 +83,11 @@ func (h handler) FindInsertions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	found, err := h.routes.Insertions(r.Context(), body.Date, body.Lat, body.Lng)
+	var moving *usecase.StopRef
+	if body.Moving != nil {
+		moving = &usecase.StopRef{RouteID: body.Moving.RouteId, StopID: body.Moving.StopId}
+	}
+	found, err := h.routes.Insertions(r.Context(), body.Date, body.Lat, body.Lng, moving)
 	if err != nil {
 		fail(w, err)
 		return

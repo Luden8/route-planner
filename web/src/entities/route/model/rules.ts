@@ -9,9 +9,13 @@ export const REPORTED_STOP = 'Destinations with a visit status cannot be removed
 /** Status, lock and dispatch have their own actions below. */
 export type RouteEdit = Partial<Omit<Route, 'id' | 'createdAt' | 'status' | 'locked' | 'dispatchedAt'>>
 
+/** What a lock leaves open: who the route is for and where it belongs. */
+const OPEN_WHEN_LOCKED = ['facility', 'contract', 'customer']
+
 /** Why the whole edit is rejected, or null when it may be applied. */
 export function editBlocker(route: Route, patch: RouteEdit = {}): string | null {
-  if (route.locked) return LOCKED
+  const fields = Object.keys(patch)
+  if (route.locked && !(fields.length && fields.every((f) => OPEN_WHEN_LOCKED.includes(f)))) return LOCKED
   if (route.dispatchedAt) {
     if ('driver' in patch && !patch.driver) return 'A dispatched route needs a user'
     if ('vehicle' in patch && !patch.vehicle) return 'A dispatched route needs a vehicle'
@@ -29,26 +33,23 @@ export function applyEdit(route: Route, patch: RouteEdit): Route {
   if (editBlocker(route, patch)) return route
   const next = { ...route, ...patch }
   if (patch.custom) next.custom = mergeFields(route.custom, patch.custom)
-  if (patch.breaks) next.breaks = [...patch.breaks].sort((a, b) => a.from - b.from)
   return next
 }
 
 export function dispatchBlocker(route: Route): string | null {
   if (route.dispatchedAt) return 'Already dispatched'
-  if (route.locked) return LOCKED
   if (!route.driver) return 'Assign a user first'
   if (!route.vehicle) return 'Assign a vehicle first'
   return null
 }
 
-/** A dispatched route is locked so that the driver's copy does not change under them. */
+/** Dispatching neither needs nor changes the lock. */
 export function dispatchRoute(route: Route, today: string): Route {
-  return dispatchBlocker(route) ? route : { ...route, dispatchedAt: today, locked: true }
+  return dispatchBlocker(route) ? route : { ...route, dispatchedAt: today }
 }
 
-/** Allowed on a locked route: it undoes the lock that dispatching set. */
 export function cancelDispatch(route: Route): Route {
-  return route.dispatchedAt ? { ...route, dispatchedAt: null, locked: false } : route
+  return route.dispatchedAt ? { ...route, dispatchedAt: null } : route
 }
 
 /** Whether changing to this status would erase visit reports, which needs a confirmation. */
@@ -120,11 +121,10 @@ export function relocateBlocker(route: Route, stop: Destination): string | null 
   return isReported(stop) ? 'A reported destination cannot be relocated' : null
 }
 
-/** Why these routes cannot be merged into one, or null. */
+/** Why these routes cannot be merged, or null. */
 export function mergeBlocker(routes: Route[]): string | null {
   if (routes.length < 2) return 'Choose at least two routes'
-  if (routes.some((r) => r.locked)) return LOCKED
-  return routes.some((r) => r.destinations.some(isReported)) ? HAS_VISITS : null
+  return routes.some((r) => r.locked) ? LOCKED : null
 }
 
 /** Sets the named fields and keeps the others; an empty value removes one. */

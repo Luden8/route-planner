@@ -9,7 +9,7 @@ export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> & {
 export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'visitStatus' | 'notes' | 'arrivedAt' | 'departedAt'>>
 /** Absent keeps a reported time, null clears it. */
 export type VisitTimes = Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>>
-export type BulkAction = 'update' | 'dispatch' | 'duplicate' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'unlink' | 'refresh'
+export type BulkAction = 'update' | 'dispatch' | 'duplicate' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'refresh'
 
 export interface BulkResult {
   routes: Route[]
@@ -42,8 +42,10 @@ export const api = {
   unshare: (id: string) => request<Route>('DELETE', `${at(id)}/share`),
   shared: (token: string) => request<Route>('GET', `/shared/${encodeURIComponent(token)}`),
   repeat: (id: string, everyDays: number, times: number) => request<Route[]>('POST', `${at(id)}/repeat`, { everyDays, times }),
-  insertions: (date: string, lat: number, lng: number) => request<Insertion[]>('POST', '/insertions', { date, lat, lng }),
+  /** `moving` is a destination being taken off its route, which is then left out. */
+  insertions: (date: string, lat: number, lng: number, moving?: { routeId: string; stopId: number }) =>
+    request<Insertion[]>('POST', '/insertions', { date, lat, lng, moving }),
   addNote: (id: string, stopId: number, text: string) => request<Route>('POST', `${at(id)}/stops/${stopId}/notes`, { text }),
   removeNote: (id: string, stopId: number, noteId: number) => request<Route>('DELETE', `${at(id)}/stops/${stopId}/notes/${noteId}`),
-  moveStop: (id: string, stopId: number, routeId: string) => request<Route[]>('POST', `${at(id)}/stops/${stopId}/move`, { routeId }),
+  moveStop: (id: string, stopId: number, routeId: string, after?: number) => request<Route[]>('POST', `${at(id)}/stops/${stopId}/move`, { routeId, after }),
 }

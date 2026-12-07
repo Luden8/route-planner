@@ -77,30 +77,36 @@ test('UC-38.4 one manifest holds all the selected routes, and the editor opens o
 
 const breaks = (page: Page) => dialog(page, 'Insert Breaks')
 
-test('UC-39.1 a break delays everything after the destination where it is taken', async ({ page, request }) => {
+test('UC-39.1 a break after a destination delays everything that follows', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 3 })
   const before = await getSchedule(request, route.id)
   await openEditor(page, route)
   await choose(page, 'Insert', 'Break')
-  await breaks(page).getByLabel('Break 1 not before').fill('09:00')
-  await breaks(page).getByLabel('Break 1 minutes').fill('45')
+  await breaks(page).getByLabel('Break 1 type').selectOption('stop')
+  await breaks(page).getByLabel('Break 1 after stop').fill('2')
+  await breaks(page).getByLabel('Break 1 duration, min').fill('45')
   await confirm(page, 'Insert Breaks', 'Save')
   await expect.poll(async () => (await getSchedule(request, route.id)).durationMin).toBeCloseTo(before.durationMin + 45)
   const after = await getSchedule(request, route.id)
-  expect(after.arrivals.at(-1)).toBe(before.arrivals.at(-1)! + 45)
-  await expect(page.getByText(/Planned Duration/)).toBeVisible()
+  expect(after.arrivals.slice(0, 3)).toEqual(before.arrivals.slice(0, 3))
+  expect(after.arrivals[3]).toBe(before.arrivals[3] + 45)
 })
 
-test('UC-39.2 up to three breaks are set and removed from the row menu', async ({ page, request }) => {
+test('UC-39.2 up to three break rules are set and removed from the row menu', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 1 })
   await openList(page, route.name)
   await rowMenu(page, route.name, 'Insert Breaks')
   for (let i = 0; i < 2; i++) await breaks(page).getByRole('button', { name: 'Add Break' }).click()
   await expect(breaks(page).getByRole('button', { name: 'Add Break' })).toHaveCount(0)
-  await breaks(page).getByLabel('Break 3 not before').fill('08:00')
+  await breaks(page).getByLabel('Break 2 type').selectOption('travel')
+  await breaks(page).getByLabel('Break 2 after, min').fill('90')
+  await breaks(page).getByLabel('Break 2 repeats').fill('3')
   await confirm(page, 'Insert Breaks', 'Save')
-  // Kept in the order of their time.
-  await expect.poll(async () => (await getRoute(request, route.id)).breaks.map((b) => b.from)).toEqual([480, 720, 900])
+  await expect.poll(async () => (await getRoute(request, route.id)).breaks).toEqual([
+    { type: 'elapsed', after: 240, minutes: 30, repeats: 1 },
+    { type: 'travel', after: 90, minutes: 15, repeats: 3 },
+    { type: 'elapsed', after: 240, minutes: 15, repeats: 1 },
+  ])
   await rowMenu(page, route.name, 'Insert Breaks')
   for (let i = 3; i > 0; i--) await breaks(page).getByRole('button', { name: `Remove break ${i}` }).click()
   await confirm(page, 'Insert Breaks', 'Save')
@@ -148,7 +154,7 @@ test('UC-39.5 Dynamic Insert offers the cheapest routes of the day and inserts t
   await openEditor(page, route)
   const box = await pickForDynamicInsert(page)
   await expect(box.getByRole('radio')).toHaveCount(2)
-  await expect(box.getByText(/^\+\d+ min, \+[\d.]+ km/).first()).toBeVisible()
+  await expect(box.getByText(/^\+\d+ min \(\+\d+%\), \+[\d.]+ km/).first()).toBeVisible()
   await box.getByLabel('Alias').fill('Rush Order')
   await box.getByRole('radio').first().check()
   await box.getByRole('button', { name: 'Insert' }).click()
@@ -178,30 +184,32 @@ test('UC-39.7 Refresh Directions asks the road server again', async ({ page, req
   expect((await asked).ok()).toBe(true)
 })
 
-test('UC-40.1 merging moves the destinations into the kept route and removes the others', async ({ page, request }) => {
+test('UC-40.1 merging makes a new route from the destinations and keeps the originals', async ({ page, request }) => {
   const { tag, routes } = await pair(request)
+  await backdoor(request, routes[1]).patch({ driver: 'Driver 0003' })
   await selectAll(page, tag)
   await choose(page, 'Bulk Actions', 'Merge Selected Routes')
   const box = dialog(page, 'Merge Selected Routes')
-  await box.getByLabel('Keep route').selectOption(routes[1].id)
+  await box.getByLabel('First route').selectOption(routes[1].id)
+  const answered = page.waitForResponse((r) => r.url().endsWith('/routes/bulk'))
   await confirm(page, 'Merge Selected Routes', 'Merge')
-  await expect(page.getByText('1 records found')).toBeVisible()
-  await expect.poll(async () => (await getRoute(request, routes[1].id)).destinations.length).toBe(5)
-  expect((await request.get(`/api/v1/routes/${routes[0].id}`)).status()).toBe(404)
+  const [merged] = ((await (await answered).json()) as { routes: Route[] }).routes
+  expect(merged.name).toMatch(/^Merged Route \w{3} \d+, \d{4} \d+:\d\d [AP]M$/)
+  expect(merged).toMatchObject({ driver: 'Driver 0003', status: 'planned' })
+  expect(merged.destinations).toHaveLength(5)
+  for (const route of routes) expect((await getRoute(request, route.id)).destinations).toHaveLength(3)
+  await page.getByRole('textbox', { name: 'Search routes' }).fill(merged.name)
+  await expect(page.getByRole('link', { name: merged.name }).first()).toBeVisible()
 })
 
-test('UC-40.2 routes with a lock or visit reports are not merged, and the dialog says why', async ({ page, request }) => {
+test('UC-40.2 a locked route is not merged, and the dialog says why', async ({ page, request }) => {
   const { tag, routes } = await pair(request)
-  await backdoor(request, routes[0]).visit('Stop A', 'done')
-  await selectAll(page, tag)
-  await choose(page, 'Bulk Actions', 'Merge Selected Routes')
-  const box = dialog(page, 'Merge Selected Routes')
-  await expect(box.getByRole('status')).toHaveText('Some destinations already have a visit status.')
-  await expect(box.getByRole('button', { name: 'Merge' })).toBeDisabled()
   await backdoor(request, routes[0]).lock()
   await selectAll(page, tag)
   await choose(page, 'Bulk Actions', 'Merge Selected Routes')
+  const box = dialog(page, 'Merge Selected Routes')
   await expect(box.getByRole('status')).toHaveText('Route is locked.')
+  await expect(box.getByRole('button', { name: 'Merge' })).toBeDisabled()
 })
 
 test('UC-40.3 selected routes are compared side by side', async ({ page, request }) => {
@@ -223,15 +231,6 @@ test('UC-40.4 merging and comparing need two routes', async ({ page, request }) 
   for (const name of ['Merge Selected Routes', 'Compare Selected Routes']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()
   }
-})
-
-test('UC-40.5 unlinking from optimization turns auto-optimization off', async ({ page, request }) => {
-  const { tag, routes } = await pair(request)
-  for (const route of routes) await backdoor(request, route).settings({ autoOptimize: true })
-  await selectAll(page, tag)
-  await choose(page, 'Bulk Actions', 'Unlink Routes from Optimization')
-  await confirm(page, 'Unlink Routes from Optimization', 'Unlink')
-  for (const route of routes) await expect.poll(async () => (await getRoute(request, route.id)).settings.autoOptimize).toBe(false)
 })
 
 test('UC-06.7 an address is inserted from the row menu by its coordinates', async ({ page, request }) => {

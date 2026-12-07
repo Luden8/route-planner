@@ -111,8 +111,15 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	c.do("POST", "/routes/bulk", `{"action":"reverse","ids":["`+other+`"]}`, 200)
 	c.do("POST", "/routes/bulk", `{"action":"optimize","ids":["`+other+`"]}`, 200)
 	sent := c.do("POST", id+"/dispatch", "", 200)
-	if sent["locked"] != true || sent["dispatchedAt"] != "2026-12-07" {
+	if sent["locked"] != false || sent["dispatchedAt"] != "2026-12-07" {
 		t.Fatalf("dispatched: %v %v", sent["locked"], sent["dispatchedAt"])
+	}
+	c.do("PUT", id+"/lock", `{"locked":true}`, 200)
+	// A lock leaves open who the route is for and where it belongs.
+	c.do("PATCH", id, `{"facility":"Facility 0001","contract":"Contract 0001","customer":"Customer 0001"}`, 200)
+	c.do("PATCH", id, `{"facility":"Facility 0002","name":"Other"}`, 409)
+	if refused := c.do("POST", "/routes/bulk", `{"action":"refresh","ids":["`+created["id"].(string)+`"]}`, 200); len(refused["skipped"].([]any)) != 1 {
+		t.Fatalf("refreshed a locked route: %v", refused)
 	}
 	c.do("PATCH", id, `{"name":"Other"}`, 409)
 	c.do("POST", id+"/stops/remove", `{"stopIds":[`+jsonNumber(stop["id"])+`]}`, 409)
@@ -177,12 +184,12 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	c.do("PUT", id+"/lock", `{"locked":false}`, 200)
 
 	// Details: own fields merge, breaks and times are kept, history and track are separate.
-	c.do("PATCH", id, `{"customer":"Customer 0001","crew":"Crew 0001","equipment":["Ladder"],"custom":[{"name":"Gate","value":"4"}],"breaks":[{"from":720,"minutes":30}]}`, 200)
+	c.do("PATCH", id, `{"customer":"Customer 0001","crew":"Crew 0001","equipment":["Ladder"],"custom":[{"name":"Gate","value":"4"}],"breaks":[{"type":"elapsed","after":180,"minutes":30,"repeats":1}]}`, 200)
 	merged := c.do("PATCH", id, `{"custom":[{"name":"Floor","value":"2"}]}`, 200)
 	if len(merged["custom"].([]any)) != 2 || merged["crew"] != "Crew 0001" || len(merged["breaks"].([]any)) != 1 {
 		t.Fatalf("details: %v %v %v", merged["custom"], merged["crew"], merged["breaks"])
 	}
-	c.do("PATCH", id, `{"breaks":[{"from":720,"minutes":0}]}`, 400)
+	c.do("PATCH", id, `{"breaks":[{"type":"elapsed","after":180,"minutes":0,"repeats":1}]}`, 400)
 	c.do("PATCH", visited, `{"customerName":"Ann","serviceType":"Retail","lat":29.9,"custom":[{"name":"Door","value":"B"}]}`, 409)
 	c.do("PUT", visited+"/visit", `{"status":"pending"}`, 200)
 	c.do("PATCH", visited, `{"customerName":"Ann","serviceType":"Retail","lat":29.9,"custom":[{"name":"Door","value":"B"}]}`, 200)
@@ -223,14 +230,19 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	first := c.do("POST", "/routes", `{"name":"Merge 1","date":"2026-12-09","startMinutes":540}`, 201)["id"].(string)
 	second := c.do("POST", "/routes", `{"name":"Merge 2","date":"2026-12-09","startMinutes":540}`, 201)["id"].(string)
 	c.do("POST", "/routes/"+second+"/stops", `{"alias":"M","address":"N","lat":29.82,"lng":-95.42}`, 201)
-	c.do("POST", "/routes/bulk", `{"action":"unlink","ids":["`+first+`"]}`, 200)
 	c.do("POST", "/routes/bulk", `{"action":"refresh","ids":["`+first+`"]}`, 200)
 	c.do("POST", "/routes/bulk", `{"action":"merge","ids":["`+first+`"]}`, 409)
 	together := c.do("POST", "/routes/bulk", `{"action":"merge","ids":["`+first+`","`+second+`"]}`, 200)
-	if kept := together["routes"].([]any)[0].(map[string]any); len(kept["destinations"].([]any)) != 2 {
-		t.Fatalf("merged: %v", kept)
+	made := together["routes"].([]any)[0].(map[string]any)
+	if made["id"] == first || made["name"] != "Merged Route Dec 7, 2026 9:00 AM" || len(made["destinations"].([]any)) != 2 {
+		t.Fatalf("merged: %v", made)
 	}
-	c.do("GET", "/routes/"+second, "", 404)
+	c.do("GET", "/routes/"+second, "", 200)
+	// A moved stop can be put at a chosen place.
+	moving := c.do("GET", "/routes/"+second, "", 200)["destinations"].([]any)[1].(map[string]any)
+	start := c.do("GET", "/routes/"+first, "", 200)["destinations"].([]any)[0].(map[string]any)
+	c.do("POST", "/insertions", `{"date":"2026-12-09","lat":29.82,"lng":-95.42,"moving":{"routeId":"`+second+`","stopId":`+jsonNumber(moving["id"])+`}}`, 200)
+	c.do("POST", "/routes/"+second+"/stops/"+jsonNumber(moving["id"])+"/move", `{"routeId":"`+first+`","after":`+jsonNumber(start["id"])+`}`, 200)
 
 	c.do("DELETE", id, "", 204)
 	c.do("GET", id, "", 404)

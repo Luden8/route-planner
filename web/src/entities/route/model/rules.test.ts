@@ -12,10 +12,15 @@ const open: Route = { ...routes.find((r) => r.status === 'planned' && r.driver &
 describe('lock', () => {
   const locked = { ...open, locked: true }
 
-  it('rejects any edit and dispatch', () => {
+  it('rejects edits of the plan', () => {
     expect(applyEdit(locked, { name: 'Other' })).toBe(locked)
     expect(applyEdit(locked, { destinations: [] })).toBe(locked)
-    expect(dispatchRoute(locked, TODAY)).toBe(locked)
+    expect(applyEdit(locked, { facility: 'Facility 0002', driver: 'Driver 0001' })).toBe(locked)
+  })
+
+  it('leaves open who the route is for, and dispatching', () => {
+    expect(applyEdit(locked, { facility: 'Facility 0002', customer: null })).toMatchObject({ facility: 'Facility 0002', customer: null })
+    expect(dispatchRoute(locked, TODAY)).toMatchObject({ dispatchedAt: TODAY, locked: true })
   })
 
   it('still allows a status change', () => {
@@ -29,14 +34,14 @@ describe('dispatch', () => {
     expect(dispatchBlocker({ ...open, vehicle: null })).toBe('Assign a vehicle first')
   })
 
-  it('locks the route and can be cancelled', () => {
+  it('does not lock the route and can be cancelled', () => {
     const sent = dispatchRoute(open, TODAY)
-    expect(sent).toMatchObject({ dispatchedAt: TODAY, locked: true })
+    expect(sent).toMatchObject({ dispatchedAt: TODAY, locked: false })
     expect(cancelDispatch(sent)).toMatchObject({ dispatchedAt: null, locked: false })
   })
 
-  it('does not let an unlocked dispatched route lose its user or vehicle', () => {
-    const unlocked = { ...dispatchRoute(open, TODAY), locked: false }
+  it('does not let a dispatched route lose its user or vehicle', () => {
+    const unlocked = dispatchRoute(open, TODAY)
     expect(applyEdit(unlocked, { driver: null })).toBe(unlocked)
     expect(applyEdit(unlocked, { vehicle: null })).toBe(unlocked)
     expect(applyEdit(unlocked, { driver: 'Driver 0004' }).driver).toBe('Driver 0004')

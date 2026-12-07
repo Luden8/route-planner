@@ -133,11 +133,12 @@ export function createMockRoutes(today: string, total = 25): Route[] {
         crew: unassigned ? null : CREWS[number % CREWS.length],
         equipment: number % 3 === 0 ? ['Liftgate'] : [],
         custom: [],
-        breaks: number % 5 === 0 ? [{ from: 720, minutes: 30 }] : [],
+        breaks: number % 5 === 0 ? [{ type: 'elapsed', after: 180, minutes: 30, repeats: 1 }] : [],
         share: null,
         status,
         dispatchedAt: status === 'planned' ? null : addDays(date, -1),
-        locked: status !== 'planned',
+        // Someone locks routes once they are over; dispatching does not.
+        locked: status === 'completed',
         settings: { ...DEFAULT_SETTINGS },
         destinations: ordered.map((d, k) => (d.isDepot ? d : withVisit(d, k < visitedUpTo, date))),
       }))

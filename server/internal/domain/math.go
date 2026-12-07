@@ -84,20 +84,24 @@ func timing(clock float64, windows []TimeWindow) (wait float64, late bool) {
 	return 0, len(windows) > 0
 }
 
-// rest is how long the driver pauses before leaving at that time: every break that is due
-// and not yet taken. It also returns how many breaks are taken by then.
-func rest(clock float64, breaks []Break, taken int) (minutes float64, now int) {
-	for taken < len(breaks) && clock+minutes >= float64(breaks[taken].From) {
-		minutes += float64(breaks[taken].Minutes)
-		taken++
+// rest is how long the driver pauses before leaving destination number stop, after elapsed
+// minutes on the route of which travel were driving. taken counts what each rule has used;
+// a rule acts at most once at a destination.
+func rest(breaks []Break, taken *[maxBreaks]int, elapsed, travel float64, stop int) (minutes float64) {
+	for i, b := range breaks[:min(len(breaks), maxBreaks)] {
+		reached := map[string]float64{AfterElapsed: elapsed, AfterTravel: travel, AfterStop: float64(stop)}[b.Type]
+		if taken[i] < b.Repeats && reached >= float64(b.After*(taken[i]+1)) {
+			minutes += float64(b.Minutes)
+			taken[i]++
+		}
 	}
-	return minutes, taken
+	return minutes
 }
 
 func BuildSchedule(r Route) Schedule {
 	s := Schedule{Arrivals: []int{}, Departures: []int{}, Waits: []float64{}, Service: []float64{}, Late: []bool{}, Breaks: []float64{}}
-	taken := 0
 	way := r.way()
+	var taken [maxBreaks]int
 	clock := float64(r.StartMinutes)
 	drive := func(from, to Destination) {
 		km, min := way(from, to)
@@ -119,8 +123,7 @@ func BuildSchedule(r Route) Schedule {
 		service := r.Settings.serviceMin(stop)
 		clock += service
 		s.Service = append(s.Service, service)
-		var pause float64
-		pause, taken = rest(clock, r.Breaks, taken)
+		pause := rest(r.Breaks, &taken, clock-float64(r.StartMinutes), s.TravelMin, i)
 		clock += pause
 		s.Breaks = append(s.Breaks, pause)
 		s.BreakMin += pause

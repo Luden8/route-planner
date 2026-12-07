@@ -85,13 +85,12 @@ describe('time windows in the schedule', () => {
     expect(s.durationMin).toBeCloseTo(s.travelMin + s.serviceMin + s.waitMin + s.breakMin)
   })
 
-  it('takes a break at the first stop left at or after its time', () => {
-    const due = free.arrivals[1]
-    const s = buildSchedule({ ...route, breaks: [{ from: due, minutes: 30 }] })
+  it('takes a break where its measure is reached, as often as it repeats', () => {
     const plain = buildSchedule({ ...route, breaks: [] })
-    expect(s.breaks[1]).toBe(30)
-    expect(s.departures[1]).toBe(plain.departures[1] + 30)
-    expect(s.durationMin).toBeCloseTo(plain.durationMin + 30)
+    const s = buildSchedule({ ...route, breaks: [{ type: 'stop', after: 2, minutes: 30, repeats: 2 }] })
+    expect(s.breaks.slice(0, 7)).toEqual([0, 0, 30, 0, 30, 0, 0])
+    expect(s.departures[2]).toBe(plain.departures[2] + 30)
+    expect(s.durationMin).toBeCloseTo(plain.durationMin + 60)
   })
 
   it('marks an arrival after the last window as late', () => {

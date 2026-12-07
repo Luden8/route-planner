@@ -3,40 +3,24 @@ package domain
 
 import "slices"
 
-// Merge moves every stop of the other routes into the first one.
-func Merge(routes []Route) (Route, error) {
+// Merge makes one new route out of several, which stay as they are. The start, the date, the
+// assignments and the settings are those of the first; visits and notes are not carried over.
+func Merge(routes []Route, id, name, createdAt string) (Route, error) {
 	if len(routes) < 2 {
 		return Route{}, RuleError("Choose at least two routes")
 	}
 	for _, r := range routes {
-		switch {
-		case r.Locked:
+		if r.Locked {
 			return Route{}, ErrLocked
-		case slices.ContainsFunc(r.Destinations, Destination.Reported):
-			return Route{}, ErrHasVisits
 		}
 	}
-	out := routes[0]
-	out.Destinations = slices.Clone(out.Destinations)
-	out.Roads = slices.Clone(out.Roads)
+	out := routes[0].Copy(id, createdAt)
+	out.Name = name
 	for _, r := range routes[1:] {
-		out.Destinations = slices.Insert(out.Destinations, movableEnd(out.Destinations, out.Settings.LockLast), r.Destinations[1:]...)
-		out.Roads = append(out.Roads, r.Roads...)
-	}
-	out.reopen()
-	if out.Settings.AutoOptimize {
-		out.optimize()
+		others := r.Copy(r.ID, createdAt).Destinations[1:]
+		out.Destinations = slices.Insert(out.Destinations, movableEnd(out.Destinations, out.Settings.LockLast), others...)
 	}
 	return out, nil
-}
-
-// Unlink stops the route from being reordered on its own.
-func (r *Route) Unlink() error {
-	if r.Locked {
-		return ErrLocked
-	}
-	r.Settings.AutoOptimize = false
-	return nil
 }
 
 // InsertStop puts the stop right after another one and leaves the order as it is.

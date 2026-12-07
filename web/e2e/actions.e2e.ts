@@ -140,29 +140,32 @@ test('UC-06.6 a route is opened by its name, by Open and by Edit Route', async (
   await opened()
 })
 
-test('UC-07.1 dispatching from the row dates and locks the route, keeping its status', async ({ page, request }) => {
+test('UC-07.1 dispatching from the row dates the route, without locking it or changing its status', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 1, ...READY })
   await openList(page, route.name)
   await row(page, route.name).getByRole('button', { name: 'Dispatch', exact: true }).click()
-  await expect(row(page, route.name).getByRole('button', { name: 'Unlock route' })).toBeVisible()
-  await expect.poll(() => getRoute(request, route.id)).toMatchObject({ locked: true, status: 'planned' })
-  expect((await getRoute(request, route.id)).dispatchedAt).not.toBeNull()
+  await expect.poll(async () => (await getRoute(request, route.id)).dispatchedAt).not.toBeNull()
+  expect(await getRoute(request, route.id)).toMatchObject({ locked: false, status: 'planned' })
+  await expect(row(page, route.name).getByRole('button', { name: 'Lock route' })).toBeVisible()
 })
 
-test('UC-07.2 dispatch is unavailable without a user, a vehicle or under a lock, and says why', async ({ page, request }) => {
+test('UC-07.2 dispatch is unavailable without a user or a vehicle, and says why; a lock does not stop it', async ({ page, request }) => {
   const tag = newTag()
   const cases = {
     'Assign a user first': await makeRoute(request, { name: `${tag}1`, stops: 1, vehicle: READY.vehicle }),
     'Assign a vehicle first': await makeRoute(request, { name: `${tag}2`, stops: 1, driver: READY.driver }),
-    'Route is locked': await makeRoute(request, { name: `${tag}3`, stops: 1, ...READY }),
   }
-  await backdoor(request, cases['Route is locked']).lock()
+  const locked = await makeRoute(request, { name: `${tag}3`, stops: 1, ...READY })
+  await backdoor(request, locked).lock()
   await openList(page, tag)
   for (const [reason, route] of Object.entries(cases)) {
     const button = row(page, route.name).getByRole('button', { name: 'Dispatch', exact: true })
     await expect(button).toBeDisabled()
     await expect(button).toHaveAttribute('title', reason)
   }
+  await row(page, locked.name).getByRole('button', { name: 'Dispatch', exact: true }).click()
+  await expect.poll(async () => (await getRoute(request, locked.id)).dispatchedAt).not.toBeNull()
+  expect((await getRoute(request, locked.id)).locked).toBe(true)
 })
 
 test('UC-07.3 dispatch works from the row menu, the editor header and Operations', async ({ page, request }) => {
@@ -186,27 +189,26 @@ test('UC-07.3 dispatch works from the row menu, the editor header and Operations
   await sent(operations.id)
 })
 
-test('UC-07.4 cancelling the dispatch unlocks, from the row menu and from the editor', async ({ page, request }) => {
-  const back = (id: string) => expect.poll(() => getRoute(request, id)).toMatchObject({ dispatchedAt: null, locked: false })
+test('UC-07.4 the dispatch is cancelled from the row menu and from the editor, leaving the lock', async ({ page, request }) => {
+  const back = (id: string, locked: boolean) => expect.poll(() => getRoute(request, id)).toMatchObject({ dispatchedAt: null, locked })
   const listed = await makeRoute(request, { stops: 1, ...READY })
   await backdoor(request, listed).dispatch()
   await openList(page, listed.name)
   await rowMenu(page, listed.name, 'Cancel Dispatch')
-  await back(listed.id)
+  await back(listed.id, false)
 
   const edited = await makeRoute(request, { stops: 1, ...READY })
   await backdoor(request, edited).dispatch()
+  await backdoor(request, edited).lock()
   await openEditor(page, edited)
-  await expect(page.getByRole('status')).toContainText('Dispatched')
   await page.getByRole('button', { name: 'Cancel Dispatch' }).click()
-  await expect(page.getByRole('status')).toHaveCount(0)
-  await back(edited.id)
+  await expect(page.getByRole('button', { name: 'Cancel Dispatch' })).toHaveCount(0)
+  await back(edited.id, true)
 })
 
 test('UC-07.5 a dispatched route changes its user and vehicle but cannot lose them', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 1, ...READY })
   await backdoor(request, route).dispatch()
-  await backdoor(request, route).lock(false)
   await openEditor(page, route)
   await page.getByRole('button', { name: 'Driver 0001' }).click()
   await expect(page.getByRole('button', { name: 'Unassigned', exact: true })).toBeDisabled()
@@ -327,7 +329,7 @@ test('UC-08.8 a bulk copy is clean: planned, open, without reports and notes, wi
   await page.getByRole('button', { name: 'Clear Selection' }).click()
   await page.getByRole('textbox', { name: 'Search routes' }).fill(tag)
   await found(page, 4)
-  const copy = (await allRoutes(request)).find((r) => r.name === `${a.name} (Copy)`)!
+  const copy = (await allRoutes(request)).find((r) => r.name === `${a.name} (Duplicate)`)!
   expect(copy).toMatchObject({ status: 'planned', locked: false, dispatchedAt: null })
   expect(copy.destinations[1]).toMatchObject({ visitStatus: 'pending', notes: [], timeWindows: [{ from: 600, to: 660 }] })
 })
@@ -362,15 +364,22 @@ test('UC-09.1 the lock in the row locks and unlocks', async ({ page, request }) 
   await expect.poll(async () => (await getRoute(request, route.id)).locked).toBe(false)
 })
 
-test('UC-09.2 a locked route cannot be renamed, assigned, moved, sent or removed from the list', async ({ page, request }) => {
+test('UC-09.2 a locked route cannot be renamed, reassigned, moved or removed, but its facility and contract change', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 1 })
   await backdoor(request, route).lock()
   await openList(page, route.name)
-  for (const name of ['Assign User', 'Assign Vehicle', 'Dispatch']) await expect(row(page, route.name).getByRole('button', { name, exact: true })).toBeDisabled()
+  for (const name of ['Assign User', 'Assign Vehicle']) await expect(row(page, route.name).getByRole('button', { name, exact: true })).toBeDisabled()
   await page.getByRole('button', { name: `Actions for ${route.name}` }).click()
-  for (const name of ['Rename', 'Assign Facility', 'Assign Contract', 'Change Start Time', 'Remove Route']) {
+  for (const name of ['Rename', 'Change Start Time', 'Remove Route', 'Insert Address']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()
   }
+  await page.getByRole('button', { name: 'Assign Contract', exact: true }).click()
+  await dialog(page, 'Assign Contract').getByRole('combobox').selectOption('Contract 0002')
+  await confirm(page, 'Assign Contract', 'Save')
+  await rowMenu(page, route.name, 'Assign Facility')
+  await dialog(page, 'Assign Facility').getByRole('combobox').selectOption('Facility 0002')
+  await confirm(page, 'Assign Facility', 'Save')
+  await expect.poll(() => getRoute(request, route.id)).toMatchObject({ contract: 'Contract 0002', facility: 'Facility 0002', locked: true })
 })
 
 test('UC-09.3 the editor of a locked route says so and blocks changes', async ({ page, request }) => {
@@ -380,7 +389,7 @@ test('UC-09.3 the editor of a locked route says so and blocks changes', async ({
   await expect(page.getByRole('status')).toContainText('Route is locked.')
   await expect(page.getByRole('button', { name: 'Select multiple' })).toBeDisabled()
   await expect(page.locator('ol > li[draggable=true]')).toHaveCount(0)
-  for (const [menu, item] of [['Insert', 'Destination (pick on map)'], ['Route', 'Re-Optimize'], ['Route', 'Reverse Route']]) {
+  for (const [menu, item] of [['Insert', 'Destination (pick on map)'], ['Route', 'Re-Optimize'], ['Route', 'Reverse Route'], ['Route', 'Refresh Directions']]) {
     await page.getByRole('button', { name: menu, exact: true }).click()
     await expect(page.getByRole('button', { name: item, exact: true })).toBeDisabled()
     await page.keyboard.press('Escape')
@@ -418,5 +427,5 @@ test('UC-09.5 a locked route still changes status and is duplicated', async ({ p
   await choose(page, 'Planned', 'Started')
   await expect.poll(async () => (await getRoute(request, route.id)).status).toBe('started')
   await choose(page, 'File', 'Duplicate Route')
-  await expect.poll(async () => (await allRoutes(request)).filter((r) => r.name === `${route.name} (Copy)`).map((r) => r.locked)).toEqual([false])
+  await expect.poll(async () => (await allRoutes(request)).filter((r) => r.name === `${route.name} (Duplicate)`).map((r) => r.locked)).toEqual([false])
 })

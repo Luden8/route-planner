@@ -84,7 +84,8 @@ export function buildSchedule(route: Route): Schedule {
   const late: boolean[] = []
   const breaks: number[] = []
   let breakMin = 0
-  let taken = 0
+  /** How often each break rule has acted. */
+  const taken = route.breaks.map(() => 0)
 
   const drive = (from: Destination, to: Destination) => {
     const leg = way(from, to)
@@ -108,9 +109,15 @@ export function buildSchedule(route: Route): Schedule {
     const service = (seconds / 60) * serviceFactor
     clock += service
     services.push(service)
-    // Every break that is due by now and not yet taken.
+    // A rule acts at most once at a destination.
+    const reached = { elapsed: clock - route.startMinutes, travel: travelMin, stop: i }
     let pause = 0
-    while (taken < route.breaks.length && clock + pause >= route.breaks[taken].from) pause += route.breaks[taken++].minutes
+    route.breaks.forEach((b, n) => {
+      if (taken[n] < b.repeats && reached[b.type] >= b.after * (taken[n] + 1)) {
+        pause += b.minutes
+        taken[n]++
+      }
+    })
     clock += pause
     breaks.push(pause)
     breakMin += pause
