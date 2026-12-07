@@ -7,7 +7,7 @@ import { CONTRACTS, DRIVERS, FACILITIES, TIME_ZONE, VEHICLES } from '@/shared/co
 import { formatDate, formatTime, openManifest, openRouteList, timeZoneName } from '@/shared/lib'
 import { Button, Menu } from '@/shared/ui'
 
-export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggleInfo, onProperties, onFit, onOpenSettings, onPickDestination, onDynamicInsert, onOptimize, onReverse, onDialog }: {
+export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggleInfo, onProperties, onFit, onOpenSettings, onPickDestination, onDynamicInsert, onImport, onOptimize, onReverse, onDialog }: {
   route: Route
   listShown: boolean
   infoShown: boolean
@@ -18,6 +18,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
   onOpenSettings: () => void
   onPickDestination: () => void
   onDynamicInsert: () => void
+  onImport: () => void
   onOptimize: () => void
   onReverse: () => void
   onDialog: (dialog: DialogState) => void
@@ -103,6 +104,8 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
             ]} />
             <Menu caret={false} label="Insert" items={[
               { label: 'Destination (pick on map)', onSelect: onPickDestination, ...lock },
+              { label: 'Destination by Address', onSelect: ask('address'), ...lock },
+              { label: 'Destinations from File', onSelect: onImport, ...lock },
               { label: 'Break', onSelect: ask('breaks'), ...lock },
             ]} />
             <Menu caret={false} label="Route" items={[

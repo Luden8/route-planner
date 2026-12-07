@@ -2,6 +2,11 @@
 // everything east of longitude -94.9; the other points of the tests are off its map.
 //  - Roads run north-south and east-west, 100 km to a degree, at 60 km/h.
 //  - Latitude 30 is a river: crossing it costs an hour on a ferry, and no kilometres.
+// It also stands in for Nominatim (/search), which knows:
+//  - "<number> Known St": that house; the number moves it north.
+//  - "<number> Vague Rd": only the street, not the house.
+//  - "<number> Twin Ave": two houses, in Houston and in Pasadena.
+//  - nothing else.
 import { createServer } from 'node:http'
 
 const DEPOT = { lat: 29.7648, lng: -95.3604 }
@@ -10,8 +15,29 @@ const snap = (p) => ({ distance: known(p) ? 0 : 100_000 })
 const metres = (a, b) => (Math.abs(a.lat - b.lat) + Math.abs(a.lng - b.lng)) * 100_000
 const seconds = (a, b) => (metres(a, b) / 1000) * 60 + (a.lat > 30 !== b.lat > 30 ? 3600 : 0)
 
+function search(query) {
+  const found = /^(\d+) (Known St|Vague Rd|Twin Ave)/i.exec(query)
+  if (!found) return []
+  const [, number, street] = found
+  const place = (city, lng, house) => ({
+    lat: String(29.77 + (Number(number) % 100) / 1000),
+    lon: String(lng),
+    display_name: `${street}, ${city}`,
+    place_rank: house ? 30 : 26,
+    address: { ...(house ? { house_number: number } : {}), road: street, city, 'ISO3166-2-lvl4': 'US-TX' },
+  })
+  if (/vague/i.test(street)) return [place('Houston', -95.38, false)]
+  if (/twin/i.test(street)) return [place('Houston', -95.37, true), place('Pasadena', -95.21, true)]
+  return [place('Houston', -95.36, true)]
+}
+
 createServer((request, response) => {
-  const [, service, , , list = ''] = new URL(request.url, 'http://router').pathname.split('/')
+  const url = new URL(request.url, 'http://router')
+  if (url.pathname === '/search') {
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    return response.end(JSON.stringify(search(url.searchParams.get('q') ?? '')))
+  }
+  const [, service, , , list = ''] = url.pathname.split('/')
   const points = list.split(';').map((pair) => pair.split(',').map(Number)).map(([lng, lat]) => ({ lat, lng }))
   const body =
     service === 'table'

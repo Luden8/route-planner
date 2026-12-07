@@ -1,9 +1,10 @@
-import { CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Map as MapIcon, MapPinned, PanelRight, Search, Settings, X } from 'lucide-react'
+import { CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Map as MapIcon, MapPinned, PanelRight, Search, Settings, Upload, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { MetricsTable, sumMetrics, useStore } from '@/entities/route'
 import { MetricColumnsDrawer, useMetricLayout } from '@/features/choose-metrics'
 import { CompareDialog } from '@/features/compare-routes'
 import { DATE_FIELDS, DATE_PRESETS, DateMenu, EMPTY_FILTERS, FilterPanel, VIEW_MODES, countFilters, filterRoutes, presetRange, type DateField, type DatePreset, type DateRange, type ViewMode } from '@/features/filter-routes'
+import { ImportDialog } from '@/features/import-addresses'
 import { RouteDialog, type DialogState } from '@/features/manage-routes'
 import { formatDate, formatDuration, openManifest, openRoute } from '@/shared/lib'
 import { Button, Menu, MenuList, Popover, cx } from '@/shared/ui'
@@ -31,6 +32,7 @@ export function RoutesListPage() {
   const [hidden, setHidden] = useState<SortKey[]>(HIDDEN_BY_DEFAULT)
   const [columnLayout, setColumnLayout] = useColumnLayout()
   const [comparing, setComparing] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [showMetrics, setShowMetrics] = useState(true)
   const [showMap, setShowMap] = useState(false)
@@ -132,6 +134,7 @@ export function RoutesListPage() {
           {toggle('Toggle timeline', showTimeline, () => { seedShown(); setShowTimeline((v) => !v) }, <ChartGantt className="size-5" />)}
           {toggle('Toggle map', showMap, () => { seedShown(); setShowMap((v) => !v) }, <MapIcon className="size-5" />)}
           {toggle('Toggle metrics panel', showPanel, () => setShowPanel((v) => !v), <PanelRight className="size-5" />)}
+          <Button className="px-4 py-2" onClick={() => setImporting(true)}><Upload className="size-4" />Import</Button>
           <Button variant="primary" className="px-4 py-2" onClick={() => setDialog({ kind: 'create', ids: [] })}>
             Plan New Route
           </Button>
@@ -298,6 +301,7 @@ export function RoutesListPage() {
         )}
       </div>
 
+      {importing && <ImportDialog onClose={() => setImporting(false)} onDone={openRoute} />}
       {comparing && <CompareDialog routes={rows.filter((r) => selected.has(r.id))} onClose={() => setComparing(false)} />}
       {choosingMetrics && <MetricColumnsDrawer layout={metricLayout} onApply={setMetricLayout} onClose={() => setChoosingMetrics(false)} />}
       {dialog && <RouteDialog state={dialog} onClose={() => setDialog(null)} onCreated={openRoute} onRemoved={() => setSelected(new Set())} />}

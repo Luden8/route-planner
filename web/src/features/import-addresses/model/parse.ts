@@ -1,0 +1,149 @@
+// From the cells of a file to destinations that can be added.
+import { MAX_WINDOWS, STOP_TYPE_LABELS, windowsBlocker, type StopPatch, type StopType, type TimeWindow } from '@/entities/route'
+import { parsePoint } from '@/shared/lib'
+
+/** What a column can hold, with the headings that are recognized by themselves. */
+export const FIELDS = {
+  alias: ['Alias', 'alias', 'name', 'destination', 'destination name'],
+  address: ['Address', 'address', 'street', 'street address', 'full address', 'address 1'],
+  city: ['City', 'city', 'town'],
+  state: ['State', 'state'],
+  zip: ['ZIP', 'zip', 'zip code', 'postal code', 'postcode'],
+  lat: ['Latitude', 'lat', 'latitude'],
+  lng: ['Longitude', 'lng', 'lon', 'long', 'longitude'],
+  stopType: ['Type', 'type', 'stop type', 'service category'],
+  service: ['Service Time, min', 'service time', 'service time, min', 'service time (min)', 'service minutes'],
+  windows: ['Time Windows', 'time windows', 'time window'],
+  windowFrom: ['Window From', 'window from', 'window start', 'time window start'],
+  windowTo: ['Window To', 'window to', 'window end', 'time window end'],
+  customerName: ['Customer', 'customer', 'customer name', 'contact'],
+  phone: ['Phone', 'phone', 'phone number'],
+  email: ['Email', 'email', 'e-mail'],
+  orderNo: ['Order ID', 'order id', 'order', 'order no', 'order number'],
+  weight: ['Weight', 'weight'],
+  cube: ['Cube', 'cube', 'volume'],
+  pieces: ['Pieces', 'pieces', 'quantity', 'qty'],
+  revenue: ['Revenue', 'revenue'],
+  cost: ['Cost', 'cost'],
+  priority: ['Priority', 'priority'],
+  note: ['Notes', 'notes', 'note', 'instructions', 'comment'],
+} as const
+export type Field = keyof typeof FIELDS
+export const FIELD_NAMES = Object.keys(FIELDS) as Field[]
+
+/** Which column holds each field. */
+export type Mapping = Partial<Record<Field, number>>
+
+const plain = (heading: string) => heading.toLowerCase().replace(/[_\s]+/g, ' ').trim()
+
+export function guessMapping(headings: string[]): Mapping {
+  const mapping: Mapping = {}
+  for (const field of FIELD_NAMES) {
+    const [, ...names] = FIELDS[field]
+    const at = headings.findIndex((h) => (names as readonly string[]).includes(plain(h)))
+    if (at >= 0) mapping[field] = at
+  }
+  return mapping
+}
+
+/** "9", "9:30", "09:30 PM", "5pm" as minutes from midnight, or null. */
+export function parseTime(text: string): number | null {
+  const found = /^(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?m?\.?$/i.exec(text.trim())
+  if (!found) return null
+  const [, h, m = '0', half] = found
+  let hours = Number(h)
+  if (half) {
+    if (hours < 1 || hours > 12) return null
+    hours = (hours % 12) + (half.toLowerCase() === 'p' ? 12 : 0)
+  }
+  const minutes = Number(m)
+  return hours < 24 && minutes < 60 ? hours * 60 + minutes : null
+}
+
+/** "10:00 AM – 11:00 AM, 1pm-3pm", or null when any part is not a window. */
+export function parseWindows(text: string): TimeWindow[] | null {
+  const windows = text.split(',').map((part) => {
+    const [from, to, rest] = part.split(/[–—-]/).map((t) => parseTime(t))
+    return from === null || to === null || from === undefined || to === undefined || rest !== undefined ? null : { from, to }
+  })
+  return windows.every((w) => w !== null) && windows.length <= MAX_WINDOWS ? windows : null
+}
+
+export interface Draft {
+  /** Line of the file, the heading being the first. */
+  row: number
+  alias: string
+  address: string
+  /** What to search for when the file has no coordinates. */
+  query: string
+  point: { lat: number; lng: number } | null
+  details: StopPatch
+  note: string
+  /** What the file says that could not be understood and is left out. */
+  problems: string[]
+}
+
+const NUMBERS = ['weight', 'cube', 'pieces', 'revenue', 'cost', 'priority'] as const
+
+export function toDrafts(rows: string[][], mapping: Mapping): Draft[] {
+  const [headings = [], ...lines] = rows
+  const order = headings.indexOf('#')
+  return lines.flatMap((cells, i) => {
+    const get = (field: Field) => (mapping[field] === undefined ? '' : (cells[mapping[field]!] ?? '').trim())
+    // Our own export lists the start as number 0; a new route has a start of its own.
+    if (order >= 0 && cells[order] === '0' && get('alias') === 'Start') return []
+
+    const problems: string[] = []
+    const details: StopPatch = {}
+    const address = get('address')
+    const query = [address, get('city'), get('state'), get('zip')].filter(Boolean).join(', ')
+
+    let point: Draft['point'] = null
+    if (get('lat') || get('lng')) {
+      point = parsePoint(`${get('lat')}, ${get('lng')}`)
+      if (!point) problems.push('coordinates')
+    }
+
+    const type = get('stopType')
+    if (type) {
+      const known = (Object.keys(STOP_TYPE_LABELS) as StopType[]).find((k) => plain(k) === plain(type) || plain(STOP_TYPE_LABELS[k]) === plain(type))
+      if (known) details.stopType = known
+      else problems.push('type')
+    }
+
+    const service = get('service')
+    if (service) {
+      if (Number(service) >= 0 && Number(service) <= 1440) details.serviceSeconds = Math.round(Number(service) * 60)
+      else problems.push('service time')
+    }
+
+    const combined = get('windows') || (get('windowFrom') || get('windowTo') ? `${get('windowFrom')}-${get('windowTo')}` : '')
+    if (combined) {
+      const windows = parseWindows(combined)
+      if (windows && !windowsBlocker(windows)) details.timeWindows = windows
+      else problems.push('time window')
+    }
+
+    for (const field of NUMBERS) {
+      const value = get(field)
+      if (!value) continue
+      const number = Number(value.replace(/[$,\s]/g, ''))
+      if (Number.isFinite(number) && number >= 0) details[field] = field === 'priority' ? Math.round(number) : number
+      else problems.push(field)
+    }
+    for (const field of ['customerName', 'phone', 'email', 'orderNo'] as const) {
+      if (get(field)) details[field] = get(field).slice(0, 500)
+    }
+
+    return [{
+      row: i + 2,
+      alias: (get('alias') || `Destination ${i + 1}`).slice(0, 200),
+      address: query,
+      query,
+      point,
+      details,
+      note: get('note').slice(0, 2000),
+      problems,
+    }]
+  })
+}

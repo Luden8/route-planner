@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { parseCsv } from '@/shared/lib'
+import { guessMapping, parseTime, parseWindows, toDrafts } from './parse'
+
+describe('reading a file', () => {
+  it('takes quotes, separators of any kind and a byte order mark', () => {
+    expect(parseCsv('﻿a,b\r\n"x, ""y""","two\nlines"\r\n\r\n')).toEqual([['a', 'b'], ['x, "y"', 'two\nlines']])
+    expect(parseCsv('a;b\n1,5;2')).toEqual([['a', 'b'], ['1,5', '2']])
+    expect(parseCsv('a\tb\n1\t2')).toEqual([['a', 'b'], ['1', '2']])
+  })
+
+  it('reads times and windows as people write them', () => {
+    expect(['9', '09:30', '12:15 AM', '12pm', '5:05 p.m.'].map(parseTime)).toEqual([540, 570, 15, 720, 1025])
+    expect(['25:00', '13pm', 'noon', ''].map(parseTime)).toEqual([null, null, null, null])
+    expect(parseWindows('10:00 AM – 11:00 AM, 1pm-3pm')).toEqual([{ from: 600, to: 660 }, { from: 780, to: 900 }])
+    expect(parseWindows('10-11-12')).toBeNull()
+  })
+
+  it('makes destinations out of the recognized columns', () => {
+    const rows = parseCsv('Name,Street,City,Zip,Window From,Window To,Order ID,Weight,Notes,Type\nAnn,1 Main St,Houston,77002,9am,11am,A-1,"1,200",Ring,Pickup')
+    const [draft] = toDrafts(rows, guessMapping(rows[0]))
+    expect(draft).toMatchObject({
+      row: 2,
+      alias: 'Ann',
+      query: '1 Main St, Houston, 77002',
+      point: null,
+      note: 'Ring',
+      problems: [],
+      details: { stopType: 'PICKUP', timeWindows: [{ from: 540, to: 660 }], orderNo: 'A-1', weight: 1200 },
+    })
+  })
+
+  it('leaves out what it cannot read and says what', () => {
+    const rows = parseCsv('Address,Lat,Lng,Time Windows,Weight\nx,29.7,-95.3,later,-1\ny,here,there,,')
+    const [first, second] = toDrafts(rows, guessMapping(rows[0]))
+    expect(first).toMatchObject({ point: { lat: 29.7, lng: -95.3 }, details: {}, problems: ['time window', 'weight'] })
+    expect(second).toMatchObject({ point: null, problems: ['coordinates'] })
+  })
+
+  it('does not take the start of our own export for a destination', () => {
+    const rows = parseCsv('#,Alias,Address,Lat,Lng\n0,Start,Depot,29.7,-95.3\n1,Stop A,x,29.8,-95.4')
+    expect(toDrafts(rows, guessMapping(rows[0])).map((d) => d.alias)).toEqual(['Stop A'])
+  })
+})

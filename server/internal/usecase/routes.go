@@ -5,6 +5,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -48,10 +49,12 @@ type Routes struct {
 	depot domain.Destination
 	// router may be nil: distances are then estimated.
 	router Router
+	// geocoder may be nil: addresses are then not searched.
+	geocoder Geocoder
 }
 
-func NewRoutes(repo Repository, now func() time.Time, depot domain.Destination, router Router) *Routes {
-	return &Routes{repo, now, depot, router}
+func NewRoutes(repo Repository, now func() time.Time, depot domain.Destination, router Router, geocoder Geocoder) *Routes {
+	return &Routes{repo, now, depot, router, geocoder}
 }
 
 func (u *Routes) today() string     { return u.now().Format(time.DateOnly) }
@@ -75,6 +78,10 @@ type NewRoute struct {
 	Name         string
 	Date         string
 	StartMinutes int
+	// Stops are the destinations it starts with.
+	Stops []domain.Arrival
+	// KeepOrder leaves them as given, and turns automatic optimization off so that they stay so.
+	KeepOrder bool
 }
 
 func (u *Routes) Create(ctx context.Context, in NewRoute) (route domain.Route, err error) {
@@ -94,6 +101,14 @@ func (u *Routes) Create(ctx context.Context, in NewRoute) (route domain.Route, e
 			Equipment:    []string{}, Custom: []domain.Field{}, Breaks: []domain.Break{},
 		}
 		route.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: "Route created"}}
+		route.Settings.AutoOptimize = !in.KeepOrder
+		if len(in.Stops) > 0 {
+			if err := u.arrive(ctx, tx, &route, in.Stops); err != nil {
+				return err
+			}
+			u.settle(ctx, &route)
+			route.Events = append(route.Events, domain.Event{At: u.timestamp(), Kind: "stops", Text: fmt.Sprintf("%d destinations imported", len(in.Stops))})
+		}
 		return tx.Insert(route)
 	})
 	return route, err

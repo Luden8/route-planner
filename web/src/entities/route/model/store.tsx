@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toISODate } from '@/shared/lib'
 import { Button } from '@/shared/ui'
-import { api, type NewStop, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
+import { api, type ImportStop, type NewStop, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
 import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
 import type { Route, RouteStatus, VisitStatus } from './types'
@@ -11,7 +11,9 @@ interface Store {
   routes: Route[]
   /** Changes show at once; the server has the last word and a refusal reloads its data. */
   update: (ids: string | string[], patch: RoutePatch) => void
-  create: (name: string, date: string, startMinutes: number) => Promise<string | null>
+  create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) => Promise<string | null>
+  /** Adds all the destinations or none. Resolves to whether they were added. */
+  addStops: (id: string, stops: ImportStop[]) => Promise<boolean>
   duplicate: (ids: string[]) => void
   remove: (ids: string[]) => void
   dispatch: (ids: string[]) => void
@@ -116,9 +118,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (list.length === 1) void send(() => api.update(list[0], patch), (r) => replace([r]))
         else void send(() => api.bulk('update', list, patch), (result) => replace(result.routes))
       },
-      create: async (name: string, date: string, startMinutes: number) => {
+      create: async (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) => {
         const route = await send(
-          () => api.create(name, date, startMinutes),
+          () => api.create(name, date, startMinutes, extra),
           (r) => set((all) => [r, ...all]),
         )
         return route?.id ?? null
@@ -151,6 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       duplicateStop: (id: string, stopId: number) => void send(() => api.duplicateStop(id, stopId), (r) => replace([r])),
       makeStart: (id: string, stopId: number) => void send(() => api.makeStart(id, stopId), (r) => replace([r])),
       moveStopToRoute: (id: string, stopId: number, routeId: string, after?: number) => void send(() => api.moveStop(id, stopId, routeId, after), replace),
+      addStops: async (id: string, stops: ImportStop[]) => (await send(() => api.addStops(id, stops), (r) => replace([r]))) !== null,
       addStop: async (id: string, stop: NewStop) => {
         const known = new Set(current.current.find((r) => r.id === id)?.destinations.map((d) => d.id))
         const route = await send(() => api.addStop(id, stop), (r) => replace([r]))

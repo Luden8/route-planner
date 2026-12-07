@@ -72,6 +72,17 @@ export interface Fix {
   speedKmh: number
 }
 
+/** A point an address search found. */
+export interface Place {
+  label: string
+  lat: number
+  lng: number
+  /** False when only something near the address was found, such as the street. */
+  exact: boolean
+}
+
+export const MAX_IMPORT = 200
+
 export interface Insertion {
   routeId: string
   /** The destination the new one would follow. */

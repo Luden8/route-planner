@@ -6,6 +6,7 @@ import { MetricColumnsDrawer, useMetricLayout } from '@/features/choose-metrics'
 import { useDestinationActions } from '@/features/destination-actions'
 import { DynamicInsertDialog } from '@/features/dynamic-insert'
 import { DestinationPanel } from '@/features/edit-destination'
+import { ImportDialog } from '@/features/import-addresses'
 import { SettingsDrawer } from '@/features/edit-route-settings'
 import { RouteDialog, type DialogState } from '@/features/manage-routes'
 import { RemoveDestinationsDialog } from '@/features/remove-destinations'
@@ -49,6 +50,7 @@ function Editor({ route }: { route: Route }) {
   const [removing, setRemoving] = useState<number[] | null>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [showList, setShowList] = useState(true)
+  const [importing, setImporting] = useState(false)
   const [tracking, setTracking] = useState(NO_TRACKING)
   /** The stop last dragged to a new place, and where it was. */
   const [relocated, setRelocated] = useState<{ id: number; alias: string; lat: number; lng: number } | null>(null)
@@ -84,6 +86,7 @@ function Editor({ route }: { route: Route }) {
         onOpenSettings={() => setSettingsOpen(true)}
         onPickDestination={() => setPicking('here')}
         onDynamicInsert={() => setPicking('dynamic')}
+        onImport={() => setImporting(true)}
         onOptimize={() => reorder(() => store.optimize(route.id))}
         onReverse={() => reorder(() => store.reverseStops(route.id))}
         onDialog={setDialog}
@@ -188,6 +191,7 @@ function Editor({ route }: { route: Route }) {
       {point && (
         <InsertDestinationDialog routeId={route.id} point={point} index={route.destinations.length} onClose={() => setPoint(null)} onAdded={selectStop} />
       )}
+      {importing && <ImportDialog route={route} onClose={() => setImporting(false)} onDone={() => map.current?.fit()} />}
       {wanted && (
         <DynamicInsertDialog
           date={route.date}

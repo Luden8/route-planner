@@ -119,6 +119,24 @@ paths:
       responses:
         '201': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/stops/batch:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: addStops
+      description: Adds many destinations, or none if one is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [stops]
+              properties:
+                stops: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/ImportStop' } }
+      responses:
+        '201': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/stops/order:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     put:
@@ -277,6 +295,36 @@ paths:
       operationId: getShared
       responses:
         '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /geocode:
+    get:
+      operationId: findAddress
+      parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 300 } }]
+      responses:
+        '200': { description: Places that fit, best first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Place' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: findAddresses
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [addresses]
+              properties:
+                addresses: { type: array, minItems: 1, maxItems: 200, items: { type: string, maxLength: 300 } }
+      responses:
+        '200':
+          description: For each address, the places that fit, best first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results: { type: array, items: { type: array, items: { $ref: '#/components/schemas/Place' } } }
         default: { $ref: '#/components/responses/Error' }
   /insertions:
     post:
@@ -501,6 +549,27 @@ components:
         name: { $ref: '#/components/schemas/Name' }
         date: { $ref: '#/components/schemas/Date' }
         startMinutes: { $ref: '#/components/schemas/StartMinutes' }
+        stops: { type: array, maxItems: 200, description: Destinations the route starts with, items: { $ref: '#/components/schemas/ImportStop' } }
+        keepOrder: { type: boolean, description: Keep the given order and turn automatic optimization off. }
+    ImportStop:
+      type: object
+      additionalProperties: false
+      required: [alias, address, lat, lng]
+      properties:
+        alias: { $ref: '#/components/schemas/Name' }
+        address: { $ref: '#/components/schemas/Name' }
+        lat: { type: number, format: double, minimum: -90, maximum: 90 }
+        lng: { type: number, format: double, minimum: -180, maximum: 180 }
+        details: { $ref: '#/components/schemas/StopPatch' }
+        note: { type: string, maxLength: 2000 }
+    Place:
+      type: object
+      required: [label, lat, lng, exact]
+      properties:
+        label: { type: string }
+        lat: { type: number, format: double }
+        lng: { type: number, format: double }
+        exact: { type: boolean, description: False when only something near the address was found, such as the street. }
     RoutePatch:
       type: object
       additionalProperties: false

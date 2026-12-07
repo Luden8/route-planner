@@ -16,7 +16,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: [
     { command: 'node e2e/router.mjs', url: `${ROUTER}/health` },
-    { command: './e2e/api.sh', url: `http://${API}/api/v1/routes`, env: { ADDR: API, SEED_ROUTES: '200', ROUTER_URL: ROUTER }, timeout: 180_000 },
+    { command: './e2e/api.sh', url: `http://${API}/api/v1/routes`, env: { ADDR: API, SEED_ROUTES: '200', ROUTER_URL: ROUTER, GEOCODER_URL: ROUTER }, timeout: 180_000 },
     { command: 'pnpm exec vite --port 5183 --strictPort', url: WEB, env: { API_URL: `http://${API}` } },
   ],
 })

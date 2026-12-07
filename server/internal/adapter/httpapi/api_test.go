@@ -67,7 +67,7 @@ func (c client) do(method, path, body string, wantStatus int) map[string]any {
 }
 
 func scenario(t *testing.T, repo usecase.Repository) {
-	routes := usecase.NewRoutes(repo, func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }, demo.Depot(), nil)
+	routes := usecase.NewRoutes(repo, func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }, demo.Depot(), nil, nil)
 	if _, err := routes.Seed(context.Background(), demo.Seed("2026-12-07", 25)); err != nil {
 		t.Fatal(err)
 	}
@@ -243,6 +243,24 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	start := c.do("GET", "/routes/"+first, "", 200)["destinations"].([]any)[0].(map[string]any)
 	c.do("POST", "/insertions", `{"date":"2026-12-09","lat":29.82,"lng":-95.42,"moving":{"routeId":"`+second+`","stopId":`+jsonNumber(moving["id"])+`}}`, 200)
 	c.do("POST", "/routes/"+second+"/stops/"+jsonNumber(moving["id"])+"/move", `{"routeId":"`+first+`","after":`+jsonNumber(start["id"])+`}`, 200)
+
+	// A route is made with its destinations; one that breaks a rule stops them all.
+	filled := c.do("POST", "/routes", `{"name":"Imported","date":"2026-12-09","startMinutes":540,"keepOrder":true,"stops":[
+		{"alias":"A","address":"1 Main","lat":29.9,"lng":-95.4,"note":"ring","details":{"orderNo":"A-1","timeWindows":[{"from":600,"to":660}]}},
+		{"alias":"B","address":"2 Main","lat":29.77,"lng":-95.36}]}`, 201)
+	stops := filled["destinations"].([]any)
+	if len(stops) != 3 || stops[1].(map[string]any)["orderNo"] != "A-1" || stops[1].(map[string]any)["alias"] != "A" {
+		t.Fatalf("imported: %v", stops)
+	}
+	more := "/routes/" + filled["id"].(string) + "/stops/batch"
+	c.do("POST", more, `{"stops":[{"alias":"C","address":"3 Main","lat":29.8,"lng":-95.4,"details":{"timeWindows":[{"from":660,"to":600}]}}]}`, 409)
+	if after := c.do("POST", more, `{"stops":[{"alias":"C","address":"3 Main","lat":29.8,"lng":-95.4}]}`, 201); len(after["destinations"].([]any)) != 4 {
+		t.Fatalf("added: %v", after["destinations"])
+	}
+	c.do("POST", more, `{"stops":[]}`, 400)
+	// Without an address search the application says so.
+	c.do("GET", "/geocode?q=901+Bagby", "", 503)
+	c.do("POST", "/geocode", `{"addresses":["901 Bagby"]}`, 503)
 
 	c.do("DELETE", id, "", 204)
 	c.do("GET", id, "", 404)

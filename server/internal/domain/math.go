@@ -89,7 +89,13 @@ func timing(clock float64, windows []TimeWindow) (wait float64, late bool) {
 // a rule acts at most once at a destination.
 func rest(breaks []Break, taken *[maxBreaks]int, elapsed, travel float64, stop int) (minutes float64) {
 	for i, b := range breaks[:min(len(breaks), maxBreaks)] {
-		reached := map[string]float64{AfterElapsed: elapsed, AfterTravel: travel, AfterStop: float64(stop)}[b.Type]
+		reached := elapsed
+		switch b.Type {
+		case AfterTravel:
+			reached = travel
+		case AfterStop:
+			reached = float64(stop)
+		}
 		if taken[i] < b.Repeats && reached >= float64(b.After*(taken[i]+1)) {
 			minutes += float64(b.Minutes)
 			taken[i]++

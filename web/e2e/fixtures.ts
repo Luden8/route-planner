@@ -11,10 +11,20 @@ const EMPTY_STYLE = { version: 8, sources: {}, layers: [] }
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 
+/** The API of playwright.config.ts. */
+const API = 'http://127.0.0.1:8181'
+
 /** `errors` collects what the page logged; a test that provokes one empties it after checking. */
 export const test = base.extend<{ errors: string[] }>({
   errors: async ({}, use) => {
     await use([])
+  },
+  // Straight to the API: through the proxy of the dev server, about one request of this
+  // client in two hundred is held back until it gives up. Browsers are not affected.
+  request: async ({ playwright }, use) => {
+    const context = await playwright.request.newContext({ baseURL: API })
+    await use(context)
+    await context.dispose()
   },
   page: async ({ page, errors }, use) => {
     page.on('pageerror', (e) => errors.push(e.message))

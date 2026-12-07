@@ -27,5 +27,27 @@ services:
     ports:
       - '127.0.0.1:54380:5000'
 
+  # Address search; scripts/geocoder.sh prepares its data and starts it. The first start builds
+  # the database from the map, which takes a while; it is kept in a volume.
+  geocoder:
+    image: mediagis/nominatim:5.2
+    profiles: [geocoder]
+    environment:
+      PBF_PATH: /data/houston.osm.pbf
+      IMPORT_TIGER_ADDRESSES: /data/tiger-houston.tar.gz
+      NOMINATIM_USE_US_TIGER_DATA: 'yes'
+      # Only what addresses need.
+      IMPORT_STYLE: address
+      FREEZE: 'true'
+      THREADS: '8'
+      GUNICORN_WORKERS: '4'
+    shm_size: 1gb
+    volumes:
+      - ./data:/data:ro
+      - geocoder:/var/lib/postgresql/16/main
+    ports:
+      - '127.0.0.1:54381:8080'
+
 volumes:
   db:
+  geocoder:

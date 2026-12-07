@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Destination, Fix, Insertion, Route, RouteEvent, RouteStatus, VisitStatus } from '../model/types'
+import type { Destination, Fix, Insertion, Place, Route, RouteEvent, RouteStatus, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -9,6 +9,11 @@ export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> & {
 export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'visitStatus' | 'notes' | 'arrivedAt' | 'departedAt'>>
 /** Absent keeps a reported time, null clears it. */
 export type VisitTimes = Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>>
+/** A destination of a file, with whatever else the file knew about it. */
+export interface ImportStop extends Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> {
+  details?: StopPatch
+  note?: string
+}
 export type BulkAction = 'update' | 'dispatch' | 'duplicate' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'refresh'
 
 export interface BulkResult {
@@ -22,7 +27,11 @@ const at = (id: string) => `/routes/${encodeURIComponent(id)}`
 export const api = {
   list: () => request<Route[]>('GET', '/routes'),
   geometry: (id: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `${at(id)}/geometry`),
-  create: (name: string, date: string, startMinutes: number) => request<Route>('POST', '/routes', { name, date, startMinutes }),
+  create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) =>
+    request<Route>('POST', '/routes', { name, date, startMinutes, ...extra }),
+  addStops: (id: string, stops: ImportStop[]) => request<Route>('POST', `${at(id)}/stops/batch`, { stops }),
+  geocode: (q: string) => request<Place[]>('GET', `/geocode?q=${encodeURIComponent(q)}`),
+  geocodeMany: (addresses: string[]) => request<{ results: Place[][] }>('POST', '/geocode', { addresses }),
   bulk: (action: BulkAction, ids: string[], patch?: RoutePatch) => request<BulkResult>('POST', '/routes/bulk', { action, ids, patch }),
   update: (id: string, patch: RoutePatch) => request<Route>('PATCH', at(id), patch),
   cancelDispatch: (id: string) => request<Route>('DELETE', `${at(id)}/dispatch`),

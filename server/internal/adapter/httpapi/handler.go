@@ -58,11 +58,14 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 func fail(w http.ResponseWriter, err error) {
 	var rule domain.RuleError
 	var missing domain.NotFoundError
+	var down domain.UnavailableError
 	switch {
 	case errors.As(err, &rule):
 		writeJSON(w, http.StatusConflict, Error{Error: rule.Error()})
 	case errors.As(err, &missing):
 		writeJSON(w, http.StatusNotFound, Error{Error: missing.Error()})
+	case errors.As(err, &down):
+		writeJSON(w, http.StatusServiceUnavailable, Error{Error: down.Error()})
 	default:
 		slog.Error("request failed", "error", err)
 		writeJSON(w, http.StatusInternalServerError, Error{Error: "Internal error"})
@@ -96,7 +99,10 @@ func (h handler) ListRoutes(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) CreateRoute(w http.ResponseWriter, r *http.Request) {
 	if body, ok := decode[NewRoute](w, r); ok {
-		route, err := h.routes.Create(r.Context(), usecase.NewRoute{Name: body.Name, Date: body.Date, StartMinutes: body.StartMinutes})
+		route, err := h.routes.Create(r.Context(), usecase.NewRoute{
+			Name: body.Name, Date: body.Date, StartMinutes: body.StartMinutes,
+			Stops: arrivalsIn(body.Stops), KeepOrder: body.KeepOrder != nil && *body.KeepOrder,
+		})
 		respond(w, http.StatusCreated, route, err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"routeplanner/internal/adapter/httpapi"
+	"routeplanner/internal/adapter/nominatim"
 	"routeplanner/internal/adapter/osrm"
 	"routeplanner/internal/adapter/postgres"
 	"routeplanner/internal/demo"
@@ -48,7 +49,9 @@ func run() error {
 
 	// Road distances; scripts/roads.sh starts the server. Without it they are estimated.
 	roads := osrm.New(cmp.Or(os.Getenv("ROUTER_URL"), "http://127.0.0.1:54380"))
-	routes := usecase.NewRoutes(repo, time.Now, demo.Depot(), roads)
+	// Address search; scripts/geocoder.sh starts the server. Without it only coordinates work.
+	addresses := nominatim.New(cmp.Or(os.Getenv("GEOCODER_URL"), "http://127.0.0.1:54381"))
+	routes := usecase.NewRoutes(repo, time.Now, demo.Depot(), roads, addresses)
 	var demoRoutes []domain.Route
 	if seed > 0 {
 		data := demo.Seed(time.Now().Format(time.DateOnly), seed)

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { useStore, type Route } from '@/entities/route'
+import { AddressSearch, useStore, type Route } from '@/entities/route'
 import { parsePoint } from '@/shared/lib'
 import { Field, Modal, inputClass } from '@/shared/ui'
 
-/** A new destination from the list, where there is no map to click. */
+/** A new destination by its address or coordinates, without a map to click. */
 export function AddAddressDialog({ route, onClose }: { route: Route; onClose: () => void }) {
   const store = useStore()
   const [alias, setAlias] = useState(`Destination ${route.destinations.length}`)
@@ -23,9 +23,15 @@ export function AddAddressDialog({ route, onClose }: { route: Route; onClose: ()
       }}
     >
       <p className="text-slate-500">{route.name}</p>
+      <AddressSearch
+        onPick={(place) => {
+          setAddress(place.label)
+          setCoords(`${place.lat.toFixed(6)}, ${place.lng.toFixed(6)}`)
+        }}
+      />
       <Field label="Alias"><input maxLength={200} className={inputClass} value={alias} onChange={(e) => setAlias(e.target.value)} /></Field>
       <Field label="Address"><input maxLength={200} className={inputClass} value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
-      <Field label="Lat & Lng"><input autoFocus placeholder="29.7648, -95.3604" className={inputClass} value={coords} onChange={(e) => setCoords(e.target.value)} /></Field>
+      <Field label="Lat & Lng"><input placeholder="29.7648, -95.3604" className={inputClass} value={coords} onChange={(e) => setCoords(e.target.value)} /></Field>
     </Modal>
   )
 }
