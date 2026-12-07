@@ -1,0 +1,132 @@
+// Translation between the wire types generated from api/openapi.yaml and the domain.
+package httpapi
+
+import (
+	"github.com/oapi-codegen/nullable"
+
+	"routeplanner/internal/domain"
+	"routeplanner/internal/usecase"
+)
+
+func nullableOf(v *string) nullable.Nullable[string] {
+	if v == nil {
+		return nullable.NewNullNullable[string]()
+	}
+	return nullable.NewNullableWithValue(*v)
+}
+
+func assignment(n nullable.Nullable[string]) domain.Assignment {
+	if !n.IsSpecified() {
+		return domain.Assignment{}
+	}
+	if n.IsNull() {
+		return domain.Assignment{Set: true}
+	}
+	v := n.MustGet()
+	return domain.Assignment{Set: true, Value: &v}
+}
+
+func destinationOut(d domain.Destination) Destination {
+	windows := make([]TimeWindow, len(d.TimeWindows))
+	for i, w := range d.TimeWindows {
+		windows[i] = TimeWindow(w)
+	}
+	notes := make([]Note, len(d.Notes))
+	for i, n := range d.Notes {
+		notes[i] = Note{Id: n.ID, Text: n.Text, CreatedAt: n.CreatedAt}
+	}
+	return Destination{
+		VisitStatus: VisitStatus(d.VisitStatus), TimeWindows: windows, Notes: notes,
+		Id: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
+		StopType: StopType(d.StopType), ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,
+		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
+		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
+	}
+}
+
+func settingsOut(s domain.Settings) Settings {
+	return Settings{
+		RoundTrip: s.RoundTrip, AutoOptimize: s.AutoOptimize, LockLast: s.LockLast,
+		TravelSlowdown: s.TravelSlowdown, ServiceSlowdown: s.ServiceSlowdown,
+		TravelMode: SettingsTravelMode(s.TravelMode), DistanceUnit: SettingsDistanceUnit(s.DistanceUnit),
+		DirectionsBias: SettingsDirectionsBias(s.DirectionsBias), AvoidHighways: s.AvoidHighways, AvoidTolls: s.AvoidTolls,
+		UTurns: SettingsUTurns(s.UTurns), LeftTurns: SettingsLeftTurns(s.LeftTurns), RightTurns: SettingsRightTurns(s.RightTurns),
+		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
+	}
+}
+
+func settingsIn(s Settings) domain.Settings {
+	return domain.Settings{
+		RoundTrip: s.RoundTrip, AutoOptimize: s.AutoOptimize, LockLast: s.LockLast,
+		TravelSlowdown: s.TravelSlowdown, ServiceSlowdown: s.ServiceSlowdown,
+		TravelMode: string(s.TravelMode), DistanceUnit: string(s.DistanceUnit),
+		DirectionsBias: string(s.DirectionsBias), AvoidHighways: s.AvoidHighways, AvoidTolls: s.AvoidTolls,
+		UTurns: string(s.UTurns), LeftTurns: string(s.LeftTurns), RightTurns: string(s.RightTurns),
+		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
+	}
+}
+
+func routeOut(r domain.Route) Route {
+	stops := make([]Destination, len(r.Destinations))
+	for i, d := range r.Destinations {
+		stops[i] = destinationOut(d)
+	}
+	return Route{
+		Id: r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
+		Driver: nullableOf(r.Driver), Vehicle: nullableOf(r.Vehicle),
+		Facility: nullableOf(r.Facility), Contract: nullableOf(r.Contract),
+		Status: RouteStatus(r.Status), DispatchedAt: nullableOf(r.DispatchedAt), Locked: r.Locked,
+		Settings: settingsOut(r.Settings), Destinations: stops,
+	}
+}
+
+func routesOut(list []domain.Route) []Route {
+	out := make([]Route, len(list))
+	for i, r := range list {
+		out[i] = routeOut(r)
+	}
+	return out
+}
+
+func editIn(p RoutePatch) domain.Edit {
+	e := domain.Edit{
+		Name: p.Name, Date: p.Date, StartMinutes: p.StartMinutes,
+		Driver: assignment(p.Driver), Vehicle: assignment(p.Vehicle),
+		Facility: assignment(p.Facility), Contract: assignment(p.Contract),
+	}
+	if p.Settings != nil {
+		s := settingsIn(*p.Settings)
+		e.Settings = &s
+	}
+	return e
+}
+
+func stopEditIn(p StopPatch) domain.StopEdit {
+	var windows *[]domain.TimeWindow
+	if p.TimeWindows != nil {
+		list := make([]domain.TimeWindow, len(*p.TimeWindows))
+		for i, w := range *p.TimeWindows {
+			list[i] = domain.TimeWindow(w)
+		}
+		windows = &list
+	}
+	return domain.StopEdit{
+		TimeWindows: windows,
+		Alias:       p.Alias, Address: p.Address, StopType: (*string)(p.StopType),
+		ServiceSeconds: p.ServiceSeconds, Priority: p.Priority,
+		TrackingNumber: p.TrackingNumber, OrderNo: p.OrderNo, InvoiceNo: p.InvoiceNo, Reference: p.ReferenceNo,
+		Revenue: p.Revenue, Cost: p.Cost, Cube: p.Cube, Pieces: p.Pieces, Weight: p.Weight,
+	}
+}
+
+func bulkOut(r usecase.BulkResult) BulkResult {
+	out := BulkResult{Routes: routesOut(r.Routes), Removed: append([]string{}, r.Removed...)}
+	out.Skipped = make([]struct {
+		Id     string `json:"id"`
+		Reason string `json:"reason"`
+	}, len(r.Skipped))
+	for i, s := range r.Skipped {
+		out.Skipped[i].Id, out.Skipped[i].Reason = s.ID, s.Reason
+	}
+	return out
+}

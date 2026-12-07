@@ -1,0 +1,8 @@
+package: httpapi
+output: internal/adapter/httpapi/api.gen.go
+generate:
+  models: true
+  chi-server: true
+  embedded-spec: true
+output-options:
+  nullable-type: true

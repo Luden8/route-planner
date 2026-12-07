@@ -1,0 +1,186 @@
+import { X } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { editBlocker, type Route, type RoutePatch, type RouteSettings } from '@/entities/route'
+import { DRIVERS, FACILITIES, VEHICLES } from '@/shared/config'
+import { fromTimeInput, toTimeInput } from '@/shared/lib'
+import { Button, Select, Toggle, inputClass } from '@/shared/ui'
+
+// The headings of the form; `Setting` titles double as the targets of the sub-items.
+const SECTIONS: Record<string, string[]> = {
+  General: ['Route Name', 'Assign User and Vehicle', 'Facility'],
+  Schedule: ['Start Time', 'Service Time'],
+  Optimization: ['Enable Optimization', 'Round Trip', 'Lock Last Destination', 'Travel Mode', 'Distance Unit', 'Slowdown'],
+  Restrictions: ['Directions', 'Avoid Highways', 'Avoid Tolls', 'U-turns', 'Left Turns', 'Right Turns'],
+}
+const TURNS = { uTurns: 'U-turns', leftTurns: 'Left Turns', rightTurns: 'Right Turns' }
+
+function Setting({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <div id={`setting-${title}`} className="grid gap-2 py-3 md:grid-cols-[14rem_1fr] md:gap-6">
+      <div>
+        <div className="font-semibold text-slate-900">{title}</div>
+        <p className="text-xs text-slate-500">{hint}</p>
+      </div>
+      <div className="space-y-2">{children}</div>
+    </div>
+  )
+}
+
+export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClose: () => void; onSave: (patch: RoutePatch) => void }) {
+  const [draft, setDraft] = useState(route)
+  const set = (patch: Partial<Route>) => setDraft((d) => ({ ...d, ...patch }))
+  const setting = (patch: Partial<RouteSettings>) => set({ settings: { ...draft.settings, ...patch } })
+  const choice = <K extends 'travelMode' | 'distanceUnit' | 'directionsBias' | 'uTurns' | 'leftTurns' | 'rightTurns'>(
+    label: string,
+    key: K,
+    options: Record<RouteSettings[K], string>,
+  ) => (
+    <select aria-label={label} className={inputClass} value={draft.settings[key]} onChange={(e) => setting({ [key]: e.target.value })}>
+      {Object.entries<string>(options).map(([value, text]) => (
+        <option key={value} value={value}>{text}</option>
+      ))}
+    </select>
+  )
+  const percent = (label: string, key: 'travelSlowdown' | 'serviceSlowdown') => (
+    <label className="block">
+      <span className="flex justify-between">
+        {label}
+        <b>{draft.settings[key]}%</b>
+      </span>
+      <input type="range" min={0} max={200} step={5} aria-label={label} className="w-full accent-brand-800" value={draft.settings[key]} onChange={(e) => setting({ [key]: Number(e.target.value) })} />
+    </label>
+  )
+  const override = draft.settings.serviceOverrideSeconds
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const edit = (): RoutePatch => {
+    const { name, driver, vehicle, facility, date, startMinutes, settings } = draft
+    return {
+      name: name.trim() || route.name,
+      driver,
+      vehicle,
+      facility,
+      date: date || route.date,
+      startMinutes,
+      settings,
+    }
+  }
+  const blocker = editBlocker(route, edit())
+  const save = () => {
+    // The server reorders the stops if optimization has just been switched on.
+    onSave(edit())
+    onClose()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
+      <div role="dialog" aria-label="Route Settings" className="flex w-full max-w-3xl flex-col bg-white shadow-2xl">
+        <header className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+          <h2 className="text-2xl text-slate-900">Route Settings</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="rounded p-1 hover:bg-slate-100">
+            <X className="size-5" />
+          </button>
+        </header>
+        <div className="flex min-h-0 flex-1">
+          <nav className="hidden w-52 shrink-0 overflow-auto border-r border-slate-200 p-3 sm:block">
+            {Object.entries(SECTIONS).map(([section, items]) => (
+              <div key={section} className="mb-2">
+                <button type="button" onClick={() => jump(`settings-${section}`)} className="block w-full rounded px-3 py-1.5 text-left font-semibold hover:bg-brand-50">{section}</button>
+                {items.map((item) => (
+                  <button key={item} type="button" onClick={() => jump(`setting-${item}`)} className="block w-full rounded py-1 pr-2 pl-6 text-left hover:bg-brand-50">{item}</button>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="min-h-0 flex-1 overflow-auto px-6">
+            <fieldset disabled={route.locked} className="divide-y divide-slate-200">
+            <section id="settings-General" className="py-4">
+              <h3 className="text-lg text-slate-900">General</h3>
+              <Setting title="Route Name" hint="A name that identifies the route.">
+                <input aria-label="Route Name" maxLength={200} className={inputClass} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+              </Setting>
+              <Setting title="Assign User and Vehicle" hint="Who drives the route and in what.">
+                <Select label="User" required={!!route.dispatchedAt} value={draft.driver} options={DRIVERS} onChange={(v) => set({ driver: v })} empty="No user" />
+                <Select label="Vehicle" required={!!route.dispatchedAt} value={draft.vehicle} options={VEHICLES} onChange={(v) => set({ vehicle: v })} empty="No vehicle" />
+              </Setting>
+              <Setting title="Facility" hint="The route is associated with this facility.">
+                <Select label="Facility" value={draft.facility} options={FACILITIES} onChange={(v) => set({ facility: v })} empty="No facility" />
+              </Setting>
+            </section>
+            <section id="settings-Schedule" className="py-4">
+              <h3 className="text-lg text-slate-900">Schedule</h3>
+              <Setting title="Start Time" hint="When the route should begin.">
+                <input type="date" aria-label="Route Start Date" className={inputClass} value={draft.date} onChange={(e) => set({ date: e.target.value })} />
+                <input type="time" aria-label="Route Start Time" className={inputClass} value={toTimeInput(draft.startMinutes)} onChange={(e) => set({ startMinutes: fromTimeInput(e.target.value) })} />
+              </Setting>
+              <Setting title="Service Time" hint="Time at every destination, instead of their own.">
+                <label className="flex items-center gap-2">
+                  <Toggle label="Override service time" checked={override > 0} onChange={(v) => setting({ serviceOverrideSeconds: v ? 300 : 0 })} />
+                  Override service time
+                </label>
+                {override > 0 && (
+                  <label className="flex items-center gap-2">
+                    <input type="number" min={1} max={1440} aria-label="Service Time, minutes" className={inputClass} value={Math.round(override / 60)} onChange={(e) => setting({ serviceOverrideSeconds: Math.min(1440, Math.max(1, Math.round(Number(e.target.value)) || 1)) * 60 })} />
+                    min
+                  </label>
+                )}
+              </Setting>
+            </section>
+            <section id="settings-Optimization" className="py-4">
+              <h3 className="text-lg text-slate-900">Optimization</h3>
+              <Setting title="Enable Optimization" hint="Reorder stops to meet time windows and shorten the route.">
+                <Toggle label="Enable Optimization" checked={draft.settings.autoOptimize} onChange={(v) => setting({ autoOptimize: v })} />
+              </Setting>
+              <Setting title="Round Trip" hint="Return to the start after the last stop.">
+                <Toggle label="Round Trip" checked={draft.settings.roundTrip} onChange={(v) => setting({ roundTrip: v })} />
+              </Setting>
+              <Setting title="Lock Last Destination" hint="The last stop stays last.">
+                <Toggle label="Lock Last Destination" checked={draft.settings.lockLast} onChange={(v) => setting({ lockLast: v })} />
+              </Setting>
+              <Setting title="Travel Mode" hint="Changes the estimated speed.">
+                {choice('Travel Mode', 'travelMode', { driving: 'Driving', walking: 'Walking', bicycling: 'Bicycling' })}
+              </Setting>
+              <Setting title="Distance Unit" hint="Used in route metrics.">
+                {choice('Distance Unit', 'distanceUnit', { km: 'Kilometers', mi: 'Miles' })}
+              </Setting>
+              <Setting title="Slowdown" hint="Extra time for busy hours and heavy traffic.">
+                {percent('Service Time Slowdown', 'serviceSlowdown')}
+                {percent('Travel Time Slowdown', 'travelSlowdown')}
+              </Setting>
+            </section>
+            <section id="settings-Restrictions" className="py-4">
+              <h3 className="text-lg text-slate-900">Restrictions</h3>
+              <p className="text-xs text-amber-700">Saved only: these need a routing engine to take effect.</p>
+              <Setting title="Directions" hint="What driving directions favour.">
+                {choice('Directions', 'directionsBias', { time: 'Time', distance: 'Distance', timeWithTraffic: 'Time with traffic' })}
+              </Setting>
+              <Setting title="Avoid Highways" hint="Keep off highways.">
+                <Toggle label="Avoid Highways" checked={draft.settings.avoidHighways} onChange={(v) => setting({ avoidHighways: v })} />
+              </Setting>
+              <Setting title="Avoid Tolls" hint="Keep off toll roads.">
+                <Toggle label="Avoid Tolls" checked={draft.settings.avoidTolls} onChange={(v) => setting({ avoidTolls: v })} />
+              </Setting>
+              {(['uTurns', 'leftTurns', 'rightTurns'] as const).map((key) => (
+                <Setting key={key} title={TURNS[key]} hint="Whether the path may use them.">
+                  {choice(TURNS[key], key, { allow: 'Allow', forbid: 'Forbid' })}
+                </Setting>
+              ))}
+            </section>
+            </fieldset>
+          </div>
+        </div>
+        <footer className="flex items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          {blocker && <span role="status" className="mr-auto text-amber-700">{blocker}</span>}
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!!blocker} onClick={save}>Save</Button>
+        </footer>
+      </div>
+    </div>
+  )
+}

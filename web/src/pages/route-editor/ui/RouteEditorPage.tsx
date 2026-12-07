@@ -1,0 +1,169 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { scheduleOf, useStore, type Route } from '@/entities/route'
+import { InsertDestinationDialog } from '@/features/add-destination'
+import { MetricColumnsDrawer, useHiddenMetrics } from '@/features/choose-metrics'
+import { useDestinationActions } from '@/features/destination-actions'
+import { DestinationPanel } from '@/features/edit-destination'
+import { SettingsDrawer } from '@/features/edit-route-settings'
+import { RouteDialog, type DialogState } from '@/features/manage-routes'
+import { RemoveDestinationsDialog } from '@/features/remove-destinations'
+import { useOrderHistory } from '@/features/reorder-destinations'
+import { formatDuration, openRoute } from '@/shared/lib'
+import { RouteHeader } from '@/widgets/route-header'
+import { RouteInfoPanel } from '@/widgets/route-info'
+import { MapControls, RouteMap, type MapHandle } from '@/widgets/route-map'
+import { RoutePropertiesPanel } from '@/widgets/route-properties'
+import { StopList } from '@/widgets/stop-list'
+
+/** The panel next to the destination list. */
+type Panel = { kind: 'stop'; id: number } | { kind: 'properties' } | null
+
+export function RouteEditorPage({ id }: { id: string }) {
+  const route = useStore().routes.find((r) => r.id === id)
+  if (!route) {
+    return (
+      <main className="grid h-screen place-items-center text-slate-600">
+        <div className="text-center">
+          <p className="mb-3">Route not found.</p>
+          <a href="#/routes" className="text-brand-600 underline">Back to routes</a>
+        </div>
+      </main>
+    )
+  }
+  return <Editor key={route.id} route={route} />
+}
+
+function Editor({ route }: { route: Route }) {
+  const store = useStore()
+  const [panel, setPanel] = useState<Panel>(null)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [hiddenMetrics, setHiddenMetrics] = useHiddenMetrics()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null)
+  const [removing, setRemoving] = useState<number[] | null>(null)
+  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [showList, setShowList] = useState(true)
+  const map = useRef<MapHandle>(null)
+  const schedule = useMemo(() => scheduleOf(route), [route])
+  const history = useOrderHistory(route)
+
+  const selectedId = panel?.kind === 'stop' ? panel.id : null
+  const selected = route.destinations.find((d) => d.id === selectedId)
+  const at = selected ? route.destinations.indexOf(selected) : -1
+  const selectStop = (stopId: number) => setPanel({ kind: 'stop', id: stopId })
+  const pickingNow = picking && !route.locked
+  const reorder = (action: () => void) => {
+    history.record()
+    action()
+  }
+  const move = (from: number, to: number) => {
+    if (from !== to) reorder(() => store.moveStop(route.id, from, to))
+  }
+  const destinationActions = useDestinationActions(route, { onMove: move, onRemove: setRemoving })
+
+  return (
+    <main className="flex h-screen flex-col bg-white text-sm text-slate-700">
+      <RouteHeader
+        route={route}
+        listShown={showList}
+        infoShown={infoOpen}
+        onToggleList={() => setShowList((v) => !v)}
+        onToggleInfo={() => setInfoOpen((v) => !v)}
+        onProperties={() => setPanel({ kind: 'properties' })}
+        onFit={() => map.current?.fit()}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onPickDestination={() => setPicking(true)}
+        onOptimize={() => reorder(() => store.optimize(route.id))}
+        onReverse={() => reorder(() => store.reverseStops(route.id))}
+        onDialog={setDialog}
+      />
+
+      <div className="relative flex min-h-0 flex-1">
+        {showList && (
+          <aside className="flex w-80 shrink-0 flex-col border-r border-slate-200 lg:w-96">
+            <button type="button" onClick={() => setPanel({ kind: 'properties' })} className="flex items-center justify-between bg-brand-50 px-4 py-2.5 text-left hover:bg-blue-100">
+              <span>
+                <span className="block font-semibold text-slate-900">Route</span>
+                {route.destinations.length - 1} Destinations • Planned Duration: {formatDuration(schedule.durationMin)}
+              </span>
+              <ChevronRight className="size-4" />
+            </button>
+            <StopList
+              destinations={route.destinations}
+              schedule={schedule}
+              selectedId={selectedId}
+              onSelect={selectStop}
+              lockLast={route.settings.lockLast}
+              readOnly={route.locked}
+              onMove={move}
+              onRemove={setRemoving}
+              onMenu={destinationActions.openMenu}
+            />
+          </aside>
+        )}
+
+        {panel?.kind === 'stop' && selected && (
+          <DestinationPanel
+            key={selected.id}
+            destination={selected}
+            visit={{ arrival: schedule.arrivals[at], departure: schedule.departures[at], wait: schedule.waits[at], service: schedule.service[at], late: schedule.late[at] }}
+            settings={route.settings}
+            readOnly={route.locked}
+            onClose={() => setPanel(null)}
+            onChange={(patch) => store.editStop(route.id, selected.id, patch)}
+            onStatus={(status) => store.setVisitStatus(route.id, selected.id, status)}
+            onAddNote={(text) => store.addNote(route.id, selected.id, text)}
+            onRemoveNote={(noteId) => store.removeNote(route.id, selected.id, noteId)}
+          />
+        )}
+        {panel?.kind === 'properties' && <RoutePropertiesPanel route={route} onClose={() => setPanel(null)} onDialog={setDialog} />}
+
+        <div className="relative min-w-0 flex-1">
+          <RouteMap
+            ref={map}
+            destinations={route.destinations}
+            roundTrip={route.settings.roundTrip}
+            selectedId={selectedId}
+            picking={pickingNow}
+            onSelect={selectStop}
+            onPick={(picked) => {
+              setPicking(false)
+              setPoint(picked)
+            }}
+          />
+          <MapControls map={map} picking={pickingNow} onCancelPick={() => setPicking(false)} onOpenSettings={() => setSettingsOpen(true)} history={history} />
+          <button
+            type="button"
+            aria-label="Toggle route info"
+            aria-pressed={infoOpen}
+            onClick={() => setInfoOpen((v) => !v)}
+            className="absolute top-1/2 right-0 -translate-y-1/2 rounded-l-md bg-white py-4 shadow-md hover:bg-slate-100"
+          >
+            {infoOpen ? <ChevronRight className="size-5" /> : <ChevronLeft className="size-5" />}
+          </button>
+        </div>
+
+        {infoOpen && <RouteInfoPanel route={route} hiddenMetrics={hiddenMetrics} onChooseColumns={() => setColumnsOpen(true)} onClose={() => setInfoOpen(false)} />}
+      </div>
+
+      {destinationActions.layer}
+      {columnsOpen && <MetricColumnsDrawer hidden={hiddenMetrics} onApply={setHiddenMetrics} onClose={() => setColumnsOpen(false)} />}
+      {settingsOpen && <SettingsDrawer route={route} onClose={() => setSettingsOpen(false)} onSave={(patch) => store.update(route.id, patch)} />}
+      {dialog && <RouteDialog state={dialog} onClose={() => setDialog(null)} onCreated={openRoute} onRemoved={() => {}} />}
+      {point && (
+        <InsertDestinationDialog routeId={route.id} point={point} index={route.destinations.length} onClose={() => setPoint(null)} onAdded={selectStop} />
+      )}
+      {removing && (
+        <RemoveDestinationsDialog
+          routeId={route.id}
+          stopIds={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => selectedId && removing.includes(selectedId) && setPanel(null)}
+        />
+      )}
+    </main>
+  )
+}

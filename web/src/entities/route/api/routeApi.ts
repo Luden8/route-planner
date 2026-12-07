@@ -1,0 +1,38 @@
+// Calls of api/openapi.yaml.
+import { request } from '@/shared/api'
+import type { RouteEdit } from '../model/rules'
+import type { Destination, Route, RouteStatus, VisitStatus } from '../model/types'
+
+export type RoutePatch = Omit<RouteEdit, 'destinations'>
+export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'>
+export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'lat' | 'lng' | 'visitStatus' | 'notes'>>
+export type BulkAction = 'update' | 'dispatch' | 'duplicate' | 'remove' | 'optimize' | 'reverse'
+
+export interface BulkResult {
+  routes: Route[]
+  removed: string[]
+  skipped: { id: string; reason: string }[]
+}
+
+const at = (id: string) => `/routes/${encodeURIComponent(id)}`
+
+export const api = {
+  list: () => request<Route[]>('GET', '/routes'),
+  create: (name: string, date: string, startMinutes: number) => request<Route>('POST', '/routes', { name, date, startMinutes }),
+  bulk: (action: BulkAction, ids: string[], patch?: RoutePatch) => request<BulkResult>('POST', '/routes/bulk', { action, ids, patch }),
+  update: (id: string, patch: RoutePatch) => request<Route>('PATCH', at(id), patch),
+  cancelDispatch: (id: string) => request<Route>('DELETE', `${at(id)}/dispatch`),
+  setLock: (id: string, locked: boolean) => request<Route>('PUT', `${at(id)}/lock`, { locked }),
+  setStatus: (id: string, status: RouteStatus) => request<Route>('PUT', `${at(id)}/status`, { status }),
+  optimize: (id: string) => request<Route>('POST', `${at(id)}/optimize`),
+  addStop: (id: string, stop: NewStop) => request<Route>('POST', `${at(id)}/stops`, stop),
+  editStop: (id: string, stopId: number, patch: StopPatch) => request<Route>('PATCH', `${at(id)}/stops/${stopId}`, patch),
+  orderStops: (id: string, stopIds: number[]) => request<Route>('PUT', `${at(id)}/stops/order`, { stopIds }),
+  removeStops: (id: string, stopIds: number[]) => request<Route>('POST', `${at(id)}/stops/remove`, { stopIds }),
+  duplicateStop: (id: string, stopId: number) => request<Route>('POST', `${at(id)}/stops/${stopId}/duplicate`),
+  makeStart: (id: string, stopId: number) => request<Route>('POST', `${at(id)}/stops/${stopId}/start`),
+  setVisitStatus: (id: string, stopId: number, status: VisitStatus) => request<Route>('PUT', `${at(id)}/stops/${stopId}/visit`, { status }),
+  addNote: (id: string, stopId: number, text: string) => request<Route>('POST', `${at(id)}/stops/${stopId}/notes`, { text }),
+  removeNote: (id: string, stopId: number, noteId: number) => request<Route>('DELETE', `${at(id)}/stops/${stopId}/notes/${noteId}`),
+  moveStop: (id: string, stopId: number, routeId: string) => request<Route[]>('POST', `${at(id)}/stops/${stopId}/move`, { routeId }),
+}

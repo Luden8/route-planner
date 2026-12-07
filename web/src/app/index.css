@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+@import 'maplibre-gl/dist/maplibre-gl.css' layer(base);
+
+@theme {
+  --color-brand-50: #eef5ff;
+  --color-brand-600: #2f6fd6;
+  --color-brand-800: #2c3a93;
+  --color-go-500: #7fb12f;
+  --color-go-600: #6e9c26;
+}
+
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}

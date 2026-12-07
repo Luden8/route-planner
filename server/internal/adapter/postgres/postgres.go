@@ -1,0 +1,116 @@
+// Package postgres keeps each route as one JSON document; a change locks its row.
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"routeplanner/internal/domain"
+	"routeplanner/internal/usecase"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS routes (id text PRIMARY KEY, doc jsonb NOT NULL);
+CREATE SEQUENCE IF NOT EXISTS route_ids;
+CREATE SEQUENCE IF NOT EXISTS stop_ids;`
+
+type Repository struct{ pool *pgxpool.Pool }
+
+var _ usecase.Repository = (*Repository)(nil)
+
+func Open(ctx context.Context, url string) (*Repository, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := pool.Exec(ctx, schema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("schema: %w", err)
+	}
+	return &Repository{pool}, nil
+}
+
+func (p *Repository) Close() { p.pool.Close() }
+
+func (p *Repository) List(ctx context.Context) ([]domain.Route, error) {
+	rows, err := p.pool.Query(ctx, `SELECT doc FROM routes ORDER BY doc->>'createdAt' DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := pgx.CollectRows(rows, pgx.RowTo[routeDoc])
+	if err != nil {
+		return nil, err
+	}
+	routes := make([]domain.Route, len(docs))
+	for i, d := range docs {
+		routes[i] = d.toDomain()
+	}
+	return routes, nil
+}
+
+func scan(row pgx.Row) (domain.Route, error) {
+	var doc routeDoc
+	if err := row.Scan(&doc); errors.Is(err, pgx.ErrNoRows) {
+		return domain.Route{}, domain.ErrNoRoute
+	} else if err != nil {
+		return domain.Route{}, err
+	}
+	return doc.toDomain(), nil
+}
+
+func (p *Repository) Get(ctx context.Context, id string) (domain.Route, error) {
+	return scan(p.pool.QueryRow(ctx, `SELECT doc FROM routes WHERE id = $1`, id))
+}
+
+func (p *Repository) Atomic(ctx context.Context, fn func(usecase.Tx) error) error {
+	return pgx.BeginFunc(ctx, p.pool, func(t pgx.Tx) error { return fn(tx{ctx, t}) })
+}
+
+type tx struct {
+	ctx context.Context
+	tx  pgx.Tx
+}
+
+func (t tx) exec(sql string, args ...any) error {
+	_, err := t.tx.Exec(t.ctx, sql, args...)
+	return err
+}
+
+func (t tx) ForUpdate(id string) (domain.Route, error) {
+	return scan(t.tx.QueryRow(t.ctx, `SELECT doc FROM routes WHERE id = $1 FOR UPDATE`, id))
+}
+
+func (t tx) Insert(r domain.Route) error {
+	return t.exec(`INSERT INTO routes (id, doc) VALUES ($1, $2)`, r.ID, toDoc(r))
+}
+
+func (t tx) Save(r domain.Route) error {
+	return t.exec(`UPDATE routes SET doc = $2 WHERE id = $1`, r.ID, toDoc(r))
+}
+
+func (t tx) Delete(id string) error { return t.exec(`DELETE FROM routes WHERE id = $1`, id) }
+
+func (t tx) next(sequence string) (n int64, err error) {
+	err = t.tx.QueryRow(t.ctx, `SELECT nextval($1::text::regclass)`, sequence).Scan(&n)
+	return n, err
+}
+
+func (t tx) NewRouteID() (string, error) {
+	n, err := t.next("route_ids")
+	return fmt.Sprintf("r%d", n), err
+}
+
+func (t tx) NewStopID() (int64, error) { return t.next("stop_ids") }
+
+func (t tx) Empty() (empty bool, err error) {
+	err = t.tx.QueryRow(t.ctx, `SELECT NOT EXISTS (SELECT 1 FROM routes)`).Scan(&empty)
+	return empty, err
+}
+
+func (t tx) ReserveIDs(routes int, lastStop int64) error {
+	return t.exec(`SELECT setval('route_ids', $1), setval('stop_ids', $2)`, max(1, routes), max(1, lastStop))
+}

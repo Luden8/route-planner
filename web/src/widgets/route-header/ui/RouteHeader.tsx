@@ -1,0 +1,156 @@
+import { ArrowLeft, Building2, CalendarDays, CheckCircle2, FileText, Lock, Truck, User } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { LOCKED, dispatchBlocker, reverseBlocker, useStore, type Route, type RoutePatch } from '@/entities/route'
+import { StatusMenu } from '@/features/change-route-status'
+import { DeleteRouteDialog, exportRoute, type DialogState } from '@/features/manage-routes'
+import { CONTRACTS, DRIVERS, FACILITIES, TIME_ZONE, VEHICLES } from '@/shared/config'
+import { formatDate, formatTime, openRouteList, timeZoneName } from '@/shared/lib'
+import { Button, Menu } from '@/shared/ui'
+
+export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggleInfo, onProperties, onFit, onOpenSettings, onPickDestination, onOptimize, onReverse, onDialog }: {
+  route: Route
+  listShown: boolean
+  infoShown: boolean
+  onToggleList: () => void
+  onToggleInfo: () => void
+  onProperties: () => void
+  onFit: () => void
+  onOpenSettings: () => void
+  onPickDestination: () => void
+  onOptimize: () => void
+  onReverse: () => void
+  onDialog: (dialog: DialogState) => void
+}) {
+  const store = useStore()
+  const [deleting, setDeleting] = useState(false)
+  const locked = route.locked
+  const lock = { disabled: locked, hint: locked ? LOCKED : undefined }
+  const blocker = dispatchBlocker(route)
+  const reversal = reverseBlocker(route)
+  const dispatchAction = route.dispatchedAt
+    ? { label: 'Cancel Dispatch', onSelect: () => store.cancelDispatch(route.id) }
+    : { label: 'Dispatch', onSelect: () => store.dispatch([route.id]), disabled: !!blocker, hint: blocker ?? undefined }
+  const update = (patch: RoutePatch) => store.update(route.id, patch)
+  const ask = (kind: DialogState['kind']) => () => onDialog({ kind, ids: [route.id] })
+
+  /** A button that shows who or what is assigned and changes it. */
+  const assignment = (label: string, icon: ReactNode, value: string | null, options: string[], onChange: (v: string | null) => void, required = false) => {
+    const content = (
+      <span className="inline-flex items-center gap-2">
+        {icon}
+        <span className={value ? 'text-slate-900' : 'text-slate-500'}>{value ?? `Assign ${label}`}</span>
+      </span>
+    )
+    const frame = 'h-9 whitespace-nowrap rounded-md border border-slate-200 px-2'
+    if (locked) {
+      return <span aria-label={label} title={LOCKED} className={`inline-flex items-center bg-slate-50 opacity-60 ${frame}`}>{content}</span>
+    }
+    return (
+      <Menu
+        caret={false}
+        className={frame}
+        label={content}
+        items={[
+          ...options.map((option) => ({ label: option, checked: option === value, onSelect: () => onChange(option) })),
+          'separator' as const,
+          { label: 'Unassigned', checked: !value, onSelect: () => onChange(null), disabled: required, hint: required ? 'A dispatched route needs it' : undefined },
+        ]}
+      />
+    )
+  }
+  const fact = (label: string, value: ReactNode) => (
+    <div className="border-l border-slate-200 pl-3">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className="whitespace-nowrap">{value}</div>
+    </div>
+  )
+
+  return (
+    <>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 px-3 py-2">
+        <a href="#/routes" aria-label="Back to routes" className="rounded p-1.5 hover:bg-slate-100">
+          <ArrowLeft className="size-5" />
+        </a>
+        <div className="mr-auto min-w-0">
+          <h1 title={route.name} className="max-w-80 truncate text-xl font-semibold text-slate-900">{route.name}</h1>
+          <nav className="-ml-2 flex">
+            <Menu caret={false} label="File" items={[
+              { label: 'Duplicate Route', onSelect: () => { store.duplicate([route.id]); openRouteList() } },
+              { label: 'Print', onSelect: () => window.print() },
+              { label: 'Export CSV', onSelect: () => exportRoute(route) },
+              { label: 'Share' },
+            ]} />
+            <Menu caret={false} label="Edit" items={[
+              { label: 'Open Route Settings', onSelect: onOpenSettings },
+              { label: 'Assign User', onSelect: ask('driver'), ...lock },
+              { label: 'Assign Crew' },
+              { label: 'Assign Vehicle', onSelect: ask('vehicle'), ...lock },
+              { label: 'Assign Facility', onSelect: ask('facility'), ...lock },
+              { label: 'Assign Contract', onSelect: ask('contract'), ...lock },
+              { label: 'Reschedule', onSelect: ask('schedule'), ...lock },
+              'separator',
+              { label: locked ? 'Unlock Route' : 'Lock Route', onSelect: () => store.setLocked(route.id, !locked) },
+              { label: 'Delete This Route', onSelect: () => setDeleting(true), ...lock },
+            ]} />
+            <Menu caret={false} label="View" items={[
+              { label: 'Destination List', checked: listShown, onSelect: onToggleList },
+              { label: 'Route Info', checked: infoShown, onSelect: onToggleInfo },
+              { label: 'Route Properties', checked: false, onSelect: onProperties },
+              { label: 'Fit Route on Map', checked: false, onSelect: onFit },
+            ]} />
+            <Menu caret={false} label="Insert" items={[
+              { label: 'Destination (pick on map)', onSelect: onPickDestination, ...lock },
+              { label: 'Break' },
+            ]} />
+            <Menu caret={false} label="Route" items={[
+              { label: 'Re-Optimize', onSelect: onOptimize, ...lock },
+              { label: 'Reverse Route', onSelect: onReverse, disabled: !!reversal, hint: reversal ?? undefined },
+              { label: 'Refresh Directions' },
+            ]} />
+            <Menu caret={false} label="Operations" items={[dispatchAction, { label: 'Dynamic Insert' }]} />
+          </nav>
+        </div>
+
+        <div>
+          <div className="px-2 text-xs text-slate-500">Route Status</div>
+          <StatusMenu route={route} />
+        </div>
+        {fact('Time Zone', timeZoneName(route.date, TIME_ZONE))}
+        <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+          <CalendarDays className="size-4" />
+          <button type="button" disabled={locked} title={locked ? LOCKED : 'Reschedule'} onClick={ask('schedule')} className="text-left enabled:hover:text-brand-600">
+            <span className="block text-xs text-slate-500">{route.status === 'planned' ? 'Scheduled for' : 'Started at'}</span>
+            <span className="block whitespace-nowrap">{formatDate(route.date)} {formatTime(route.startMinutes)}</span>
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {assignment('User', <User className="size-4" />, route.driver, DRIVERS, (v) => update({ driver: v }), !!route.dispatchedAt)}
+          {assignment('Vehicle', <Truck className="size-4" />, route.vehicle, VEHICLES, (v) => update({ vehicle: v }), !!route.dispatchedAt)}
+          {assignment('Facility', <Building2 className="size-4" />, route.facility, FACILITIES, (v) => update({ facility: v }))}
+          {assignment('Contract', <FileText className="size-4" />, route.contract, CONTRACTS, (v) => update({ contract: v }))}
+          {route.dispatchedAt ? (
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="size-5" />
+              <div>
+                <div className="text-xs text-slate-500">Dispatched</div>
+                <div className="whitespace-nowrap">{formatDate(route.dispatchedAt)}</div>
+              </div>
+            </div>
+          ) : (
+            <Button variant="primary" className="px-4" disabled={!!blocker} title={blocker ?? undefined} onClick={() => store.dispatch([route.id])}>Dispatch</Button>
+          )}
+        </div>
+      </header>
+
+      {locked && (
+        <div role="status" className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-amber-800">
+          <Lock className="size-4" />
+          {route.dispatchedAt ? `Dispatched ${formatDate(route.dispatchedAt)} and locked.` : 'Route is locked.'}
+          <button type="button" className="underline" onClick={() => store.setLocked(route.id, false)}>Unlock</button>
+          {route.dispatchedAt && <button type="button" className="underline" onClick={() => store.cancelDispatch(route.id)}>Cancel Dispatch</button>}
+        </div>
+      )}
+      {deleting && <DeleteRouteDialog route={route} onClose={() => setDeleting(false)} />}
+    </>
+  )
+}

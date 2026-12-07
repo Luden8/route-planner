@@ -1,0 +1,21 @@
+name: routeplanner
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      # Local development only; the port is open on loopback.
+      POSTGRES_USER: routes
+      POSTGRES_PASSWORD: routes
+      POSTGRES_DB: routes
+    ports:
+      - '127.0.0.1:54329:5432'
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'routes']
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:

@@ -1,0 +1,202 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toISODate } from '@/shared/lib'
+import { Button } from '@/shared/ui'
+import { api, type NewStop, type RoutePatch, type StopPatch } from '../api/routeApi'
+import { moveStop, reverseOrder } from './math'
+import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute } from './rules'
+import type { Route, RouteStatus, VisitStatus } from './types'
+
+interface Store {
+  today: string
+  routes: Route[]
+  /** Changes show at once; the server has the last word and a refusal reloads its data. */
+  update: (ids: string | string[], patch: RoutePatch) => void
+  create: (name: string, date: string, startMinutes: number) => Promise<string | null>
+  duplicate: (ids: string[]) => void
+  remove: (ids: string[]) => void
+  dispatch: (ids: string[]) => void
+  cancelDispatch: (id: string) => void
+  setLocked: (id: string, locked: boolean) => void
+  setStatus: (id: string, status: RouteStatus) => void
+  optimize: (id: string) => void
+  moveStop: (id: string, from: number, to: number) => void
+  reverseStops: (id: string) => void
+  /** Every stop id, start included, in the wanted order. */
+  orderStops: (id: string, stopIds: number[]) => void
+  optimizeMany: (ids: string[]) => void
+  reverseMany: (ids: string[]) => void
+  duplicateStop: (id: string, stopId: number) => void
+  makeStart: (id: string, stopId: number) => void
+  moveStopToRoute: (id: string, stopId: number, routeId: string) => void
+  /** Resolves to the id of the new stop. */
+  addStop: (id: string, stop: NewStop) => Promise<number | null>
+  editStop: (id: string, stopId: number, patch: StopPatch) => void
+  removeStops: (id: string, stopIds: number[]) => void
+  setVisitStatus: (id: string, stopId: number, status: VisitStatus) => void
+  addNote: (id: string, stopId: number, text: string) => void
+  removeNote: (id: string, stopId: number, noteId: number) => void
+}
+
+const StoreContext = createContext<Store | null>(null)
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [today] = useState(() => toISODate(new Date()))
+  const [routes, setRoutes] = useState<Route[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  // The latest routes for actions, which must not be recreated on every change.
+  const current = useRef<Route[]>([])
+  // Requests run one after another, so the server sees changes in the order they were made.
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+
+  const set = useCallback((next: (all: Route[]) => Route[]) => {
+    current.current = next(current.current)
+    setRoutes(current.current)
+  }, [])
+
+  const load = useCallback(
+    () =>
+      api.list().then(
+        (list) => set(() => list),
+        (e: Error) => setError(e.message),
+      ),
+    [set],
+  )
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const actions = useMemo(() => {
+    function send<T>(call: () => Promise<T>, apply?: (result: T) => void): Promise<T | null> {
+      const done = queue.current.then(async () => {
+        try {
+          const result = await call()
+          apply?.(result)
+          return result
+        } catch (e) {
+          setError((e as Error).message)
+          await load()
+          return null
+        }
+      })
+      queue.current = done
+      return done
+    }
+    const replace = (changed: Route[]) => {
+      const byId = new Map(changed.map((r) => [r.id, r]))
+      set((all) => all.map((r) => byId.get(r.id) ?? r))
+    }
+    const local = (ids: string[], next: (r: Route) => Route) => {
+      const wanted = new Set(ids)
+      set((all) => all.map((r) => (wanted.has(r.id) ? next(r) : r)))
+    }
+    /** One route: show the expected result now, then take the server's. */
+    const one = (id: string, expected: (r: Route) => Route, call: () => Promise<Route>) => {
+      local([id], expected)
+      void send(call, (r) => replace([r]))
+    }
+    const stops = (id: string, next: (r: Route) => Route['destinations']) => {
+      const route = current.current.find((r) => r.id === id)
+      if (!route || route.locked) return
+      const destinations = next(route)
+      one(id, (r) => applyEdit(r, { destinations }), () => api.orderStops(id, destinations.map((d) => d.id)))
+    }
+
+    return {
+      update: (ids: string | string[], patch: RoutePatch) => {
+        const list = [ids].flat()
+        local(list, (r) => applyEdit(r, patch))
+        if (list.length === 1) void send(() => api.update(list[0], patch), (r) => replace([r]))
+        else void send(() => api.bulk('update', list, patch), (result) => replace(result.routes))
+      },
+      create: async (name: string, date: string, startMinutes: number) => {
+        const route = await send(
+          () => api.create(name, date, startMinutes),
+          (r) => set((all) => [r, ...all]),
+        )
+        return route?.id ?? null
+      },
+      duplicate: (ids: string[]) =>
+        void send(
+          () => api.bulk('duplicate', ids),
+          (result) => set((all) => [...result.routes, ...all]),
+        ),
+      remove: (ids: string[]) => {
+        const wanted = new Set(ids)
+        set((all) => all.filter((r) => r.locked || !wanted.has(r.id)))
+        void send(() => api.bulk('remove', ids))
+      },
+      dispatch: (ids: string[]) => {
+        local(ids, (r) => dispatchRoute(r, today))
+        void send(() => api.bulk('dispatch', ids), (result) => replace(result.routes))
+      },
+      cancelDispatch: (id: string) => one(id, cancelDispatch, () => api.cancelDispatch(id)),
+      setLocked: (id: string, locked: boolean) => one(id, (r) => ({ ...r, locked }), () => api.setLock(id, locked)),
+      setStatus: (id: string, status: RouteStatus) => one(id, (r) => applyStatus(r, status), () => api.setStatus(id, status)),
+      // Only the server optimizes: with time windows the search is too slow for the page.
+      optimize: (id: string) => void send(() => api.optimize(id), (r) => replace([r])),
+      moveStop: (id: string, from: number, to: number) => stops(id, (r) => moveStop(r.destinations, from, to, r.settings.lockLast)),
+      reverseStops: (id: string) => stops(id, (r) => reverseOrder(r.destinations, r.settings.lockLast)),
+      orderStops: (id: string, stopIds: number[]) =>
+        stops(id, (r) => stopIds.flatMap((stopId) => r.destinations.find((d) => d.id === stopId) ?? [])),
+      optimizeMany: (ids: string[]) => void send(() => api.bulk('optimize', ids), (result) => replace(result.routes)),
+      reverseMany: (ids: string[]) => void send(() => api.bulk('reverse', ids), (result) => replace(result.routes)),
+      duplicateStop: (id: string, stopId: number) => void send(() => api.duplicateStop(id, stopId), (r) => replace([r])),
+      makeStart: (id: string, stopId: number) => void send(() => api.makeStart(id, stopId), (r) => replace([r])),
+      moveStopToRoute: (id: string, stopId: number, routeId: string) => void send(() => api.moveStop(id, stopId, routeId), replace),
+      addStop: async (id: string, stop: NewStop) => {
+        const known = new Set(current.current.find((r) => r.id === id)?.destinations.map((d) => d.id))
+        const route = await send(() => api.addStop(id, stop), (r) => replace([r]))
+        return route?.destinations.find((d) => !known.has(d.id))?.id ?? null
+      },
+      editStop: (id: string, stopId: number, patch: StopPatch) =>
+        one(
+          id,
+          (r) => applyEdit(r, { destinations: r.destinations.map((d) => (d.id === stopId ? { ...d, ...patch } : d)) }),
+          () => api.editStop(id, stopId, patch),
+        ),
+      setVisitStatus: (id: string, stopId: number, status: VisitStatus) =>
+        one(id, (r) => applyVisitStatus(r, stopId, status), () => api.setVisitStatus(id, stopId, status)),
+      addNote: (id: string, stopId: number, text: string) => void send(() => api.addNote(id, stopId, text), (r) => replace([r])),
+      removeNote: (id: string, stopId: number, noteId: number) => void send(() => api.removeNote(id, stopId, noteId), (r) => replace([r])),
+      removeStops: (id: string, stopIds: number[]) =>
+        one(
+          id,
+          (r) => applyEdit(r, { destinations: r.destinations.filter((d) => d.isDepot || !stopIds.includes(d.id)) }),
+          () => api.removeStops(id, stopIds),
+        ),
+    }
+  }, [today, set, load])
+
+  if (!routes) {
+    return (
+      <main className="grid h-screen place-items-center text-sm text-slate-600">
+        {error ? (
+          <div role="alert" className="text-center">
+            <p className="mb-3">Cannot load routes: {error}. Is the API server running?</p>
+            <Button onClick={() => window.location.reload()}>Try again</Button>
+          </div>
+        ) : (
+          <p>Loading routes…</p>
+        )}
+      </main>
+    )
+  }
+
+  return (
+    <StoreContext.Provider value={{ today, routes, ...actions }}>
+      {children}
+      {error && (
+        <div role="alert" className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-md bg-red-700 px-4 py-2 text-sm text-white shadow-lg">
+          Not saved: {error}
+          <button type="button" className="underline" onClick={() => setError(null)}>Dismiss</button>
+        </div>
+      )}
+    </StoreContext.Provider>
+  )
+}
+
+export function useStore(): Store {
+  const store = useContext(StoreContext)
+  if (!store) throw new Error('StoreProvider is missing')
+  return store
+}

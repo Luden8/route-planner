@@ -1,0 +1,109 @@
+// What may be done to a route. The UI asks here for the reason to show,
+// the store applies changes only through these functions, and the server has to repeat them.
+import { isReported } from './math'
+import { MAX_WINDOWS, type Destination, type Route, type RouteStatus, type TimeWindow, type VisitStatus } from './types'
+
+export const LOCKED = 'Route is locked'
+export const REPORTED_STOP = 'Destinations with a visit status cannot be removed'
+
+/** Status, lock and dispatch have their own actions below. */
+export type RouteEdit = Partial<Omit<Route, 'id' | 'createdAt' | 'status' | 'locked' | 'dispatchedAt'>>
+
+/** Why the whole edit is rejected, or null when it may be applied. */
+export function editBlocker(route: Route, patch: RouteEdit = {}): string | null {
+  if (route.locked) return LOCKED
+  if (route.dispatchedAt) {
+    if ('driver' in patch && !patch.driver) return 'A dispatched route needs a user'
+    if ('vehicle' in patch && !patch.vehicle) return 'A dispatched route needs a vehicle'
+  }
+  if (patch.destinations) {
+    const kept = new Set(patch.destinations.map((d) => d.id))
+    if (route.destinations.some((d) => isReported(d) && !kept.has(d.id))) {
+      return REPORTED_STOP
+    }
+  }
+  return null
+}
+
+export function applyEdit(route: Route, patch: RouteEdit): Route {
+  return editBlocker(route, patch) ? route : { ...route, ...patch }
+}
+
+export function dispatchBlocker(route: Route): string | null {
+  if (route.dispatchedAt) return 'Already dispatched'
+  if (route.locked) return LOCKED
+  if (!route.driver) return 'Assign a user first'
+  if (!route.vehicle) return 'Assign a vehicle first'
+  return null
+}
+
+/** A dispatched route is locked so that the driver's copy does not change under them. */
+export function dispatchRoute(route: Route, today: string): Route {
+  return dispatchBlocker(route) ? route : { ...route, dispatchedAt: today, locked: true }
+}
+
+/** Allowed on a locked route: it undoes the lock that dispatching set. */
+export function cancelDispatch(route: Route): Route {
+  return route.dispatchedAt ? { ...route, dispatchedAt: null, locked: false } : route
+}
+
+/** Whether changing to this status would erase visit reports, which needs a confirmation. */
+export function erasesVisits(route: Route, status: RouteStatus): boolean {
+  return status === 'planned' && route.destinations.some(isReported)
+}
+
+/** Allowed on a locked route. Completed marks pending stops done, Planned clears every report. */
+export function applyStatus(route: Route, status: RouteStatus): Route {
+  if (status === 'started' || status === 'paused') return { ...route, status }
+  const next = (d: Destination): VisitStatus => (status === 'planned' || d.isDepot ? 'pending' : isReported(d) ? d.visitStatus : 'done')
+  return { ...route, status, destinations: route.destinations.map((d) => ({ ...d, visitStatus: next(d) })) }
+}
+
+/**
+ * Allowed on a locked route: visits are reported while it is driven. The first report starts a
+ * planned route, and a completed route with a pending stop is started again.
+ */
+export function applyVisitStatus(route: Route, stopId: number, visitStatus: VisitStatus): Route {
+  if (!route.destinations.some((d) => d.id === stopId && !d.isDepot)) return route
+  const starts = visitStatus !== 'pending' && route.status === 'planned'
+  const reopens = visitStatus === 'pending' && route.status === 'completed'
+  return {
+    ...route,
+    status: starts || reopens ? 'started' : route.status,
+    destinations: route.destinations.map((d) => (d.id === stopId ? { ...d, visitStatus } : d)),
+  }
+}
+
+/** Why these time windows cannot be saved, or null. */
+export function windowsBlocker(windows: TimeWindow[]): string | null {
+  if (windows.length > MAX_WINDOWS) return 'At most two time windows'
+  let end = -1
+  for (const w of windows) {
+    if (w.from < 0 || w.to > 24 * 60 - 1) return 'A time window lies within one day'
+    if (w.to <= w.from) return 'A time window must end after it starts'
+    if (w.from <= end) return 'Time windows must follow each other without overlapping'
+    end = w.to
+  }
+  return null
+}
+
+const HAS_VISITS = 'Some destinations already have a visit status'
+
+export function reverseBlocker(route: Route): string | null {
+  if (route.locked) return LOCKED
+  return route.destinations.some(isReported) ? HAS_VISITS : null
+}
+
+/** Whether this stop may become the start. */
+export function makeStartBlocker(route: Route, stop: Destination): string | null {
+  if (stop.isDepot) return 'Already the start'
+  if (stop.timeWindows.length > 0) return 'A destination with time windows cannot be the start'
+  return reverseBlocker(route)
+}
+
+/** Whether this stop may be removed or moved to another route. */
+export function removeStopBlocker(route: Route, stop: Destination): string | null {
+  if (route.locked) return LOCKED
+  if (stop.isDepot) return 'The start cannot be removed'
+  return isReported(stop) ? REPORTED_STOP : null
+}

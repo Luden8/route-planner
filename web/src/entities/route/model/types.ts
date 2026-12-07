@@ -1,0 +1,135 @@
+// Our own model with the field names of api/openapi.yaml. Enum values follow the public schemas
+// (references/schemas/Address.json, RouteStatus.json, RouteParameters.json).
+
+export const STOP_TYPE_LABELS = {
+  DELIVERY: 'Delivery',
+  PICKUP: 'Pickup',
+  SERVICE: 'Service',
+  VISIT: 'Visit',
+  MEETUP: 'Meetup',
+  BREAK: 'Break',
+  DRIVEBY: 'Drive-by',
+} as const
+export type StopType = keyof typeof STOP_TYPE_LABELS
+
+export const VISIT_LABELS = {
+  pending: 'Pending',
+  done: 'Done',
+  failed: 'Failed',
+  skipped: 'Skipped',
+} as const
+export type VisitStatus = keyof typeof VISIT_LABELS
+export const VISIT_STATUSES = Object.keys(VISIT_LABELS) as VisitStatus[]
+
+/** When a destination accepts the visit, minutes from midnight of the route date. */
+export interface TimeWindow {
+  from: number
+  to: number
+}
+export const MAX_WINDOWS = 2
+
+export interface Note {
+  id: number
+  text: string
+  createdAt: string
+}
+export const MAX_NOTE_LENGTH = 2000
+
+export interface Destination {
+  id: number
+  alias: string
+  address: string
+  isDepot: boolean
+  lat: number
+  lng: number
+  stopType: StopType
+  visitStatus: VisitStatus
+  /** At most two, in order and without overlapping. */
+  timeWindows: TimeWindow[]
+  notes: Note[]
+  /** Service time at the stop. */
+  serviceSeconds: number
+  /** 0 is the highest priority. */
+  priority: number
+  trackingNumber: string
+  orderNo: string
+  invoiceNo: string
+  referenceNo: string
+  revenue: number
+  cost: number
+  cube: number
+  pieces: number
+  weight: number
+}
+
+export const STATUS_LABELS = {
+  planned: 'Planned',
+  started: 'Started',
+  paused: 'Paused',
+  completed: 'Completed',
+} as const
+export type RouteStatus = keyof typeof STATUS_LABELS
+export const ROUTE_STATUSES = Object.keys(STATUS_LABELS) as RouteStatus[]
+
+export type TravelMode = 'driving' | 'walking' | 'bicycling'
+export type TurnRule = 'allow' | 'forbid'
+
+export interface RouteSettings {
+  roundTrip: boolean
+  /** Reorder stops after changes. */
+  autoOptimize: boolean
+  /** Keep the last stop in place. */
+  lockLast: boolean
+  /** Extra travel time, percent. */
+  travelSlowdown: number
+  /** Extra service time, percent. */
+  serviceSlowdown: number
+  travelMode: TravelMode
+  distanceUnit: 'km' | 'mi'
+  // The fields below are stored only: they need a routing engine.
+  directionsBias: 'distance' | 'time' | 'timeWithTraffic'
+  avoidHighways: boolean
+  avoidTolls: boolean
+  uTurns: TurnRule
+  leftTurns: TurnRule
+  rightTurns: TurnRule
+  /** Replaces the service time of every stop in estimates; 0 keeps their own. */
+  serviceOverrideSeconds: number
+}
+
+export const DEFAULT_SETTINGS: RouteSettings = {
+  roundTrip: true,
+  autoOptimize: true,
+  lockLast: false,
+  travelSlowdown: 0,
+  serviceSlowdown: 0,
+  travelMode: 'driving',
+  distanceUnit: 'km',
+  directionsBias: 'time',
+  avoidHighways: false,
+  avoidTolls: false,
+  uTurns: 'allow',
+  leftTurns: 'allow',
+  rightTurns: 'allow',
+  serviceOverrideSeconds: 0,
+}
+
+export interface Route {
+  id: string
+  name: string
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string
+  /** Minutes from midnight. */
+  startMinutes: number
+  createdAt: string
+  driver: string | null
+  vehicle: string | null
+  facility: string | null
+  contract: string | null
+  status: RouteStatus
+  dispatchedAt: string | null
+  locked: boolean
+  settings: RouteSettings
+  /** The first item is the start depot. */
+  destinations: Destination[]
+}

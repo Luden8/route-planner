@@ -1,0 +1,162 @@
+// Optimization with time windows. It has no counterpart in the web code: only the server runs it.
+package domain
+
+import (
+	"cmp"
+	"math"
+	"slices"
+)
+
+// OptimizeRoute is Optimize, reordered further when time windows are involved: as few late
+// stops as possible, then as few minutes late, then the least time, then the shortest path.
+func OptimizeRoute(r Route) []Destination {
+	shortest := Optimize(r.Destinations, r.Settings.RoundTrip, r.Settings.LockLast)
+	low := firstMovable(r.Destinations)
+	high := movableEnd(r.Destinations, r.Settings.LockLast)
+	windowed := func(d Destination) bool { return len(d.TimeWindows) > 0 }
+	if high-low < 2 || !slices.ContainsFunc(r.Destinations[low:], windowed) {
+		return shortest
+	}
+
+	// The search works with positions in r.Destinations instead of copying the stops around.
+	at := map[int64]int{}
+	current := make([]int, len(r.Destinations))
+	for i, d := range r.Destinations {
+		at[d.ID], current[i] = i, i
+	}
+	byDistance := make([]int, len(shortest))
+	for i, d := range shortest {
+		byDistance[i] = at[d.ID]
+	}
+	byDeadline := slices.Clone(byDistance)
+	slices.SortStableFunc(byDeadline[low:high], func(a, b int) int {
+		return cmp.Compare(deadline(r.Destinations[a]), deadline(r.Destinations[b]))
+	})
+
+	// A local search only finds what is near its start, so it gets three of them. The current
+	// order is one: optimizing never makes more stops late than there were.
+	s := newSearch(r)
+	best, bestScore := s.improve(byDistance, low, high)
+	for _, start := range [][]int{byDeadline, current} {
+		if order, score := s.improve(start, low, high); score.beats(bestScore) {
+			best, bestScore = order, score
+		}
+	}
+	out := make([]Destination, len(best))
+	for i, position := range best {
+		out[i] = r.Destinations[position]
+	}
+	return out
+}
+
+// deadline is when the last window closes; a stop without windows can wait until the day ends.
+func deadline(d Destination) int {
+	if len(d.TimeWindows) == 0 {
+		return 24 * 60
+	}
+	return d.TimeWindows[len(d.TimeWindows)-1].To
+}
+
+type score struct {
+	late, lateMin           int
+	durationMin, distanceKm float64
+}
+
+func (a score) beats(b score) bool {
+	switch {
+	case a.late != b.late:
+		return a.late < b.late
+	case a.lateMin != b.lateMin:
+		return a.lateMin < b.lateMin
+	case math.Abs(a.durationMin-b.durationMin) > 1e-6:
+		return a.durationMin < b.durationMin
+	}
+	return a.distanceKm < b.distanceKm-1e-6
+}
+
+// search holds what does not depend on the order, worked out once.
+type search struct {
+	route   Route
+	km      [][]float64 // by road, between any two destinations
+	service []float64
+	pace    float64
+}
+
+func newSearch(r Route) search {
+	s := search{route: r, pace: r.Settings.pace()}
+	for _, from := range r.Destinations {
+		row := make([]float64, len(r.Destinations))
+		for i, to := range r.Destinations {
+			row[i] = distanceKm(from, to) * roadFactor
+		}
+		s.km = append(s.km, row)
+		s.service = append(s.service, r.Settings.serviceMin(from))
+	}
+	return s
+}
+
+// score is BuildSchedule cut down to what ranks an order.
+func (s search) score(order []int) (out score) {
+	start := float64(s.route.StartMinutes)
+	clock := start
+	drive := func(from, to int) {
+		out.distanceKm += s.km[from][to]
+		clock += s.km[from][to] * s.pace
+	}
+	for k, i := range order {
+		if k > 0 {
+			drive(order[k-1], i)
+		}
+		stop := &s.route.Destinations[i]
+		wait, late := timing(clock, stop.TimeWindows)
+		if late {
+			out.late++
+			out.lateMin += int(math.Round(clock)) - deadline(*stop)
+		}
+		clock += wait + s.service[i]
+	}
+	if s.route.Settings.RoundTrip && len(order) > 1 {
+		drive(order[len(order)-1], order[0])
+	}
+	out.durationMin = clock - start
+	return out
+}
+
+// improve moves single stops and turns segments around for as long as that helps.
+func (s search) improve(start []int, low, high int) ([]int, score) {
+	order := slices.Clone(start)
+	best := s.score(order)
+	candidate := make([]int, len(order))
+	improved := true
+	try := func() {
+		if next := s.score(candidate); next.beats(best) {
+			copy(order, candidate)
+			best, improved = next, true
+		}
+	}
+	for improved {
+		improved = false
+		for i := low; i < high; i++ {
+			for j := low; j < high; j++ {
+				if i == j {
+					continue
+				}
+				// The stop at i moves to j.
+				copy(candidate, order)
+				if i < j {
+					copy(candidate[i:j], order[i+1:j+1])
+				} else {
+					copy(candidate[j+1:i+1], order[j:i])
+				}
+				candidate[j] = order[i]
+				try()
+				if i < j {
+					copy(candidate, order)
+					slices.Reverse(candidate[i : j+1])
+					try()
+				}
+			}
+		}
+	}
+	return order, best
+}

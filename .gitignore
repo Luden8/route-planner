@@ -1,0 +1,6 @@
+# Third-party materials: never commit or publish.
+/references/
+/frontend-dump/
+
+.playwright-mcp/
+.DS_Store
