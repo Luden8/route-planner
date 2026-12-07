@@ -57,7 +57,7 @@ export function ActivityFeed({ route }: { route: Route }) {
               return (
                 <li key={`${e.at}-${i}`} className="border-b border-slate-100 px-4 py-2">
                   <p className={e.kind === 'late' ? 'text-red-700' : 'text-slate-900'}>{e.text}</p>
-                  <p className="flex items-center gap-1 text-xs text-slate-500"><Clock className="size-3" />{formatTime(at.getHours() * 60 + at.getMinutes())}</p>
+                  <p className="flex items-center gap-1 text-xs text-slate-500"><Clock className="size-3" />{formatTime(at.getHours() * 60 + at.getMinutes())}{e.by && ` • ${e.by}`}</p>
                 </li>
               )
             })}

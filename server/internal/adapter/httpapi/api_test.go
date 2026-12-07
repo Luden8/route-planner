@@ -18,12 +18,30 @@ import (
 	"routeplanner/internal/adapter/memory"
 	"routeplanner/internal/adapter/postgres"
 	"routeplanner/internal/demo"
+	"routeplanner/internal/domain"
 	"routeplanner/internal/usecase"
 )
 
 type client struct {
 	t       *testing.T
 	handler http.Handler
+	session string
+}
+
+// logIn gives a client of that account.
+func (c client) logIn(login, password string) client {
+	c.t.Helper()
+	body, _ := json.Marshal(map[string]string{"login": login, "password": password})
+	request := httptest.NewRequest("POST", "/api/v1/auth/login", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	c.handler.ServeHTTP(recorder, request)
+	cookies := recorder.Result().Cookies()
+	if recorder.Code != 200 || len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+		c.t.Fatalf("log in as %s: %d %v", login, recorder.Code, cookies)
+	}
+	c.session = cookies[0].Value
+	return c
 }
 
 // do sends a request and checks that the response matches the contract.
@@ -32,6 +50,9 @@ func (c client) do(method, path, body string, wantStatus int) map[string]any {
 	request := httptest.NewRequest(method, "/api/v1"+path, bytes.NewBufferString(body))
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
+	}
+	if c.session != "" {
+		request.AddCookie(&http.Cookie{Name: "session", Value: c.session})
 	}
 	recorder := httptest.NewRecorder()
 	c.handler.ServeHTTP(recorder, request)
@@ -71,11 +92,20 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	if _, err := routes.Seed(context.Background(), demo.Seed("2026-12-07", 25)); err != nil {
 		t.Fatal(err)
 	}
-	handler, err := httpapi.NewHandler(routes)
+	store, ok := repo.(usecase.AccountStore)
+	if !ok {
+		t.Fatal("the repository keeps no accounts")
+	}
+	accounts := usecase.NewAccounts(store, routes.Directory, time.Now)
+	admin := "test-" + time.Now().Format("150405.000000")
+	if err := accounts.Save(context.Background(), domain.User{Login: admin, Role: domain.Dispatcher}, "dispatcher pass"); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := httpapi.NewHandler(routes, accounts, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := client{t, handler}
+	c := client{t: t, handler: handler}.logIn(admin, "dispatcher pass")
 	c.do("GET", "/routes", "", 200)
 
 	created := c.do("POST", "/routes", `{"name":"  New  ","date":"2026-12-08","startMinutes":540}`, 201)

@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -34,12 +36,21 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Defaults are for a local run next to compose.yaml. Without a login the API must stay on loopback.
+	// Defaults are for a local run next to compose.yaml, on loopback. To be reached from
+	// elsewhere it needs TLS_CERT and TLS_KEY: passwords must not cross a network in the clear.
 	databaseURL := cmp.Or(os.Getenv("DATABASE_URL"), "postgres://routes:routes@127.0.0.1:54329/routes?sslmode=disable")
 	addr := cmp.Or(os.Getenv("ADDR"), "127.0.0.1:8080")
 	seed, err := strconv.Atoi(cmp.Or(os.Getenv("SEED_ROUTES"), "1010"))
 	if err != nil {
 		return err
+	}
+
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); (ip == nil || !ip.IsLoopback()) && host != "localhost" && os.Getenv("TLS_CERT") == "" {
+		return errors.New("beyond this computer the API needs TLS_CERT and TLS_KEY: passwords would cross the network in the clear")
 	}
 
 	repo, err := postgres.Open(ctx, databaseURL)
@@ -89,7 +100,11 @@ func run() error {
 		}
 	}()
 
-	handler, err := httpapi.NewHandler(routes)
+	accounts := usecase.NewAccounts(repo, routes.Directory, time.Now)
+	if err := firstAccount(ctx, accounts); err != nil {
+		return err
+	}
+	handler, err := httpapi.NewHandler(routes, accounts, os.Getenv("WEB_DIR"))
 	if err != nil {
 		return err
 	}
@@ -100,10 +115,33 @@ func run() error {
 		defer cancel()
 		_ = server.Shutdown(timeout)
 	}()
-	slog.Info("listening", "addr", addr)
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	cert, key := os.Getenv("TLS_CERT"), os.Getenv("TLS_KEY")
+	slog.Info("listening", "addr", addr, "tls", cert != "")
+	serve := server.ListenAndServe
+	if cert != "" {
+		serve = func() error { return server.ListenAndServeTLS(cert, key) }
+	}
+	if err := serve(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	return nil
+}
+
+// firstAccount makes the dispatcher of a database that has no accounts yet and writes the
+// password where only this computer's user can read it.
+func firstAccount(ctx context.Context, accounts *usecase.Accounts) error {
+	password, err := accounts.FirstDispatcher(ctx, os.Getenv("ADMIN_PASSWORD"))
+	if err != nil || password == "" || os.Getenv("ADMIN_PASSWORD") != "" {
+		return err
+	}
+	file := cmp.Or(os.Getenv("ADMIN_PASSWORD_FILE"), "../data/admin-password.txt")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(file, []byte(password+"\n"), 0o600); err != nil {
+		return err
+	}
+	slog.Info("made the account of the dispatcher", "login", "admin", "password in", file)
 	return nil
 }
 

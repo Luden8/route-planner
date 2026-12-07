@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Status, VisitBadge, api, formatWindows, scheduleOf, useRouteLines, type Route } from '@/entities/route'
 import { formatDate, formatTime } from '@/shared/lib'
 import { MapView } from '@/shared/map'
 
 const COLOR = '#2f6fd6'
 
-function View({ route }: { route: Route }) {
-  const [line] = useRouteLines(useMemo(() => [route], [route]))
+function View({ route, token }: { route: Route; token: string }) {
+  // The line through the link, not through the endpoint that needs a login.
+  const load = useCallback(() => api.sharedGeometry(token), [token])
+  const [line] = useRouteLines(useMemo(() => [route], [route]), load)
   const schedule = scheduleOf(route)
   const tracks = useMemo(
     () => [
@@ -66,7 +68,7 @@ export function SharedRoutePage({ token }: { token: string }) {
       current = false
     }
   }, [token])
-  if (route) return <View route={route} />
+  if (route) return <View route={route} token={token} />
   return (
     <main className="grid h-screen place-items-center text-sm text-slate-600">
       {error ? <p role="alert">This link does not work: {error}.</p> : <p>Loading the route…</p>}

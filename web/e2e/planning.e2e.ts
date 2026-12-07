@@ -25,6 +25,8 @@ test('UC-38.1 a public link shows the route without anything to change', async (
   const sent = await (await request.get(`/api/v1/shared/${url.split('/').at(-1)}`)).text()
   expect(sent).not.toContain('555 0100')
   expect(sent).not.toContain('900')
+  // Whoever gets the link has no account.
+  await page.context().clearCookies()
   await visit(page, url)
   await expect(page.getByRole('heading', { level: 1, name: route.name })).toBeVisible()
   await expect(page.getByText('View only')).toBeVisible()

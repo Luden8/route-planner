@@ -2,6 +2,7 @@ import { ArrowLeft, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { useStore, type DirectoryKind, type Vehicle } from '@/entities/route'
 import { Button, cx, inputClass } from '@/shared/ui'
+import { Accounts } from './Accounts'
 
 const LISTS = { drivers: 'Drivers', facilities: 'Facilities', contracts: 'Contracts', customers: 'Customers', crews: 'Crews' } as const
 const CAPACITIES = [['pieces', 'Pieces'], ['weight', 'Weight'], ['cube', 'Cube'], ['revenue', 'Revenue, $']] as const
@@ -85,6 +86,8 @@ export function TeamPage() {
         </table>
         <div className="max-w-sm"><Adder kind="vehicles" label="vehicle" /></div>
       </section>
+
+      <Accounts />
 
       <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
         {(Object.keys(LISTS) as (keyof typeof LISTS)[]).map((kind) => (

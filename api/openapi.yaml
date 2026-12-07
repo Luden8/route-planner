@@ -6,6 +6,10 @@ servers:
   - url: /api/v1
 
 # 400 the request does not match this schema, 404 no such route or stop, 409 a rule forbids it.
+#
+# Who may call what is enforced by the server (internal/adapter/httpapi/auth.go), by a session
+# cookie from /auth/login: /auth and /shared are open, /driver is for drivers, and everything
+# else is for dispatchers only. 401 not logged in, 403 logged in but not allowed.
 
 paths:
   /routes:
@@ -362,6 +366,140 @@ paths:
       responses:
         '200': { description: The routes and what was left over, content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } } }
         default: { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [login, password]
+              properties:
+                login: { type: string, maxLength: 100 }
+                password: { type: string, maxLength: 200 }
+      responses:
+        '200': { description: Logged in, the session is in a cookie, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      operationId: logout
+      responses:
+        '204': { description: Logged out }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/me:
+    get:
+      operationId: getMe
+      responses:
+        '200': { description: Who is logged in, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /users:
+    get:
+      operationId: listUsers
+      responses:
+        '200': { description: All accounts, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Account' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /users/{login}:
+    parameters: [{ name: login, in: path, required: true, schema: { type: string } }]
+    put:
+      operationId: saveUser
+      description: Makes or changes an account. A new account needs a password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: { $ref: '#/components/schemas/Role' }
+                driver: { type: string, description: The name in the team this account drives as. }
+                password: { type: string, maxLength: 200 }
+      responses:
+        '204': { description: Saved }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removeUser
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Error' }
+  /driver/routes:
+    get:
+      operationId: driverRoutes
+      description: The dispatched routes of the driver for today and tomorrow, and unfinished ones.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Route' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /driver/routes/{routeId}/geometry:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    get:
+      operationId: driverGeometry
+      responses:
+        '200': { description: The line of the route, content: { application/json: { schema: { $ref: '#/components/schemas/Geometry' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /driver/routes/{routeId}/status:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    put:
+      operationId: driverStatus
+      description: Start, pause or finish. Finishing needs every destination reported.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [status], properties: { status: { type: string, enum: [started, paused, completed] } } }
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /driver/routes/{routeId}/stops/{stopId}/visit:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }, { $ref: '#/components/parameters/StopId' }]
+    put:
+      operationId: driverVisit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/VisitStatus' }
+                arrivedAt: { $ref: '#/components/schemas/Reported' }
+                departedAt: { $ref: '#/components/schemas/Reported' }
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /driver/routes/{routeId}/stops/{stopId}/notes:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }, { $ref: '#/components/parameters/StopId' }]
+    post:
+      operationId: driverNote
+      description: Sending the same text again adds nothing, so a phone may retry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 2000, pattern: '\S' } } }
+      responses:
+        '201': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /driver/routes/{routeId}/tracking:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: driverTracking
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Track' } } } }
+      responses:
+        '204': { description: Kept }
+        default: { $ref: '#/components/responses/Error' }
+  /shared/{token}/geometry:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    get:
+      operationId: sharedGeometry
+      responses:
+        '200': { description: The line of the shared route, content: { application/json: { schema: { $ref: '#/components/schemas/Geometry' } } } }
+        default: { $ref: '#/components/responses/Error' }
   /insertions:
     post:
       operationId: findInsertions
@@ -449,10 +587,19 @@ components:
         repeats: { type: integer, minimum: 1, maximum: 10 }
     Breaks: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/Break' } }
     Equipment: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 100 } }
+    Role: { type: string, enum: [dispatcher, driver] }
+    Account:
+      type: object
+      required: [login, role, driver]
+      properties:
+        login: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        driver: { type: string, description: Empty for a dispatcher. }
     Event:
       type: object
-      required: [at, kind, text]
+      required: [at, kind, text, by]
       properties:
+        by: { type: string, description: Who did it; empty if unknown. }
         at: { type: string }
         kind: { type: string }
         text: { type: string }

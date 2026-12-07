@@ -1,0 +1,8 @@
+// The dispatcher every test is logged in as, see login.ts.
+export const API = 'http://127.0.0.1:8181'
+export const WEB = 'http://localhost:5183'
+/** Only of the test database, which is made anew for every run. */
+export const PASSWORD = 'e2e dispatcher pass'
+// Cookies belong to a host, and the page and the test's own client use different ones.
+export const WEB_SESSION = 'node_modules/.cache/e2e/web-session.json'
+export const API_SESSION = 'node_modules/.cache/e2e/api-session.json'

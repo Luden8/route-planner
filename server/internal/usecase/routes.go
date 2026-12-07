@@ -141,7 +141,7 @@ func snapshot(r domain.Route) domain.Route {
 // save completes the roads of a changed route, writes down what changed and stores it.
 func (u *Routes) save(ctx context.Context, tx Tx, before domain.Route, r *domain.Route) error {
 	u.settle(ctx, r)
-	r.Record(before, u.timestamp())
+	r.Record(before, u.timestamp(), actor(ctx))
 	return tx.Save(*r)
 }
 

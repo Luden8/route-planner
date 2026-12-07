@@ -1,31 +1,58 @@
-import { StrictMode, useSyncExternalStore } from 'react'
+import { StrictMode, Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import { StoreProvider } from '@/entities/route'
-import { ManifestPage } from '@/pages/manifest'
-import { RouteEditorPage } from '@/pages/route-editor'
-import { RoutesListPage } from '@/pages/routes-list'
-import { SharedRoutePage } from '@/pages/shared-route'
-import { TeamPage } from '@/pages/team'
+import { session, type Account } from '@/entities/session'
+import { DriverPage } from '@/pages/driver'
+import { LoginPage } from '@/pages/login'
+import { ApiError, SESSION_ENDED } from '@/shared/api'
+
+const Dispatcher = lazy(() => import('./Dispatcher'))
+const SharedRoutePage = lazy(() => import('@/pages/shared-route').then((m) => ({ default: m.SharedRoutePage })))
 
 const subscribe = (cb: () => void) => {
   window.addEventListener('hashchange', cb)
   return () => window.removeEventListener('hashchange', cb)
 }
 
+const waiting = <p className="grid min-h-dvh place-items-center text-sm text-slate-600">Loading…</p>
+
+/** The login form, the driver's page or the office, by who is asking. */
+function SignedIn({ hash }: { hash: string }) {
+  // Undefined until the server has said who this is; null when nobody.
+  const [account, setAccount] = useState<Account | null | undefined>(undefined)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const ask = () =>
+      session.me().then(setAccount, (error) => {
+        if (error instanceof ApiError && error.status === 401) setAccount(null)
+        else setFailed(true)
+      })
+    void ask()
+    const ended = () => setAccount(null)
+    window.addEventListener(SESSION_ENDED, ended)
+    return () => window.removeEventListener(SESSION_ENDED, ended)
+  }, [])
+
+  if (account === undefined) {
+    return failed ? (
+      <div role="alert" className="grid min-h-dvh place-content-center justify-items-center gap-3 text-sm text-slate-600">
+        <p>Cannot reach the server. Is the API running?</p>
+        <button type="button" className="underline" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    ) : waiting
+  }
+  if (!account) return <LoginPage onLogin={setAccount} />
+  if (account.role === 'driver') return <DriverPage account={account} onLogout={() => setAccount(null)} />
+  return <Suspense fallback={waiting}><Dispatcher hash={hash} /></Suspense>
+}
+
 function App() {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash)
-  // The public link shows one route and must not load the others.
+  // The public link needs no login and shows one route only.
   const token = hash.match(/^#\/shared\/(.+)$/)?.[1]
-  if (token) return <SharedRoutePage key={token} token={token} />
-  const manifest = hash.match(/^#\/manifest\/(.+)$/)?.[1]
-  const id = hash.match(/^#\/routes\/(.+)$/)?.[1]
-  const page = () => {
-    if (manifest) return <ManifestPage ids={manifest.split(',')} />
-    if (id) return <RouteEditorPage key={id} id={id} />
-    return hash === '#/team' ? <TeamPage /> : <RoutesListPage />
-  }
-  return <StoreProvider>{page()}</StoreProvider>
+  if (token) return <Suspense fallback={waiting}><SharedRoutePage key={token} token={token} /></Suspense>
+  return <SignedIn hash={hash} />
 }
 
 createRoot(document.getElementById('root')!).render(

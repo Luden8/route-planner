@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,8 +16,10 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"time"
 
@@ -123,8 +126,16 @@ func (c client) drive(ctx context.Context, r domain.Route, speed, failing float6
 	return c.call(ctx, "PUT", at+"/status", map[string]any{"status": domain.Completed}, nil)
 }
 
+// password of the first account, as the API wrote it down when it made it.
+func password() string {
+	raw, _ := os.ReadFile("../data/admin-password.txt")
+	return strings.TrimSpace(string(raw))
+}
+
 func run() error {
 	api := flag.String("api", "http://127.0.0.1:8080", "address of the API")
+	login := flag.String("login", cmp.Or(os.Getenv("DRIVE_LOGIN"), "admin"), "account of a dispatcher")
+	secret := flag.String("password", os.Getenv("DRIVE_PASSWORD"), "its password; DRIVE_PASSWORD, or the one the API wrote down")
 	only := flag.String("route", "", "drive this route only")
 	speed := flag.Float64("speed", 60, "seconds of the route per real second")
 	failing := flag.Float64("fail", 0, "share of visits that fail, 0 to 1")
@@ -134,7 +145,15 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	c := client{*api, &http.Client{Timeout: 30 * time.Second}}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return err
+	}
+	c := client{*api, &http.Client{Timeout: 30 * time.Second, Jar: jar}}
+	account := map[string]string{"login": *login, "password": cmp.Or(*secret, password())}
+	if err := c.call(ctx, "POST", "/auth/login", account, nil); err != nil {
+		return fmt.Errorf("log in as %s: %w", *login, err)
+	}
 
 	var routes []domain.Route
 	if *only != "" {

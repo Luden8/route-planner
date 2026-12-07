@@ -2,6 +2,7 @@
 // helpers that prepare data through the API.
 import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import type { Route } from '../src/entities/route/model/types'
+import { API, API_SESSION } from './auth'
 
 export type { Route }
 export { expect }
@@ -11,8 +12,7 @@ const EMPTY_STYLE = { version: 8, sources: {}, layers: [] }
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 
-/** The API of playwright.config.ts. */
-const API = 'http://127.0.0.1:8181'
+
 
 /** `errors` collects what the page logged; a test that provokes one empties it after checking. */
 export const test = base.extend<{ errors: string[] }>({
@@ -22,7 +22,7 @@ export const test = base.extend<{ errors: string[] }>({
   // Straight to the API: through the proxy of the dev server, about one request of this
   // client in two hundred is held back until it gives up. Browsers are not affected.
   request: async ({ playwright }, use) => {
-    const context = await playwright.request.newContext({ baseURL: API })
+    const context = await playwright.request.newContext({ baseURL: API, storageState: API_SESSION })
     await use(context)
     await context.dispose()
   },

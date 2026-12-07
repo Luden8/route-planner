@@ -158,7 +158,7 @@ func TestHistoryTellsWhatChanged(t *testing.T) {
 	if err := r.SetVisitStatus(r.Destinations[1].ID, Report{Status: Done, Arrived: Clock{Set: true, Value: &arrived}}); err != nil {
 		t.Fatal(err)
 	}
-	r.Record(before, "2026-12-07T10:00:00Z")
+	r.Record(before, "2026-12-07T10:00:00Z", "ann")
 	var texts []string
 	for _, e := range r.Events {
 		texts = append(texts, e.Text)

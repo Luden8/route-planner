@@ -1,0 +1,17 @@
+// Everything of the office, loaded only for a dispatcher: a driver's phone does not need it.
+import { StoreProvider } from '@/entities/route'
+import { ManifestPage } from '@/pages/manifest'
+import { RouteEditorPage } from '@/pages/route-editor'
+import { RoutesListPage } from '@/pages/routes-list'
+import { TeamPage } from '@/pages/team'
+
+export default function Dispatcher({ hash }: { hash: string }) {
+  const manifest = hash.match(/^#\/manifest\/(.+)$/)?.[1]
+  const id = hash.match(/^#\/routes\/(.+)$/)?.[1]
+  const page = () => {
+    if (manifest) return <ManifestPage ids={manifest.split(',')} />
+    if (id) return <RouteEditorPage key={id} id={id} />
+    return hash === '#/team' ? <TeamPage /> : <RoutesListPage />
+  }
+  return <StoreProvider>{page()}</StoreProvider>
+}

@@ -16,7 +16,7 @@ func (h handler) GetEvents(w http.ResponseWriter, r *http.Request, id RouteId) {
 	}
 	out := make([]Event, len(events))
 	for i, e := range events {
-		out[i] = Event(e)
+		out[i] = Event{At: e.At, Kind: e.Kind, Text: e.Text, By: e.By}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -34,16 +34,20 @@ func (h handler) GetTracking(w http.ResponseWriter, r *http.Request, id RouteId)
 	writeJSON(w, http.StatusOK, map[string]any{"points": points})
 }
 
+func fixesIn(track Track) []domain.Fix {
+	fixes := make([]domain.Fix, len(track.Points))
+	for i, p := range track.Points {
+		fixes[i] = domain.Fix{Second: p.Second, Lat: p.Lat, Lng: p.Lng, SpeedKmh: p.SpeedKmh}
+	}
+	return fixes
+}
+
 func (h handler) AddTracking(w http.ResponseWriter, r *http.Request, id RouteId) {
 	body, ok := decode[Track](w, r)
 	if !ok {
 		return
 	}
-	fixes := make([]domain.Fix, len(body.Points))
-	for i, p := range body.Points {
-		fixes[i] = domain.Fix{Second: p.Second, Lat: p.Lat, Lng: p.Lng, SpeedKmh: p.SpeedKmh}
-	}
-	if err := h.routes.AddTrack(r.Context(), id, fixes); err != nil {
+	if err := h.routes.AddTrack(r.Context(), id, fixesIn(body)); err != nil {
 		fail(w, err)
 		return
 	}

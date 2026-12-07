@@ -12,14 +12,14 @@ const drawn = new Map<string, Line>()
 const keyOf = (route: Route) => `${route.id}:${route.roads?.map((l) => `${l.from}>${l.to}>${l.km}`).join()}`
 
 /** Along the roads where the server knows them; straight until then and everywhere else. */
-export function useRouteLines(routes: Route[]): Line[] {
+export function useRouteLines(routes: Route[], load: (id: string) => Promise<{ points: Line }> = api.geometry): Line[] {
   const [loaded, setLoaded] = useState(0)
   useEffect(() => {
     for (const route of routes) {
       const key = keyOf(route)
       if (!hasRoadsFor(route) || drawn.has(key)) continue
       // A failed request leaves the straight line.
-      api.geometry(route.id).then(
+      load(route.id).then(
         ({ points }) => {
           drawn.set(key, points)
           setLoaded((n) => n + 1)

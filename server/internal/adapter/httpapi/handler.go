@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"path"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -19,32 +20,72 @@ import (
 
 const basePath = "/api/v1"
 
-type handler struct{ routes *usecase.Routes }
+type handler struct {
+	routes   *usecase.Routes
+	accounts *usecase.Accounts
+}
 
 var _ ServerInterface = handler{}
 
-// NewHandler serves the API under /api/v1.
-func NewHandler(routes *usecase.Routes) (http.Handler, error) {
+// NewHandler serves the API under /api/v1 and, when web is not empty, the built interface
+// from that directory.
+func NewHandler(routes *usecase.Routes, accounts *usecase.Accounts, web string) (http.Handler, error) {
 	spec, err := GetSpec()
 	if err != nil {
 		return nil, err
 	}
+	h := handler{routes, accounts}
 	router := chi.NewRouter()
-	router.Use(
-		middleware.Recoverer,
-		middleware.Compress(5),
-		middleware.RequestSize(4<<20), // a plan carries hundreds of destinations
-		validator.OapiRequestValidatorWithOptions(spec, &validator.Options{
-			SilenceServersWarning: true,
-			ErrorHandler: func(w http.ResponseWriter, message string, status int) {
-				first, _, _ := strings.Cut(message, "\n")
-				writeJSON(w, status, Error{Error: first})
-			},
-		}),
-	)
-	HandlerWithOptions(handler{routes}, ChiServerOptions{BaseURL: basePath, BaseRouter: router})
-	// There is no login yet: at least refuse changes sent by other sites.
+	router.Use(middleware.Recoverer, middleware.Compress(5), secureHeaders)
+	if web != "" {
+		router.NotFound(static(web))
+	}
+	router.Group(func(api chi.Router) {
+		api.Use(
+			middleware.RequestSize(4<<20), // a plan carries hundreds of destinations
+			validator.OapiRequestValidatorWithOptions(spec, &validator.Options{
+				SilenceServersWarning: true,
+				ErrorHandler: func(w http.ResponseWriter, message string, status int) {
+					first, _, _ := strings.Cut(message, "\n")
+					writeJSON(w, status, Error{Error: first})
+				},
+			}),
+		)
+		HandlerWithOptions(h, ChiServerOptions{BaseURL: basePath, BaseRouter: api, Middlewares: []MiddlewareFunc{h.guard}})
+	})
+	// Sessions are cookies: changes sent by other sites are refused.
 	return http.NewCrossOriginProtection().Handler(router), nil
+}
+
+func secureHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// static serves the files of the built interface; directories are not listed.
+func static(dir string) http.HandlerFunc {
+	files := http.Dir(dir)
+	server := http.FileServer(files)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			file, err := files.Open(path.Clean(r.URL.Path))
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			info, err := file.Stat()
+			file.Close()
+			if err != nil || info.IsDir() {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		server.ServeHTTP(w, r)
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

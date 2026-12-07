@@ -1,6 +1,7 @@
 // UC-46: a driver on the road, as seen by the dispatcher.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { API, PASSWORD } from './auth'
 import { backdoor, expect, getRoute, makeRoute, openEditor, stopRow, test } from './fixtures'
 
 const marker = 'Driver position'
@@ -22,7 +23,7 @@ test('UC-46.1 with the path shown, new positions and visits appear by themselves
 
 test('UC-46.2 the emulator drives a route to its end, reporting positions and visits', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 3 })
-  execFileSync('go', ['run', './cmd/drive', '-api', 'http://127.0.0.1:8181', '-route', route.id, '-speed', '1000000'], {
+  execFileSync('go', ['run', './cmd/drive', '-api', API, '-password', PASSWORD, '-route', route.id, '-speed', '1000000'], {
     cwd: fileURLToPath(new URL('../../server', import.meta.url)),
     timeout: 60_000,
   })

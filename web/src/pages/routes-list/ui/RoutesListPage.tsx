@@ -1,6 +1,7 @@
-import { CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Map as MapIcon, MapPinned, PanelRight, Search, Settings, Upload, Users, X } from 'lucide-react'
+import { CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, LogOut, Map as MapIcon, MapPinned, PanelRight, Search, Settings, Upload, Users, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { MetricsTable, sumMetrics, useStore } from '@/entities/route'
+import { session } from '@/entities/session'
 import { MetricColumnsDrawer, useMetricLayout } from '@/features/choose-metrics'
 import { CompareDialog } from '@/features/compare-routes'
 import { DATE_FIELDS, DATE_PRESETS, DateMenu, EMPTY_FILTERS, FilterPanel, VIEW_MODES, countFilters, filterRoutes, presetRange, type DateField, type DatePreset, type DateRange, type ViewMode } from '@/features/filter-routes'
@@ -134,6 +135,7 @@ export function RoutesListPage() {
           {toggle('Toggle timeline', showTimeline, () => { seedShown(); setShowTimeline((v) => !v) }, <ChartGantt className="size-5" />)}
           {toggle('Toggle map', showMap, () => { seedShown(); setShowMap((v) => !v) }, <MapIcon className="size-5" />)}
           {toggle('Toggle metrics panel', showPanel, () => setShowPanel((v) => !v), <PanelRight className="size-5" />)}
+          <Button variant="ghost" aria-label="Log out" title="Log out" onClick={() => void session.logout().then(() => window.location.reload())}><LogOut className="size-4" /></Button>
           <a href="#/team" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Users className="size-4" />Team</a>
           <Button className="px-4 py-2" onClick={() => setImporting(true)}><Upload className="size-4" />Import</Button>
           <Button variant="primary" className="px-4 py-2" onClick={() => setDialog({ kind: 'create', ids: [] })}>

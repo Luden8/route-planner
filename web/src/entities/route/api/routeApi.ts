@@ -46,6 +46,16 @@ const at = (id: string) => `/routes/${encodeURIComponent(id)}`
 export const api = {
   list: () => request<Route[]>('GET', '/routes'),
   geometry: (id: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `${at(id)}/geometry`),
+  // A driver's phone has its own endpoints, which give only the driver's routes.
+  driver: {
+    routes: () => request<Route[]>('GET', '/driver/routes'),
+    status: (id: string, status: RouteStatus) => request<Route>('PUT', `/driver${at(id)}/status`, { status }),
+    visit: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) =>
+      request<Route>('PUT', `/driver${at(id)}/stops/${stopId}/visit`, { status, ...times }),
+    note: (id: string, stopId: number, text: string) => request<Route>('POST', `/driver${at(id)}/stops/${stopId}/notes`, { text }),
+    track: (id: string, points: Fix[]) => request<void>('POST', `/driver${at(id)}/tracking`, { points }),
+  },
+  sharedGeometry: (token: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `/shared/${encodeURIComponent(token)}/geometry`),
   get: (id: string) => request<Route>('GET', at(id)),
   directory: () => request<Directory>('GET', '/directory'),
   addEntry: (kind: DirectoryKind, entry: { name: string }) => request<Directory>('POST', `/directory/${kind}`, entry),

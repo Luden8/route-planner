@@ -62,6 +62,8 @@ export interface RouteEvent {
   at: string
   kind: string
   text: string
+  /** The login of who did it, if known. */
+  by: string
 }
 
 /** Where the driver was; `second` counts from midnight of the route date. */

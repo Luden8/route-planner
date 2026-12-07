@@ -10,6 +10,7 @@ if [ -f data/tiger-houston.tar.gz ]; then docker compose --profile geocoder up -
 else echo "No address search: ./scripts/geocoder.sh"; fi
 docker compose --profile solver up -d solver
 (cd web && pnpm install --silent)
+echo "Log in as admin; the password is in $PWD/data/admin-password.txt (written at the first start)."
 trap 'trap - INT TERM EXIT; kill 0' INT TERM EXIT
 (cd server && go run ./cmd/api) &
 (cd web && pnpm dev) &

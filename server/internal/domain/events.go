@@ -11,6 +11,7 @@ type Event struct {
 	At   string // RFC 3339
 	Kind string
 	Text string
+	By   string // who did it, if known
 }
 
 const maxEvents = 100
@@ -19,11 +20,11 @@ var visitWords = map[string]string{Pending: "Pending", Done: "Done", Failed: "Fa
 
 var statusWords = map[string]string{Planned: "Planned", Started: "Started", Paused: "Paused", Completed: "Completed"}
 
-// Record adds what changed since before. The oldest events are forgotten.
-func (r *Route) Record(before Route, at string) {
+// Record adds what changed since before, done by that person. The oldest events are forgotten.
+func (r *Route) Record(before Route, at, by string) {
 	events := slices.Clone(r.Events)
 	for _, e := range changes(before, *r) {
-		e.At = at
+		e.At, e.By = at, by
 		events = append(events, e)
 	}
 	r.Events = events[max(0, len(events)-maxEvents):]

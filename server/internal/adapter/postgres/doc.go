@@ -57,6 +57,7 @@ type eventDoc struct {
 	At   string `json:"at"`
 	Kind string `json:"kind"`
 	Text string `json:"text"`
+	By   string `json:"by,omitempty"`
 }
 
 // each converts a list; what was stored without it reads back as empty, not as missing.

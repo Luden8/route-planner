@@ -8,10 +8,16 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"routeplanner/internal/domain"
 	"routeplanner/internal/usecase"
 )
+
+type session struct {
+	login string
+	until time.Time
+}
 
 type state struct {
 	directory domain.Directory
@@ -24,12 +30,18 @@ type state struct {
 type Repository struct {
 	mu    sync.Mutex
 	state state
+	// Accounts are not part of any transaction with routes.
+	users    map[string]domain.User
+	sessions map[string]session
 }
 
 var _ usecase.Repository = (*Repository)(nil)
 
 func New() *Repository {
-	return &Repository{state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}}}
+	return &Repository{
+		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}},
+		users: map[string]domain.User{}, sessions: map[string]session{},
+	}
 }
 
 // clone keeps callers from changing stored stops through a shared slice.

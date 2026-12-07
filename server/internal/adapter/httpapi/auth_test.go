@@ -1,0 +1,242 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"routeplanner/internal/adapter/httpapi"
+	"routeplanner/internal/adapter/memory"
+	"routeplanner/internal/demo"
+	"routeplanner/internal/domain"
+	"routeplanner/internal/usecase"
+)
+
+func newServer(t *testing.T, web string) (client, *usecase.Routes) {
+	t.Helper()
+	repo := memory.New()
+	now := func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }
+	routes := usecase.NewRoutes(repo, now, demo.Depot(), usecase.Services{})
+	ctx := context.Background()
+	if err := routes.SeedDirectory(ctx, demo.Directory()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := routes.Seed(ctx, demo.Seed("2026-12-07", 25)); err != nil {
+		t.Fatal(err)
+	}
+	accounts := usecase.NewAccounts(repo, routes.Directory, now)
+	for _, u := range []domain.User{{Login: "boss", Role: domain.Dispatcher}, {Login: "ann", Role: domain.DriverRole, Driver: "Driver 0001"}} {
+		if err := accounts.Save(ctx, u, u.Login+" password"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler, err := httpapi.NewHandler(routes, accounts, web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client{t: t, handler: handler}, routes
+}
+
+func status(c client, method, path string) int {
+	body := ""
+	if method == "POST" || method == "PUT" || method == "PATCH" {
+		body = "{}"
+	}
+	request := httptest.NewRequest(method, "/api/v1"+path, bytes.NewBufferString(body))
+	request.Header.Set("Content-Type", "application/json")
+	if c.session != "" {
+		request.AddCookie(&http.Cookie{Name: "session", Value: c.session})
+	}
+	recorder := httptest.NewRecorder()
+	c.handler.ServeHTTP(recorder, request)
+	return recorder.Code
+}
+
+// Every operation of the contract is tried: who is not let in must be told so, whatever
+// else is wrong with the request. A new endpoint is covered without touching this test.
+func TestNobodyGetsPastTheirRole(t *testing.T) {
+	anonymous, _ := newServer(t, "")
+	driver := anonymous.logIn("ann", "ann password")
+	boss := anonymous.logIn("boss", "boss password")
+	spec, err := httpapi.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A value that satisfies the schema of any path parameter.
+	parameter := strings.NewReplacer("{routeId}", "r1", "{stopId}", "1", "{noteId}", "1", "{kind}", "drivers", "{name}", "x", "{token}", "x", "{login}", "x")
+	filled := regexp.MustCompile(`\{\w+\}`)
+	checked := 0
+	for pattern, item := range spec.Paths.Map() {
+		path := parameter.Replace(pattern)
+		if filled.MatchString(path) {
+			t.Fatalf("no sample value for %s", pattern)
+		}
+		for method, operation := range item.Operations() {
+			open := pattern == "/auth/login" || strings.HasPrefix(pattern, "/shared/")
+			forDriver := strings.HasPrefix(pattern, "/driver/")
+			forAll := strings.HasPrefix(pattern, "/auth/")
+			// A request the schema refuses is answered before the role is looked at, so only
+			// those without a required body or parameter can be asked bare.
+			needs := operation.RequestBody != nil && operation.RequestBody.Value.Required
+			for _, p := range operation.Parameters {
+				needs = needs || (p.Value.Required && p.Value.In == "query")
+			}
+			// Logging out would end the very sessions the rest is asked with.
+			if needs || pattern == "/auth/logout" {
+				continue
+			}
+			checked++
+			name := method + " " + pattern
+			if got := status(anonymous, method, path); !open && got != 401 {
+				t.Errorf("%s without a login: %d", name, got)
+			}
+			if got := status(driver, method, path); !open && !forDriver && !forAll && got != 403 {
+				t.Errorf("%s as a driver: %d", name, got)
+			}
+			if got := status(boss, method, path); forDriver && got != 403 {
+				t.Errorf("%s as a dispatcher: %d", name, got)
+			}
+		}
+	}
+	if checked < 20 {
+		t.Fatalf("only %d operations checked", checked)
+	}
+}
+
+// Operations that need a body are tried with a valid one.
+func TestRolesOfChanges(t *testing.T) {
+	anonymous, _ := newServer(t, "")
+	driver := anonymous.logIn("ann", "ann password")
+	for _, call := range [][3]string{
+		{"POST", "/routes", `{"name":"x","date":"2026-12-08","startMinutes":540}`},
+		{"PATCH", "/routes/r1", `{"name":"x"}`},
+		{"PUT", "/users/eve", `{"role":"dispatcher","password":"eve password"}`},
+		{"PUT", "/routes/r1/stops/1/visit", `{"status":"done"}`},
+		{"POST", "/routes/bulk", `{"action":"remove","ids":["r1"]}`},
+		{"POST", "/directory/drivers", `{"name":"Eve"}`},
+	} {
+		anonymous.do(call[0], call[1], call[2], 401)
+		driver.do(call[0], call[1], call[2], 403)
+	}
+}
+
+func TestADriverSeesAndReportsOnlyOwnRoutes(t *testing.T) {
+	anonymous, routes := newServer(t, "")
+	boss := anonymous.logIn("boss", "boss password")
+	driver := anonymous.logIn("ann", "ann password")
+	make := func(name, who string) (string, string) {
+		id := boss.do("POST", "/routes", `{"name":"`+name+`","date":"2026-12-07","startMinutes":540}`, 201)["id"].(string)
+		boss.do("PATCH", "/routes/"+id, `{"driver":"`+who+`","vehicle":"Vehicle 0001","contract":"Contract 0001","settings":{"roundTrip":true,"autoOptimize":false,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0}}`, 200)
+		added := boss.do("POST", "/routes/"+id+"/stops", `{"alias":"A","address":"B","lat":29.8,"lng":-95.4}`, 201)
+		stop := jsonNumber(added["destinations"].([]any)[1].(map[string]any)["id"])
+		boss.do("PATCH", "/routes/"+id+"/stops/"+stop, `{"revenue":500}`, 200)
+		return id, stop
+	}
+	mine, stop := make("Mine", "Driver 0001")
+	theirs, theirStop := make("Theirs", "Driver 0002")
+	boss.do("POST", "/routes/"+theirs+"/dispatch", "", 200)
+
+	// Not sent yet: it is not the driver's.
+	driver.do("GET", "/driver/routes/"+mine+"/geometry", "", 404)
+	driver.do("PUT", "/driver/routes/"+mine+"/status", `{"status":"started"}`, 404)
+	boss.do("POST", "/routes/"+mine+"/dispatch", "", 200)
+	seen, err := routes.DriverRoutes(context.Background(), "Driver 0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range seen {
+		if r.ID == theirs || *r.Driver != "Driver 0001" {
+			t.Fatalf("sees %s of %s", r.ID, *r.Driver)
+		}
+		if r.Contract != nil || r.Destinations[len(r.Destinations)-1].Revenue != 0 {
+			t.Fatal("sees what it is worth")
+		}
+	}
+	driver.do("GET", "/driver/routes", "", 200)
+	driver.do("GET", "/driver/routes/"+mine+"/geometry", "", 200)
+
+	// Another driver's route does not exist for this one, whatever is tried.
+	at := "/driver/routes/" + theirs
+	driver.do("GET", at+"/geometry", "", 404)
+	driver.do("PUT", at+"/status", `{"status":"started"}`, 404)
+	driver.do("PUT", at+"/stops/"+theirStop+"/visit", `{"status":"done"}`, 404)
+	driver.do("POST", at+"/stops/"+theirStop+"/notes", `{"text":"x"}`, 404)
+	driver.do("POST", at+"/tracking", `{"points":[]}`, 404)
+
+	own := "/driver/routes/" + mine
+	driver.do("PUT", own+"/status", `{"status":"completed"}`, 409)
+	driver.do("PUT", own+"/status", `{"status":"planned"}`, 400)
+	driver.do("PUT", own+"/status", `{"status":"started"}`, 200)
+	driver.do("PUT", own+"/stops/"+stop+"/visit", `{"status":"done","arrivedAt":560,"departedAt":570}`, 200)
+	for range 2 { // a phone that retries
+		driver.do("POST", own+"/stops/"+stop+"/notes", `{"text":"left at the door"}`, 201)
+	}
+	driver.do("POST", own+"/tracking", `{"points":[{"second":33600,"lat":29.8,"lng":-95.4,"speedKmh":20}]}`, 204)
+	finished := driver.do("PUT", own+"/status", `{"status":"completed"}`, 200)
+	if notes := finished["destinations"].([]any)[1].(map[string]any)["notes"].([]any); len(notes) != 1 {
+		t.Fatalf("notes: %v", notes)
+	}
+	events, err := routes.Events(context.Background(), mine)
+	if err != nil || events[0].By != "ann" {
+		t.Fatalf("history: %v %+v", err, events)
+	}
+}
+
+func TestSessionsEnd(t *testing.T) {
+	anonymous, _ := newServer(t, "")
+	driver := anonymous.logIn("ann", "ann password")
+	boss := anonymous.logIn("boss", "boss password")
+	driver.do("GET", "/auth/me", "", 200)
+	// A new password signs the old sessions out.
+	boss.do("PUT", "/users/ann", `{"role":"driver","driver":"Driver 0001","password":"another one"}`, 204)
+	driver.do("GET", "/auth/me", "", 401)
+	driver = anonymous.logIn("ann", "another one")
+	driver.do("POST", "/auth/logout", "", 204)
+	driver.do("GET", "/auth/me", "", 401)
+	driver = anonymous.logIn("ann", "another one")
+	boss.do("DELETE", "/users/ann", "", 204)
+	driver.do("GET", "/driver/routes", "", 401)
+	boss.do("DELETE", "/users/boss", "", 409)
+	boss.do("PUT", "/users/boss", `{"role":"driver","driver":"Driver 0001"}`, 409)
+	boss.do("PUT", "/users/new", `{"role":"dispatcher"}`, 409)
+	boss.do("PUT", "/users/new", `{"role":"dispatcher","password":"short"}`, 409)
+}
+
+func TestGuessingPasswordsIsSlowed(t *testing.T) {
+	anonymous, _ := newServer(t, "")
+	for range 5 {
+		anonymous.do("POST", "/auth/login", `{"login":"boss","password":"wrong one"}`, 409)
+	}
+	answer := anonymous.do("POST", "/auth/login", `{"login":"boss","password":"boss password"}`, 409)
+	if !strings.Contains(answer["error"].(string), "Too many") {
+		t.Fatal(answer)
+	}
+}
+
+func TestStaticFilesListNothing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<title>app</title>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "a.js"), []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := newServer(t, dir)
+	for path, want := range map[string]int{"/": 200, "/assets/a.js": 200, "/assets/": 404, "/assets": 404, "/nope": 404, "/../auth_test.go": 404} {
+		recorder := httptest.NewRecorder()
+		c.handler.ServeHTTP(recorder, httptest.NewRequest("GET", path, nil))
+		if recorder.Code != want {
+			t.Errorf("%s: %d, want %d", path, recorder.Code, want)
+		}
+	}
+}

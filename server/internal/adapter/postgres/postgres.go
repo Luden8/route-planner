@@ -22,7 +22,11 @@ CREATE TABLE IF NOT EXISTS tracks (
 	second int NOT NULL, lat float8 NOT NULL, lng float8 NOT NULL, speed float8 NOT NULL);
 CREATE INDEX IF NOT EXISTS tracks_route ON tracks (route_id, second);
 CREATE TABLE IF NOT EXISTS directory (one boolean PRIMARY KEY DEFAULT true CHECK (one), doc jsonb NOT NULL);
-INSERT INTO directory (doc) VALUES ('{}') ON CONFLICT DO NOTHING;`
+INSERT INTO directory (doc) VALUES ('{}') ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS users (
+	login text PRIMARY KEY, role text NOT NULL, driver text NOT NULL, salt bytea NOT NULL, hash bytea NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+	hash bytea PRIMARY KEY, login text NOT NULL REFERENCES users (login) ON DELETE CASCADE, until timestamptz NOT NULL);`
 
 type Repository struct{ pool *pgxpool.Pool }
 
