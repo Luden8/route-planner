@@ -1,7 +1,7 @@
 import { STATUS_LABELS, UNASSIGNED, lateCount, progressOf, scheduleOf, stopCount, visitCount, type Route, type RouteStatus } from '@/entities/route'
 import { formatDate } from '@/shared/lib'
 
-export type SortKey = 'name' | 'driver' | 'vehicle' | 'facility' | 'contract' | 'status' | 'progress' | 'start' | 'destinations' | 'distance' | 'duration' | 'failed' | 'skipped' | 'late'
+export type SortKey = 'name' | 'driver' | 'vehicle' | 'facility' | 'contract' | 'customer' | 'status' | 'progress' | 'start' | 'destinations' | 'distance' | 'duration' | 'failed' | 'skipped' | 'late'
 export interface Sort {
   /** 'created' has no column: it backs the Recently Created view. */
   key: SortKey | 'created'
@@ -19,6 +19,7 @@ const sortValue: Record<Sort['key'], (r: Route) => string | number> = {
   destinations: stopCount,
   facility: (r) => r.facility ?? '',
   contract: (r) => r.contract ?? '',
+  customer: (r) => r.customer ?? '',
   distance: (r) => scheduleOf(r).distanceKm,
   duration: (r) => scheduleOf(r).durationMin,
   failed: (r) => visitCount(r, 'failed'),

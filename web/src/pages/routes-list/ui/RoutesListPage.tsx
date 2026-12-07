@@ -1,15 +1,16 @@
 import { CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Map as MapIcon, MapPinned, PanelRight, Search, Settings, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { MetricsTable, sumMetrics, useStore } from '@/entities/route'
-import { MetricColumnsDrawer, useHiddenMetrics } from '@/features/choose-metrics'
+import { MetricColumnsDrawer, useMetricLayout } from '@/features/choose-metrics'
+import { CompareDialog } from '@/features/compare-routes'
 import { DATE_FIELDS, DATE_PRESETS, DateMenu, EMPTY_FILTERS, FilterPanel, VIEW_MODES, countFilters, filterRoutes, presetRange, type DateField, type DatePreset, type DateRange, type ViewMode } from '@/features/filter-routes'
 import { RouteDialog, type DialogState } from '@/features/manage-routes'
-import { formatDate, formatDuration, openRoute } from '@/shared/lib'
+import { formatDate, formatDuration, openManifest, openRoute } from '@/shared/lib'
 import { Button, Menu, MenuList, Popover, cx } from '@/shared/ui'
 import { DestinationsTable } from '@/widgets/destinations-table'
 import { RoutesMap } from '@/widgets/routes-map'
 import { Metrics, summarize } from '@/widgets/routes-metrics'
-import { COLUMNS, GROUP_BY, HIDDEN_BY_DEFAULT, RoutesTable, sortRoutes, type GroupBy, type Sort, type SortKey } from '@/widgets/routes-table'
+import { COLUMNS, DEFAULT_LAYOUT, GROUP_BY, HIDDEN_BY_DEFAULT, RoutesTable, sortRoutes, useColumnLayout, type GroupBy, type Sort, type SortKey } from '@/widgets/routes-table'
 import { RoutesTimeline } from '@/widgets/routes-timeline'
 
 /** One colour per route on the map; also the limit of how many can be there. */
@@ -28,6 +29,8 @@ export function RoutesListPage() {
   const [groupBy, setGroupBy] = useState<GroupBy>('date')
   const [sort, setSort] = useState<Sort>({ key: 'start', dir: -1 })
   const [hidden, setHidden] = useState<SortKey[]>(HIDDEN_BY_DEFAULT)
+  const [columnLayout, setColumnLayout] = useColumnLayout()
+  const [comparing, setComparing] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [showMetrics, setShowMetrics] = useState(true)
   const [showMap, setShowMap] = useState(false)
@@ -35,7 +38,7 @@ export function RoutesListPage() {
   const [showPanel, setShowPanel] = useState(false)
   const [showDestinations, setShowDestinations] = useState(false)
   const [choosingMetrics, setChoosingMetrics] = useState(false)
-  const [hiddenMetrics, setHiddenMetrics] = useHiddenMetrics()
+  const [metricLayout, setMetricLayout] = useMetricLayout()
   const [average, setAverage] = useState<keyof typeof AVERAGES>('destinations')
   const [shown, setShown] = useState<Record<string, string>>({})
   const [dialog, setDialog] = useState<DialogState | null>(null)
@@ -148,15 +151,20 @@ export function RoutesListPage() {
                   <Menu
                     label="Bulk Actions"
                     items={[
+                      { label: 'Merge Selected Routes', onSelect: () => setDialog({ kind: 'merge', ids: picked }), disabled: picked.length < 2, hint: picked.length < 2 ? 'Choose at least two routes' : undefined },
+                      { label: 'Compare Selected Routes', onSelect: () => setComparing(true), disabled: picked.length < 2, hint: picked.length < 2 ? 'Choose at least two routes' : undefined },
                       { label: 'Re-Optimize Routes', onSelect: () => setDialog({ kind: 'optimize', ids: picked }) },
                       { label: 'Reverse Routes', onSelect: () => setDialog({ kind: 'reverse', ids: picked }) },
                       { label: 'Assign User', onSelect: () => setDialog({ kind: 'driver', ids: picked }) },
                       { label: 'Assign Vehicle', onSelect: () => setDialog({ kind: 'vehicle', ids: picked }) },
                       { label: 'Assign Facility', onSelect: () => setDialog({ kind: 'facility', ids: picked }) },
+                      { label: 'Unlink Routes from Optimization', onSelect: () => setDialog({ kind: 'unlink', ids: picked }) },
+                      { label: 'View Manifest', onSelect: () => openManifest(picked) },
+                      { label: 'Manage Custom Data', onSelect: () => setDialog({ kind: 'custom', ids: picked }) },
+                      'separator',
+                      { label: 'Assign Customer', onSelect: () => setDialog({ kind: 'customer', ids: picked }) },
                       { label: 'Assign Contract', onSelect: () => setDialog({ kind: 'contract', ids: picked }) },
                       { label: 'Duplicate', onSelect: () => store.duplicate(picked) },
-                      { label: 'Merge Selected Routes' },
-                      { label: 'Compare Selected Routes' },
                       'separator',
                       { label: 'Remove Routes', onSelect: () => setDialog({ kind: 'remove', ids: picked }) },
                     ]}
@@ -216,11 +224,15 @@ export function RoutesListPage() {
                     {() => (
                       <MenuList
                         close={() => {}}
-                        items={COLUMNS.slice(1).map((c) => ({
-                          label: c.label,
-                          checked: !hidden.includes(c.key),
-                          onSelect: () => setHidden((h) => (h.includes(c.key) ? h.filter((k) => k !== c.key) : [...h, c.key])),
-                        }))}
+                        items={[
+                          ...COLUMNS.slice(1).map((c) => ({
+                            label: c.label,
+                            checked: !hidden.includes(c.key),
+                            onSelect: () => setHidden((h) => (h.includes(c.key) ? h.filter((k) => k !== c.key) : [...h, c.key])),
+                          })),
+                          'separator' as const,
+                          { label: 'Reset order and widths', onSelect: () => setColumnLayout(DEFAULT_LAYOUT) },
+                        ]}
                       />
                     )}
                   </Popover>
@@ -237,6 +249,8 @@ export function RoutesListPage() {
                   rows={rows}
                   groupBy={groupBy}
                   hidden={hidden}
+                  layout={columnLayout}
+                  onLayout={setColumnLayout}
                   sort={sort}
                   onSort={setSort}
                   selected={selected}
@@ -278,14 +292,15 @@ export function RoutesListPage() {
               </button>
             </header>
             <div className="min-h-0 flex-1 overflow-auto">
-              <MetricsTable metrics={panelMetrics} unit="km" hidden={hiddenMetrics} />
-              <p className="px-4 py-2 text-xs text-slate-500">Estimates: there is no GPS data.</p>
+              <MetricsTable metrics={panelMetrics} unit="km" layout={metricLayout} />
+              <p className="px-4 py-2 text-xs text-slate-500">“Actual” covers the reported part of each route.</p>
             </div>
           </aside>
         )}
       </div>
 
-      {choosingMetrics && <MetricColumnsDrawer hidden={hiddenMetrics} onApply={setHiddenMetrics} onClose={() => setChoosingMetrics(false)} />}
+      {comparing && <CompareDialog routes={rows.filter((r) => selected.has(r.id))} onClose={() => setComparing(false)} />}
+      {choosingMetrics && <MetricColumnsDrawer layout={metricLayout} onApply={setMetricLayout} onClose={() => setChoosingMetrics(false)} />}
       {dialog && <RouteDialog state={dialog} onClose={() => setDialog(null)} onCreated={openRoute} onRemoved={() => setSelected(new Set())} />}
     </main>
   )

@@ -3,9 +3,11 @@ import { Eye, Lock } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Route } from '@/entities/route'
 import type { DialogState } from '@/features/manage-routes'
-import { COLUMNS, LEADING, SHOWN, TRAILING } from '../model/columns'
+import { useDragSort } from '@/shared/ui'
+import { LEADING, SHOWN, TRAILING, arrangeColumns, type ColumnLayout } from '../model/columns'
 import { flattenGroups, groupRoutes, totalsOf, type GroupBy, type Sort, type SortKey } from '../model/table'
 import { GROUP_HEIGHT, GroupFooterRow, GroupHeaderRow, HEAD_HEIGHT, ROW_HEIGHT, TotalRow, column } from './GroupRows'
+import { HeaderCell } from './HeaderCell'
 import { RouteRow } from './RouteRow'
 
 const toggled = (set: Set<string>, key: string) => {
@@ -14,11 +16,14 @@ const toggled = (set: Set<string>, key: string) => {
   return next
 }
 
-export function RoutesTable({ rows, groupBy, hidden, sort, onSort, selected, onSelect, showException, onDialog, resetScroll, shown, onToggleShown, onShowOnMap }: {
+export function RoutesTable({ rows, groupBy, hidden, layout, onLayout, sort, onSort, selected, onSelect, showException, onDialog, resetScroll, shown, onToggleShown, onShowOnMap }: {
   /** Filtered and sorted. */
   rows: Route[]
   groupBy: GroupBy
   hidden: SortKey[]
+  /** Order and widths of the columns. */
+  layout: ColumnLayout
+  onLayout: (layout: ColumnLayout) => void
   sort: Sort
   onSort: (sort: Sort) => void
   selected: Set<string>
@@ -48,7 +53,9 @@ export function RoutesTable({ rows, groupBy, hidden, sort, onSort, selected, onS
     scroller.current?.scrollTo({ top: 0 })
   }, [resetScroll])
 
-  const columns = COLUMNS.filter((c) => !hidden.includes(c.key))
+  const all = arrangeColumns(layout)
+  const columns = all.filter((c) => !hidden.includes(c.key))
+  const sortable = useDragSort(all.map((c) => c.key), (order) => onLayout({ ...layout, order }))
   const eye = shown ? SHOWN : 0
   const tableWidth = [...LEADING, eye, TRAILING, ...columns.map((c) => c.width)].reduce((a, b) => a + b, 0)
   const leading = LEADING.reduce((a, b) => a + b, eye)
@@ -148,12 +155,15 @@ export function RoutesTable({ rows, groupBy, hidden, sort, onSort, selected, onS
           {shown && <div role="columnheader" style={column(SHOWN)} className="px-2"><Eye className="size-4" aria-label="On map" /></div>}
           <div role="columnheader" style={column(LEADING[3])} className="px-2">Actions</div>
           {columns.map((c) => (
-            <div role="columnheader" key={c.key} style={column(c.width)} className="px-2" aria-sort={sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-              <button type="button" className="font-semibold hover:text-brand-600" onClick={() => onSort({ key: c.key, dir: sort.key === c.key && sort.dir === 1 ? -1 : 1 })}>
-                {c.label}
-                {sort.key === c.key && <span className="ml-1">{sort.dir === 1 ? '↑' : '↓'}</span>}
-              </button>
-            </div>
+            <HeaderCell
+              key={c.key}
+              column={c}
+              sort={sort}
+              onSort={onSort}
+              drag={sortable.item(c.key)}
+              keys={sortable.keys(c.key, 'horizontal')}
+              onWidth={(width) => onLayout({ ...layout, widths: { ...layout.widths, [c.key]: width } })}
+            />
           ))}
           <div role="columnheader" style={column(TRAILING)} className="px-2">Dispatched</div>
         </div>

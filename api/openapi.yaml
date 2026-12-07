@@ -54,6 +54,13 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Schedule' } } } }
         default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/geometry:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    get:
+      operationId: getGeometry
+      responses:
+        '200': { description: The line of the route on the map, content: { application/json: { schema: { $ref: '#/components/schemas/Geometry' } } } }
+        default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/duplicate:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     post:
@@ -164,7 +171,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [status], properties: { status: { $ref: '#/components/schemas/VisitStatus' } } }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/VisitStatus' }
+                arrivedAt: { $ref: '#/components/schemas/Reported' }
+                departedAt: { $ref: '#/components/schemas/Reported' }
       responses:
         '200': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
@@ -197,6 +211,85 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StopPatch' } } } }
       responses:
         '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /routes/{routeId}/events:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    get:
+      operationId: getEvents
+      responses:
+        '200': { description: What happened to the route, newest first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Event' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/tracking:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    get:
+      operationId: getTracking
+      responses:
+        '200': { description: Reported positions, oldest first, content: { application/json: { schema: { $ref: '#/components/schemas/Track' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: addTracking
+      description: For a driver's device. Allowed on a locked route.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Track' } } } }
+      responses:
+        '204': { description: Kept }
+        default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/share:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: shareRoute
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: unshareRoute
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/repeat:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: repeatRoute
+      description: Copies of the route for later days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [everyDays, times]
+              properties:
+                everyDays: { type: integer, minimum: 1, maximum: 365 }
+                times: { type: integer, minimum: 1, maximum: 60 }
+      responses:
+        '201': { description: The new routes, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Route' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /shared/{token}:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    get:
+      operationId: getShared
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /insertions:
+    post:
+      operationId: findInsertions
+      description: The routes of a day that would take a new stop most cheaply, best first. Changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [date, lat, lng]
+              properties:
+                date: { $ref: '#/components/schemas/Date' }
+                lat: { type: number, format: double, minimum: -90, maximum: 90 }
+                lng: { type: number, format: double, minimum: -180, maximum: 180 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Insertion' } } } } }
         default: { $ref: '#/components/responses/Error' }
 
 components:
@@ -235,6 +328,57 @@ components:
         id: { type: integer, format: int64 }
         text: { type: string }
         createdAt: { type: string }
+    Reported: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'Minutes from midnight of the route date; null clears, absent keeps.' }
+    Field:
+      type: object
+      additionalProperties: false
+      required: [name, value]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, pattern: '\S' }
+        value: { type: string, maxLength: 500 }
+    Fields: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Field' } }
+    Break:
+      type: object
+      additionalProperties: false
+      required: [from, minutes]
+      properties:
+        from: { type: integer, minimum: 0, maximum: 1439, description: Taken at the first destination left at or after this time. }
+        minutes: { type: integer, minimum: 1, maximum: 480 }
+    Breaks: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/Break' } }
+    Equipment: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 100 } }
+    Event:
+      type: object
+      required: [at, kind, text]
+      properties:
+        at: { type: string }
+        kind: { type: string }
+        text: { type: string }
+    Track:
+      type: object
+      additionalProperties: false
+      required: [points]
+      properties:
+        points:
+          type: array
+          maxItems: 5000
+          items:
+            type: object
+            additionalProperties: false
+            required: [second, lat, lng, speedKmh]
+            properties:
+              second: { type: integer, minimum: 0, maximum: 172799, description: From midnight of the route date. }
+              lat: { type: number, format: double, minimum: -90, maximum: 90 }
+              lng: { type: number, format: double, minimum: -180, maximum: 180 }
+              speedKmh: { type: number, format: double, minimum: 0, maximum: 500 }
+    Insertion:
+      type: object
+      required: [routeId, after, extraKm, extraMin, late]
+      properties:
+        routeId: { type: string }
+        after: { type: integer, format: int64, description: The destination the new one would follow. }
+        extraKm: { type: number, format: double }
+        extraMin: { type: number, format: double }
+        late: { type: integer, description: How many more destinations would be reached too late. }
     Settings:
       type: object
       additionalProperties: false
@@ -256,7 +400,7 @@ components:
         serviceOverrideSeconds: { type: integer, minimum: 0, maximum: 86400, description: 0 keeps each stop's own service time. }
     Destination:
       type: object
-      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, serviceSeconds, priority, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight]
+      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, serviceSeconds, priority, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight, serviceType, serviceCode, customerName, phone, email, custom, arrivedAt, departedAt]
       properties:
         id: { type: integer, format: int64 }
         alias: { $ref: '#/components/schemas/Text' }
@@ -279,9 +423,17 @@ components:
         cube: { $ref: '#/components/schemas/Amount' }
         pieces: { $ref: '#/components/schemas/Amount' }
         weight: { $ref: '#/components/schemas/Amount' }
+        serviceType: { $ref: '#/components/schemas/Text' }
+        serviceCode: { $ref: '#/components/schemas/Text' }
+        customerName: { $ref: '#/components/schemas/Text' }
+        phone: { $ref: '#/components/schemas/Text' }
+        email: { $ref: '#/components/schemas/Text' }
+        custom: { $ref: '#/components/schemas/Fields' }
+        arrivedAt: { $ref: '#/components/schemas/Reported' }
+        departedAt: { $ref: '#/components/schemas/Reported' }
     Route:
       type: object
-      required: [id, name, date, startMinutes, createdAt, driver, vehicle, facility, contract, status, dispatchedAt, locked, settings, destinations]
+      required: [id, name, date, startMinutes, createdAt, driver, vehicle, facility, contract, status, dispatchedAt, locked, settings, destinations, roads, customer, crew, equipment, custom, breaks, share]
       properties:
         id: { type: string }
         name: { type: string }
@@ -292,11 +444,38 @@ components:
         vehicle: { type: string, nullable: true }
         facility: { type: string, nullable: true }
         contract: { type: string, nullable: true }
+        customer: { type: string, nullable: true }
+        crew: { type: string, nullable: true }
+        equipment: { $ref: '#/components/schemas/Equipment' }
+        custom: { $ref: '#/components/schemas/Fields' }
+        breaks: { $ref: '#/components/schemas/Breaks' }
+        share: { type: string, nullable: true, description: The secret of the public link. }
         status: { $ref: '#/components/schemas/RouteStatus' }
         dispatchedAt: { type: string, nullable: true }
         locked: { type: boolean }
         settings: { $ref: '#/components/schemas/Settings' }
         destinations: { type: array, description: The first item is the start depot., items: { $ref: '#/components/schemas/Destination' } }
+        roads: { type: array, description: The legs of the route known to the router; the others are estimated., items: { $ref: '#/components/schemas/Leg' } }
+    Leg:
+      type: object
+      required: [from, to, km, min]
+      properties:
+        from: { type: integer, format: int64 }
+        to: { type: integer, format: int64 }
+        km: { type: number, format: double }
+        min: { type: number, format: double, description: By car, without slowdown. }
+    Geometry:
+      type: object
+      required: [points]
+      properties:
+        points:
+          type: array
+          items:
+            type: object
+            required: [lat, lng]
+            properties:
+              lat: { type: number, format: double }
+              lng: { type: number, format: double }
     NewRoute:
       type: object
       additionalProperties: false
@@ -317,6 +496,11 @@ components:
         vehicle: { type: string, nullable: true, minLength: 1 }
         facility: { type: string, nullable: true, minLength: 1 }
         contract: { type: string, nullable: true, minLength: 1 }
+        customer: { type: string, nullable: true, minLength: 1 }
+        crew: { type: string, nullable: true, minLength: 1 }
+        equipment: { $ref: '#/components/schemas/Equipment' }
+        custom: { $ref: '#/components/schemas/Fields', description: Sets the named fields; an empty value removes one. }
+        breaks: { $ref: '#/components/schemas/Breaks' }
         settings: { $ref: '#/components/schemas/Settings' }
     BulkRequest:
       type: object
@@ -324,7 +508,7 @@ components:
       required: [ids, action]
       properties:
         ids: { type: array, minItems: 1, items: { type: string } }
-        action: { type: string, enum: [update, dispatch, duplicate, remove, optimize, reverse] }
+        action: { type: string, enum: [update, dispatch, duplicate, remove, optimize, reverse, merge, unlink, refresh] }
         patch: { $ref: '#/components/schemas/RoutePatch' }
     BulkResult:
       type: object
@@ -347,6 +531,7 @@ components:
         address: { $ref: '#/components/schemas/Name' }
         lat: { type: number, format: double, minimum: -90, maximum: 90 }
         lng: { type: number, format: double, minimum: -180, maximum: 180 }
+        after: { type: integer, format: int64, description: Put the stop right after this one and keep the order. }
     StopPatch:
       type: object
       additionalProperties: false
@@ -366,6 +551,14 @@ components:
         pieces: { $ref: '#/components/schemas/Amount' }
         weight: { $ref: '#/components/schemas/Amount' }
         timeWindows: { $ref: '#/components/schemas/TimeWindows' }
+        serviceType: { $ref: '#/components/schemas/Text' }
+        serviceCode: { $ref: '#/components/schemas/Text' }
+        customerName: { $ref: '#/components/schemas/Text' }
+        phone: { $ref: '#/components/schemas/Text' }
+        email: { $ref: '#/components/schemas/Text' }
+        custom: { $ref: '#/components/schemas/Fields', description: Sets the named fields; an empty value removes one. }
+        lat: { type: number, format: double, minimum: -90, maximum: 90 }
+        lng: { type: number, format: double, minimum: -180, maximum: 180 }
     StopIds:
       type: object
       additionalProperties: false
@@ -374,14 +567,16 @@ components:
         stopIds: { type: array, minItems: 1, items: { type: integer, format: int64 } }
     Schedule:
       type: object
-      required: [arrivals, departures, waits, service, late, distanceKm, travelMin, serviceMin, waitMin, durationMin]
+      required: [arrivals, departures, waits, service, late, breaks, distanceKm, travelMin, serviceMin, waitMin, breakMin, durationMin]
       properties:
         arrivals: { type: array, items: { type: integer }, description: Minutes from midnight per destination. }
         departures: { type: array, items: { type: integer } }
         waits: { type: array, items: { type: number, format: double }, description: Minutes until a time window opens. }
         service: { type: array, items: { type: number, format: double } }
         late: { type: array, items: { type: boolean }, description: Arrives after the last time window has closed. }
+        breaks: { type: array, items: { type: number, format: double }, description: Minutes of break taken before leaving. }
         waitMin: { type: number, format: double }
+        breakMin: { type: number, format: double }
         distanceKm: { type: number, format: double }
         travelMin: { type: number, format: double }
         serviceMin: { type: number, format: double }

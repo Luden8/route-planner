@@ -32,14 +32,17 @@ const menuItem = (page: Page, name: string) => page.getByRole('menu').getByRole(
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo reorder' })
 const redo = (page: Page) => page.getByRole('button', { name: 'Redo reorder' })
 
+const endAt = (page: Page, end: 'any address' | 'departure address (round trip)' | 'last address') =>
+  settings(page).getByRole('radio', { name: `End route at ${end}` })
+
 test('UC-16.1 settings open from the map and from Edit and are saved', async ({ page, request }) => {
   const route = await openSettings(page, request)
-  await flip(page, 'Round Trip')
+  await endAt(page, 'any address').check()
   await save(page)
   await expect(settings(page)).toHaveCount(0)
   await expect.poll(saved(request, route.id)).toMatchObject({ roundTrip: false })
   await editMenu(page, 'Open Route Settings')
-  await expect(settings(page).getByRole('switch', { name: 'Round Trip' })).toHaveAttribute('aria-checked', 'false')
+  await expect(endAt(page, 'any address')).toBeChecked()
 })
 
 test('UC-16.2 Cancel, the cross and Escape discard', async ({ page, request }) => {
@@ -51,7 +54,7 @@ test('UC-16.2 Cancel, the cross and Escape discard', async ({ page, request }) =
   ]
   for (const [i, close] of discard.entries()) {
     if (i) await page.getByRole('button', { name: 'Route settings' }).click()
-    await flip(page, 'Round Trip')
+    await endAt(page, 'any address').check()
     await close()
     await expect(settings(page)).toHaveCount(0)
   }
@@ -78,7 +81,7 @@ test('UC-16.4 the stops are reordered only by the save that switches optimizatio
   await backdoor(request, route).order(...ZIGZAG)
   await openEditor(page, route)
   await page.getByRole('button', { name: 'Route settings' }).click()
-  await flip(page, 'Round Trip')
+  await endAt(page, 'any address').check()
   await save(page)
   await expect.poll(saved(request, route.id)).toMatchObject({ roundTrip: false })
   expect(await stopsOf(request, route.id)).toEqual(ZIGZAG)
@@ -92,14 +95,14 @@ test('UC-16.4 the stops are reordered only by the save that switches optimizatio
 test('UC-16.5 a round trip adds the way back to the distance', async ({ page, request }) => {
   const route = await openSettings(page, request)
   const round = (await getSchedule(request, route.id)).distanceKm
-  await flip(page, 'Round Trip')
+  await endAt(page, 'any address').check()
   await save(page)
   await expect.poll(async () => (await getSchedule(request, route.id)).distanceKm).toBeLessThan(round * 0.8)
 })
 
-test('UC-16.6 Lock Last Destination fixes the last stop', async ({ page, request }) => {
+test('UC-16.6 ending at the last address keeps the last stop in place', async ({ page, request }) => {
   await openSettings(page, request, { stops: 3 })
-  await flip(page, 'Lock Last Destination')
+  await endAt(page, 'last address').check()
   await save(page)
   await expect(page.locator('ol > li[draggable=true]')).toHaveCount(2)
 })
@@ -144,7 +147,7 @@ test('UC-16.9 the distance unit is used in Route Info', async ({ page, request }
 
 test('UC-16.10 driving restrictions are saved, with a note that they have no effect yet', async ({ page, request }) => {
   const route = await openSettings(page, request)
-  await expect(settings(page)).toContainText('Saved only: these need a routing engine to take effect.')
+  await expect(settings(page)).toContainText('The rest is only saved for now.')
   const before = await duration(request, route.id)()
   await settings(page).getByLabel('Directions', { exact: true }).selectOption('distance')
   await flip(page, 'Avoid Highways')
@@ -160,7 +163,7 @@ test('UC-16.11 on a locked route settings are read only and cannot be saved', as
   await backdoor(request, route).lock()
   await openEditor(page, route)
   await page.getByRole('button', { name: 'Route settings' }).click()
-  await expect(settings(page).getByRole('switch', { name: 'Round Trip' })).toBeDisabled()
+  await expect(endAt(page, 'any address')).toBeDisabled()
   await expect(settings(page).getByRole('button', { name: 'Save' })).toBeDisabled()
   await expect(settings(page).getByRole('status')).toHaveText('Route is locked')
 })

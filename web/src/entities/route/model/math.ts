@@ -1,5 +1,5 @@
-// Estimates only: straight-line distance with a road factor instead of a routing engine.
-// A real backend (or VROOM / OR-Tools + OSRM) should replace this module.
+// Schedule arithmetic, mirroring server/internal/domain/math.go. Distances come from the roads
+// the server learnt for the route; the rest are straight lines with a road factor.
 import type { Destination, Route } from './types'
 
 const ROAD_FACTOR = 1.3
@@ -24,17 +24,53 @@ export interface Schedule {
   service: number[]
   /** Arrives after the last time window has closed. */
   late: boolean[]
+  /** Break taken after the service, before leaving. */
+  breaks: number[]
   distanceKm: number
   travelMin: number
   serviceMin: number
   waitMin: number
+  breakMin: number
   durationMin: number
+}
+
+const legKey = (from: number, to: number) => `${from}>${to}`
+
+/**
+ * How far it is from one destination of the route to another and how long that takes: by road
+ * where the router knows it, otherwise estimated from the straight line. The router times cars
+ * only, so the other travel modes keep their average speed.
+ */
+function wayOf(route: Route) {
+  const { travelMode, travelSlowdown } = route.settings
+  const known = new Map(route.roads?.map((leg) => [legKey(leg.from, leg.to), leg]))
+  const slowdown = 1 + travelSlowdown / 100
+  const pace = (60 / AVERAGE_KMH[travelMode]) * slowdown
+  return (from: Destination, to: Destination) => {
+    const leg = known.get(legKey(from.id, to.id))
+    if (!leg) {
+      const km = distanceKm(from, to) * ROAD_FACTOR
+      return { km, min: km * pace }
+    }
+    return { km: leg.km, min: travelMode === 'driving' ? leg.min * slowdown : leg.km * pace }
+  }
+}
+
+/** The destinations in the order they are driven to, back to the start on a round trip. */
+export const pathOf = ({ destinations, settings }: Route) =>
+  settings.roundTrip && destinations.length > 1 ? [...destinations, destinations[0]] : destinations
+
+/** Whether the known roads belong to the current order of the stops, as they do once the server has answered. */
+export function hasRoadsFor(route: Route): boolean {
+  const path = pathOf(route)
+  const driven = new Set(path.slice(1).map((d, i) => legKey(path[i].id, d.id)))
+  return !!route.roads?.length && route.roads.every((leg) => driven.has(legKey(leg.from, leg.to)))
 }
 
 export function buildSchedule(route: Route): Schedule {
   const stops = route.destinations
-  const { travelMode, travelSlowdown, serviceSlowdown, roundTrip, serviceOverrideSeconds } = route.settings
-  const pace = (60 / AVERAGE_KMH[travelMode]) * (1 + travelSlowdown / 100)
+  const { serviceSlowdown, roundTrip, serviceOverrideSeconds } = route.settings
+  const way = wayOf(route)
   const serviceFactor = 1 + serviceSlowdown / 100
   let clock = route.startMinutes
   let km = 0
@@ -46,12 +82,15 @@ export function buildSchedule(route: Route): Schedule {
   const waits: number[] = []
   const services: number[] = []
   const late: boolean[] = []
+  const breaks: number[] = []
+  let breakMin = 0
+  let taken = 0
 
-  const drive = (from: Point, to: Point) => {
-    const leg = distanceKm(from, to) * ROAD_FACTOR
-    km += leg
-    travelMin += leg * pace
-    clock += leg * pace
+  const drive = (from: Destination, to: Destination) => {
+    const leg = way(from, to)
+    km += leg.km
+    travelMin += leg.min
+    clock += leg.min
   }
 
   stops.forEach((stop, i) => {
@@ -69,12 +108,18 @@ export function buildSchedule(route: Route): Schedule {
     const service = (seconds / 60) * serviceFactor
     clock += service
     services.push(service)
+    // Every break that is due by now and not yet taken.
+    let pause = 0
+    while (taken < route.breaks.length && clock + pause >= route.breaks[taken].from) pause += route.breaks[taken++].minutes
+    clock += pause
+    breaks.push(pause)
+    breakMin += pause
     departures.push(Math.round(clock))
     serviceMin += service
   })
   if (roundTrip && stops.length > 1) drive(stops[stops.length - 1], stops[0])
 
-  return { arrivals, departures, waits, service: services, late, distanceKm: km, travelMin, serviceMin, waitMin, durationMin: travelMin + serviceMin + waitMin }
+  return { arrivals, departures, waits, service: services, late, breaks, distanceKm: km, travelMin, serviceMin, waitMin, breakMin, durationMin: travelMin + serviceMin + waitMin + breakMin }
 }
 
 /** Whether the visit has an outcome. Such a stop keeps its place on the route. */

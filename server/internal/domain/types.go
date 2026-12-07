@@ -31,6 +31,15 @@ type Destination struct {
 	Cube           float64
 	Pieces         float64
 	Weight         float64
+	ServiceType    string
+	ServiceCode    string
+	CustomerName   string
+	Phone          string
+	Email          string
+	Custom         []Field
+	// ArrivedAt and DepartedAt are what was reported, minutes from midnight of the route date.
+	ArrivedAt  *int
+	DepartedAt *int
 }
 
 // NewDestination is a stop that has no order data yet.
@@ -38,7 +47,7 @@ func NewDestination(id int64, alias, address string, lat, lng float64) Destinati
 	return Destination{
 		ID: id, Alias: alias, Address: address, Lat: lat, Lng: lng,
 		StopType: "DELIVERY", ServiceSeconds: 300, Priority: 1,
-		VisitStatus: Pending, TimeWindows: []TimeWindow{}, Notes: []Note{},
+		VisitStatus: Pending, TimeWindows: []TimeWindow{}, Notes: []Note{}, Custom: []Field{},
 	}
 }
 
@@ -82,4 +91,24 @@ type Route struct {
 	Locked       bool
 	Settings     Settings
 	Destinations []Destination // the first one is the start depot
+	// Roads are the legs of the route that the router knows; the others are estimated.
+	Roads     []Leg
+	Customer  *string
+	Crew      *string
+	Equipment []string
+	Custom    []Field
+	Breaks    []Break // in the order of their time
+	// Share is the secret of the public read-only link, empty when there is none.
+	Share string
+	// Events are what happened to the route, oldest first.
+	Events []Event
 }
+
+// Leg is the road from one destination to another.
+type Leg struct {
+	From, To int64 // destination ids
+	Km       float64
+	Min      float64 // by car, without slowdown
+}
+
+type Point struct{ Lat, Lng float64 }

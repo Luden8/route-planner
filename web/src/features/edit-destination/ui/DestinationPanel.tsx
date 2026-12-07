@@ -1,12 +1,12 @@
 import { MapPin } from 'lucide-react'
 import { useState, type InputHTMLAttributes } from 'react'
-import { STOP_TYPE_LABELS, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus } from '@/entities/route'
-import { formatTime } from '@/shared/lib'
-import { Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
+import { STOP_TYPE_LABELS, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
+import { formatTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
+import { CustomFields, Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
 import { Notes } from './Notes'
 import { TimeWindows } from './TimeWindows'
 
-type TextKey = 'alias' | 'address' | 'trackingNumber' | 'orderNo' | 'invoiceNo' | 'referenceNo'
+type TextKey = 'alias' | 'address' | 'trackingNumber' | 'orderNo' | 'invoiceNo' | 'referenceNo' | 'serviceType' | 'serviceCode' | 'customerName' | 'phone' | 'email'
 type NumberKey = 'revenue' | 'cost' | 'cube' | 'pieces' | 'weight' | 'priority'
 
 /** The API takes no negative numbers, and priority is a whole one. */
@@ -46,7 +46,7 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
   /** A locked route: its data is fixed, visits are still reported. */
   readOnly: boolean
   onChange: (patch: StopPatch) => void
-  onStatus: (status: VisitStatus) => void
+  onStatus: (status: VisitStatus, times?: VisitTimes) => void
   onAddNote: (text: string) => void
   onRemoveNote: (id: number) => void
   onClose: () => void
@@ -68,6 +68,21 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
     </Row>
   )
   const locked = 'disabled:text-slate-400'
+  const reported = d.visitStatus !== 'pending'
+  const clock = (label: string, key: 'arrivedAt' | 'departedAt') => {
+    const value = d[key]
+    return (
+      <Row label={label}>
+        <DraftInput
+          type="time"
+          value={value === null ? '' : toTimeInput(value)}
+          onCommit={(v) => onStatus(d.visitStatus, { [key]: v ? fromTimeInput(v) : null })}
+        />
+      </Row>
+    )
+  }
+  const onSite = d.arrivedAt !== null && d.departedAt !== null ? d.departedAt - d.arrivedAt : null
+  const over = onSite === null ? 0 : onSite - Math.round(visit.service)
 
   return (
     <SidePanel
@@ -81,7 +96,15 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
           {text('Alias', 'alias')}
           {text('Address', 'address')}
           <Row label="Lat & Lng">
-            <input readOnly className={inputClass} value={`${d.lat.toFixed(6)}, ${d.lng.toFixed(6)}`} />
+            <DraftInput
+              readOnly={reported}
+              title={reported ? 'A reported destination cannot be relocated' : undefined}
+              value={`${d.lat.toFixed(6)}, ${d.lng.toFixed(6)}`}
+              onCommit={(v) => {
+                const point = parsePoint(v)
+                if (point) onChange(point)
+              }}
+            />
           </Row>
           <Row label="Service Category">
             <select className={inputClass} value={d.stopType} onChange={(e) => onChange({ stopType: e.target.value as StopType })}>
@@ -90,10 +113,19 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
               ))}
             </select>
           </Row>
+          {text('Service Type', 'serviceType')}
+          {text('Service Code', 'serviceCode')}
           <Row label="Service Time, min">
             <DraftInput type="number" min={0} value={Math.round(d.serviceSeconds / 60)} onCommit={(v) => onChange({ serviceSeconds: Math.round(amount(v) * 60) })} />
           </Row>
         </Section>
+        {showAll && !d.isDepot && (
+          <Section title="Customer">
+            {text('Name', 'customerName')}
+            {text('Phone', 'phone')}
+            {text('Email', 'email')}
+          </Section>
+        )}
         {showAll && !d.isDepot && (
           <Section title="Order">
             {text('Tracking No', 'trackingNumber')}
@@ -113,6 +145,11 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
             <TimeWindows key={JSON.stringify(d.timeWindows)} value={d.timeWindows} onSave={(timeWindows) => onChange({ timeWindows })} />
           </Section>
         )}
+        {showAll && !d.isDepot && (
+          <Section title="Custom Data">
+            <CustomFields value={d.custom} readOnly={readOnly} onChange={(custom) => onChange({ custom })} />
+          </Section>
+        )}
       </fieldset>
       {!d.isDepot && (
         <Section title="Planned Visit Details">
@@ -129,6 +166,20 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
           {fact('Time On Site', `${Math.round(visit.service)} min`)}
           {visit.late && <p className="text-xs text-red-700">Arrives after the time window has closed.</p>}
           {settings.serviceOverrideSeconds > 0 && <p className="text-xs text-amber-700">The route overrides service time for every destination.</p>}
+        </Section>
+      )}
+      {!d.isDepot && reported && (
+        <Section title="Reported Visit Details">
+          {clock('Arrived At', 'arrivedAt')}
+          {clock('Departed At', 'departedAt')}
+          {onSite !== null && (
+            <Row label="Reported On Site">
+              <span className="px-3">
+                {onSite} min{' '}
+                <b className={over > 0 ? 'text-red-700' : 'text-go-600'}>{over > 0 ? `+${over}` : over}m</b>
+              </span>
+            </Row>
+          )}
         </Section>
       )}
       <Section title={`Notes (${d.notes.length})`}>

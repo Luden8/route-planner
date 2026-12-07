@@ -2,14 +2,15 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { formatDuration } from '@/shared/lib'
+import type { Column } from '../model/columns'
 import type { Group, GroupTotals, SortKey } from '../model/table'
 
 export const HEAD_HEIGHT = 40
 export const ROW_HEIGHT = 44
 export const GROUP_HEIGHT = 36
 
-/** A column of the given width that takes its share of any extra space. */
-export const column = (width: number): CSSProperties => ({ flex: `${width} 0 ${width}px`, minWidth: 0 })
+/** A column of the given width that, unless fixed, takes its share of any extra space. */
+export const column = (width: number, fixed = false): CSSProperties => ({ flex: `${fixed ? 0 : width} 0 ${width}px`, minWidth: 0 })
 
 /** Stays under the column titles until the end of its group pushes it away. */
 export function GroupHeaderRow({ group, totals, collapsed, onToggle }: {
@@ -45,7 +46,7 @@ export function GroupFooterRow({ group, totals, leading, columns, trailing }: {
   totals: GroupTotals
   /** Width of the cells before the data columns. */
   leading: number
-  columns: { key: SortKey; width: number }[]
+  columns: Column[]
   trailing: number
 }) {
   const value = totalCells(group.routes.length, totals)
@@ -59,7 +60,7 @@ export function GroupFooterRow({ group, totals, leading, columns, trailing }: {
     >
       <div role="cell" style={column(leading)} className="sticky left-0 z-10 truncate self-stretch bg-inherit px-3 content-center">Sub-total · {group.label}</div>
       {columns.map((c) => (
-        <div role="cell" key={c.key} style={column(c.width)} className="truncate px-2">{value[c.key]}</div>
+        <div role="cell" key={c.key} style={column(c.width, c.fixed)} className="truncate px-2">{value[c.key]}</div>
       ))}
       <div role="cell" style={column(trailing)} className="truncate px-2">{totals.dispatched} sent</div>
     </div>
@@ -84,7 +85,7 @@ export function TotalRow({ routes, totals, leading, columns, trailing }: {
   routes: number
   totals: GroupTotals
   leading: number
-  columns: { key: SortKey; width: number }[]
+  columns: Column[]
   trailing: number
 }) {
   const value = totalCells(routes, totals)
@@ -92,7 +93,7 @@ export function TotalRow({ routes, totals, leading, columns, trailing }: {
     <div role="row" data-total style={{ height: GROUP_HEIGHT }} className="sticky bottom-0 z-20 flex items-center border-t border-slate-300 bg-slate-100 font-semibold text-slate-900">
       <div role="cell" style={column(leading)} className="sticky left-0 z-10 truncate self-stretch bg-inherit px-3 content-center">Total</div>
       {columns.map((c) => (
-        <div role="cell" key={c.key} style={column(c.width)} className="truncate px-2">{value[c.key]}</div>
+        <div role="cell" key={c.key} style={column(c.width, c.fixed)} className="truncate px-2">{value[c.key]}</div>
       ))}
       <div role="cell" style={column(trailing)} className="truncate px-2">{totals.dispatched} sent</div>
     </div>

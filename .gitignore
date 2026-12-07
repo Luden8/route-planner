@@ -4,3 +4,6 @@
 
 .playwright-mcp/
 .DS_Store
+
+# Road data, made by scripts/roads.sh.
+/data/

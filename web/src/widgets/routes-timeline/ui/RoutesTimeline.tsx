@@ -1,6 +1,6 @@
-import { EyeOff, House, Minus, Plus, SkipForward, X } from 'lucide-react'
+import { Coffee, EyeOff, House, Minus, Plus, SkipForward, X } from 'lucide-react'
 import { Fragment, useState } from 'react'
-import { STOP_TYPE_LABELS, VISIT_COLORS, VISIT_LABELS, formatWindows, metricsOf, scheduleOf, type Route } from '@/entities/route'
+import { STOP_TYPE_LABELS, VISIT_COLORS, VISIT_LABELS, formatWindows, metricsOf, outOfSequence, scheduleOf, type Route } from '@/entities/route'
 import { formatDate, formatDuration, formatTime, routeHref } from '@/shared/lib'
 import { cx } from '@/shared/ui'
 
@@ -53,7 +53,8 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
             </div>
           </div>
           {routes.map(({ route, color }, n) => {
-            const { arrivals, waits, service, late } = scheduleOf(route)
+            const { arrivals, departures, waits, service, late, breaks } = scheduleOf(route)
+            const outOfTurn = outOfSequence(route)
             const planned = metricsOf(route).planned
             return (
               <div key={route.id} className="flex h-12 border-b border-slate-100">
@@ -80,6 +81,20 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
                 </div>
                 <div className="relative" style={{ width }}>
                   <span className="absolute top-3 h-6 rounded opacity-20" style={{ left: x(spans[n].from), width: x(spans[n].to) - x(spans[n].from), backgroundColor: color }} />
+                  {route.destinations.map((d, i) =>
+                    breaks[i] > 0 ? (
+                      <span
+                        key={`break-${d.id}`}
+                        role="img"
+                        aria-label={`Break, ${breaks[i]} min`}
+                        title={`Break ${breaks[i]} min, from ${formatTime(departures[i] - breaks[i])}`}
+                        className="absolute top-3 flex h-6 items-center justify-center overflow-hidden rounded border border-slate-400 bg-white text-slate-700"
+                        style={{ left: x(departures[i] - breaks[i]), width: (breaks[i] / 60) * hour }}
+                      >
+                        <Coffee className="size-3.5" />
+                      </span>
+                    ) : null,
+                  )}
                   {route.destinations.map((d, i) => {
                     // Service starts when the wait for the window is over.
                     const from = arrivals[i] + waits[i]
@@ -98,8 +113,8 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
                         )}
                         <button
                           type="button"
-                          aria-label={`${d.alias}, ${formatTime(arrivals[i])}`}
-                          className={cx('absolute top-3 flex h-6 min-w-5 items-center justify-center overflow-hidden rounded text-xs font-semibold text-white hover:z-10 hover:ring-2 hover:ring-slate-900', late[i] && 'ring-2 ring-red-600')}
+                          aria-label={`${d.alias}, ${formatTime(arrivals[i])}${outOfTurn[i] ? ', out of sequence' : ''}`}
+                          className={cx('absolute top-3 flex h-6 min-w-5 items-center justify-center overflow-hidden rounded text-xs font-semibold text-white hover:z-10 hover:ring-2 hover:ring-slate-900', late[i] && 'ring-2 ring-red-600', outOfTurn[i] && 'outline-2 outline-offset-1 outline-slate-900 outline-dashed')}
                           style={{
                             left: x(from),
                             width: (service[i] / 60) * hour,
@@ -114,6 +129,8 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
                             ...(d.timeWindows.length ? [['Time Windows', formatWindows(d.timeWindows)] as [string, string]] : []),
                             ...(waits[i] >= 1 ? [['Wait Time', `${Math.round(waits[i])} min`] as [string, string]] : []),
                             ['Service Time', `${Math.round(service[i])} min`],
+                            ...(breaks[i] > 0 ? [['Break Time', `${breaks[i]} min`] as [string, string]] : []),
+                            ...(outOfTurn[i] ? [['Sequence', 'Out of sequence'] as [string, string]] : []),
                           ])}
                         >
                           {d.visitStatus === 'failed' ? <X className="size-3.5" /> : d.visitStatus === 'skipped' ? <SkipForward className="size-3.5" /> : i}
@@ -128,7 +145,7 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
         </div>
         {routes.length === 0 && <p className="py-6 text-center text-slate-400">Turn on the eye of a route to see its timeline.</p>}
       </div>
-      <div className="flex items-center gap-4 border-t border-slate-200 px-3 py-1 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center gap-x-4 border-t border-slate-200 px-3 py-1 text-xs text-slate-500">
         <span className="inline-flex items-center gap-1"><House className="size-3.5" />Depot</span>
         <span>Block: service time</span>
         <span>Band: whole route</span>
@@ -137,6 +154,8 @@ export function RoutesTimeline({ routes, onHide }: { routes: { route: Route; col
         <span className="inline-flex items-center gap-1"><SkipForward className="size-3.5" style={{ color: VISIT_COLORS.skipped }} />Skipped</span>
         <span>Hatched: wait</span>
         <span>Red outline: late</span>
+        <span className="inline-flex items-center gap-1"><Coffee className="size-3.5" />Break</span>
+        <span>Dashed: out of sequence</span>
         <span className="ml-auto">Zoom</span>
         <button type="button" aria-label="Zoom timeline out" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)} className="rounded border border-slate-200 p-1 disabled:opacity-30"><Minus className="size-3.5" /></button>
         <button type="button" aria-label="Zoom timeline in" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)} className="rounded border border-slate-200 p-1 disabled:opacity-30"><Plus className="size-3.5" /></button>

@@ -23,9 +23,12 @@ import (
 const (
 	Dispatch  BulkRequestAction = "dispatch"
 	Duplicate BulkRequestAction = "duplicate"
+	Merge     BulkRequestAction = "merge"
 	Optimize  BulkRequestAction = "optimize"
+	Refresh   BulkRequestAction = "refresh"
 	Remove    BulkRequestAction = "remove"
 	Reverse   BulkRequestAction = "reverse"
+	Unlink    BulkRequestAction = "unlink"
 	Update    BulkRequestAction = "update"
 )
 
@@ -36,11 +39,17 @@ func (e BulkRequestAction) Valid() bool {
 		return true
 	case Duplicate:
 		return true
+	case Merge:
+		return true
 	case Optimize:
+		return true
+	case Refresh:
 		return true
 	case Remove:
 		return true
 	case Reverse:
+		return true
+	case Unlink:
 		return true
 	case Update:
 		return true
@@ -247,6 +256,16 @@ func (e VisitStatus) Valid() bool {
 // Amount defines model for Amount.
 type Amount = float64
 
+// Break defines model for Break.
+type Break struct {
+	// From Taken at the first destination left at or after this time.
+	From    int `json:"from"`
+	Minutes int `json:"minutes"`
+}
+
+// Breaks defines model for Breaks.
+type Breaks = []Break
+
 // BulkRequest defines model for BulkRequest.
 type BulkRequest struct {
 	Action BulkRequestAction `json:"action"`
@@ -276,23 +295,35 @@ type Date = string
 
 // Destination defines model for Destination.
 type Destination struct {
-	Address        Text     `json:"address"`
-	Alias          Text     `json:"alias"`
-	Cost           Amount   `json:"cost"`
-	Cube           Amount   `json:"cube"`
-	Id             int64    `json:"id"`
-	InvoiceNo      Text     `json:"invoiceNo"`
-	IsDepot        bool     `json:"isDepot"`
-	Lat            float64  `json:"lat"`
-	Lng            float64  `json:"lng"`
-	Notes          []Note   `json:"notes"`
-	OrderNo        Text     `json:"orderNo"`
-	Pieces         Amount   `json:"pieces"`
-	Priority       int      `json:"priority"`
-	ReferenceNo    Text     `json:"referenceNo"`
-	Revenue        Amount   `json:"revenue"`
-	ServiceSeconds int      `json:"serviceSeconds"`
-	StopType       StopType `json:"stopType"`
+	Address Text `json:"address"`
+	Alias   Text `json:"alias"`
+
+	// ArrivedAt Minutes from midnight of the route date; null clears, absent keeps.
+	ArrivedAt    nullable.Nullable[Reported] `json:"arrivedAt"`
+	Cost         Amount                      `json:"cost"`
+	Cube         Amount                      `json:"cube"`
+	Custom       Fields                      `json:"custom"`
+	CustomerName Text                        `json:"customerName"`
+
+	// DepartedAt Minutes from midnight of the route date; null clears, absent keeps.
+	DepartedAt     nullable.Nullable[Reported] `json:"departedAt"`
+	Email          Text                        `json:"email"`
+	Id             int64                       `json:"id"`
+	InvoiceNo      Text                        `json:"invoiceNo"`
+	IsDepot        bool                        `json:"isDepot"`
+	Lat            float64                     `json:"lat"`
+	Lng            float64                     `json:"lng"`
+	Notes          []Note                      `json:"notes"`
+	OrderNo        Text                        `json:"orderNo"`
+	Phone          Text                        `json:"phone"`
+	Pieces         Amount                      `json:"pieces"`
+	Priority       int                         `json:"priority"`
+	ReferenceNo    Text                        `json:"referenceNo"`
+	Revenue        Amount                      `json:"revenue"`
+	ServiceCode    Text                        `json:"serviceCode"`
+	ServiceSeconds int                         `json:"serviceSeconds"`
+	ServiceType    Text                        `json:"serviceType"`
+	StopType       StopType                    `json:"stopType"`
 
 	// TimeWindows In order and without overlapping.
 	TimeWindows    TimeWindows `json:"timeWindows"`
@@ -301,9 +332,58 @@ type Destination struct {
 	Weight         Amount      `json:"weight"`
 }
 
+// Equipment defines model for Equipment.
+type Equipment = []string
+
 // Error defines model for Error.
 type Error struct {
 	Error string `json:"error"`
+}
+
+// Event defines model for Event.
+type Event struct {
+	At   string `json:"at"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// Field defines model for Field.
+type Field struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Fields defines model for Fields.
+type Fields = []Field
+
+// Geometry defines model for Geometry.
+type Geometry struct {
+	Points []struct {
+		Lat float64 `json:"lat"`
+		Lng float64 `json:"lng"`
+	} `json:"points"`
+}
+
+// Insertion defines model for Insertion.
+type Insertion struct {
+	// After The destination the new one would follow.
+	After    int64   `json:"after"`
+	ExtraKm  float64 `json:"extraKm"`
+	ExtraMin float64 `json:"extraMin"`
+
+	// Late How many more destinations would be reached too late.
+	Late    int    `json:"late"`
+	RouteId string `json:"routeId"`
+}
+
+// Leg defines model for Leg.
+type Leg struct {
+	From int64   `json:"from"`
+	Km   float64 `json:"km"`
+
+	// Min By car
+	Min float64 `json:"min"`
+	To  int64   `json:"to"`
 }
 
 // Name defines model for Name.
@@ -320,10 +400,13 @@ type NewRoute struct {
 
 // NewStop defines model for NewStop.
 type NewStop struct {
-	Address Name    `json:"address"`
-	Alias   Name    `json:"alias"`
-	Lat     float64 `json:"lat"`
-	Lng     float64 `json:"lng"`
+	Address Name `json:"address"`
+
+	// After Put the stop right after this one and keep the order.
+	After *int64  `json:"after,omitempty"`
+	Alias Name    `json:"alias"`
+	Lat   float64 `json:"lat"`
+	Lng   float64 `json:"lng"`
 }
 
 // Note defines model for Note.
@@ -333,21 +416,35 @@ type Note struct {
 	Text      string `json:"text"`
 }
 
+// Reported Minutes from midnight of the route date; null clears, absent keeps.
+type Reported = int
+
 // Route defines model for Route.
 type Route struct {
+	Breaks    Breaks                    `json:"breaks"`
 	Contract  nullable.Nullable[string] `json:"contract"`
 	CreatedAt string                    `json:"createdAt"`
+	Crew      nullable.Nullable[string] `json:"crew"`
+	Custom    Fields                    `json:"custom"`
+	Customer  nullable.Nullable[string] `json:"customer"`
 	Date      Date                      `json:"date"`
 
 	// Destinations The first item is the start depot.
 	Destinations []Destination             `json:"destinations"`
 	DispatchedAt nullable.Nullable[string] `json:"dispatchedAt"`
 	Driver       nullable.Nullable[string] `json:"driver"`
+	Equipment    Equipment                 `json:"equipment"`
 	Facility     nullable.Nullable[string] `json:"facility"`
 	Id           string                    `json:"id"`
 	Locked       bool                      `json:"locked"`
 	Name         string                    `json:"name"`
-	Settings     Settings                  `json:"settings"`
+
+	// Roads The legs of the route known to the router; the others are estimated.
+	Roads    []Leg    `json:"roads"`
+	Settings Settings `json:"settings"`
+
+	// Share The secret of the public link.
+	Share nullable.Nullable[string] `json:"share"`
 
 	// StartMinutes Minutes from midnight.
 	StartMinutes StartMinutes              `json:"startMinutes"`
@@ -357,12 +454,17 @@ type Route struct {
 
 // RoutePatch Absent fields stay as they are, null clears an assignment.
 type RoutePatch struct {
-	Contract nullable.Nullable[string] `json:"contract,omitempty"`
-	Date     *Date                     `json:"date,omitempty"`
-	Driver   nullable.Nullable[string] `json:"driver,omitempty"`
-	Facility nullable.Nullable[string] `json:"facility,omitempty"`
-	Name     *Name                     `json:"name,omitempty"`
-	Settings *Settings                 `json:"settings,omitempty"`
+	Breaks    *Breaks                   `json:"breaks,omitempty"`
+	Contract  nullable.Nullable[string] `json:"contract,omitempty"`
+	Crew      nullable.Nullable[string] `json:"crew,omitempty"`
+	Custom    *Fields                   `json:"custom,omitempty"`
+	Customer  nullable.Nullable[string] `json:"customer,omitempty"`
+	Date      *Date                     `json:"date,omitempty"`
+	Driver    nullable.Nullable[string] `json:"driver,omitempty"`
+	Equipment *Equipment                `json:"equipment,omitempty"`
+	Facility  nullable.Nullable[string] `json:"facility,omitempty"`
+	Name      *Name                     `json:"name,omitempty"`
+	Settings  *Settings                 `json:"settings,omitempty"`
 
 	// StartMinutes Minutes from midnight.
 	StartMinutes *StartMinutes             `json:"startMinutes,omitempty"`
@@ -375,10 +477,14 @@ type RouteStatus string
 // Schedule defines model for Schedule.
 type Schedule struct {
 	// Arrivals Minutes from midnight per destination.
-	Arrivals    []int   `json:"arrivals"`
-	Departures  []int   `json:"departures"`
-	DistanceKm  float64 `json:"distanceKm"`
-	DurationMin float64 `json:"durationMin"`
+	Arrivals []int   `json:"arrivals"`
+	BreakMin float64 `json:"breakMin"`
+
+	// Breaks Minutes of break taken before leaving.
+	Breaks      []float64 `json:"breaks"`
+	Departures  []int     `json:"departures"`
+	DistanceKm  float64   `json:"distanceKm"`
+	DurationMin float64   `json:"durationMin"`
 
 	// Late Arrives after the last time window has closed.
 	Late       []bool    `json:"late"`
@@ -443,13 +549,21 @@ type StopPatch struct {
 	Alias          *Text     `json:"alias,omitempty"`
 	Cost           *Amount   `json:"cost,omitempty"`
 	Cube           *Amount   `json:"cube,omitempty"`
+	Custom         *Fields   `json:"custom,omitempty"`
+	CustomerName   *Text     `json:"customerName,omitempty"`
+	Email          *Text     `json:"email,omitempty"`
 	InvoiceNo      *Text     `json:"invoiceNo,omitempty"`
+	Lat            *float64  `json:"lat,omitempty"`
+	Lng            *float64  `json:"lng,omitempty"`
 	OrderNo        *Text     `json:"orderNo,omitempty"`
+	Phone          *Text     `json:"phone,omitempty"`
 	Pieces         *Amount   `json:"pieces,omitempty"`
 	Priority       *int      `json:"priority,omitempty"`
 	ReferenceNo    *Text     `json:"referenceNo,omitempty"`
 	Revenue        *Amount   `json:"revenue,omitempty"`
+	ServiceCode    *Text     `json:"serviceCode,omitempty"`
 	ServiceSeconds *int      `json:"serviceSeconds,omitempty"`
+	ServiceType    *Text     `json:"serviceType,omitempty"`
 	StopType       *StopType `json:"stopType,omitempty"`
 
 	// TimeWindows In order and without overlapping.
@@ -473,6 +587,18 @@ type TimeWindow struct {
 // TimeWindows In order and without overlapping.
 type TimeWindows = []TimeWindow
 
+// Track defines model for Track.
+type Track struct {
+	Points []struct {
+		Lat float64 `json:"lat"`
+		Lng float64 `json:"lng"`
+
+		// Second From midnight of the route date.
+		Second   int     `json:"second"`
+		SpeedKmh float64 `json:"speedKmh"`
+	} `json:"points"`
+}
+
 // VisitStatus defines model for VisitStatus.
 type VisitStatus string
 
@@ -482,9 +608,22 @@ type RouteId = string
 // StopId defines model for StopId.
 type StopId = int64
 
+// FindInsertionsJSONBody defines body for FindInsertions for application/json ContentType.
+type FindInsertionsJSONBody struct {
+	Date Date    `json:"date"`
+	Lat  float64 `json:"lat"`
+	Lng  float64 `json:"lng"`
+}
+
 // SetLockJSONBody defines body for SetLock for application/json ContentType.
 type SetLockJSONBody struct {
 	Locked bool `json:"locked"`
+}
+
+// RepeatRouteJSONBody defines body for RepeatRoute for application/json ContentType.
+type RepeatRouteJSONBody struct {
+	EveryDays int `json:"everyDays"`
+	Times     int `json:"times"`
 }
 
 // SetStatusJSONBody defines body for SetStatus for application/json ContentType.
@@ -504,8 +643,16 @@ type AddNoteJSONBody struct {
 
 // SetVisitStatusJSONBody defines body for SetVisitStatus for application/json ContentType.
 type SetVisitStatusJSONBody struct {
-	Status VisitStatus `json:"status"`
+	// ArrivedAt Minutes from midnight of the route date; null clears, absent keeps.
+	ArrivedAt nullable.Nullable[Reported] `json:"arrivedAt,omitempty"`
+
+	// DepartedAt Minutes from midnight of the route date; null clears, absent keeps.
+	DepartedAt nullable.Nullable[Reported] `json:"departedAt,omitempty"`
+	Status     VisitStatus                 `json:"status"`
 }
+
+// FindInsertionsJSONRequestBody defines body for FindInsertions for application/json ContentType.
+type FindInsertionsJSONRequestBody FindInsertionsJSONBody
 
 // CreateRouteJSONRequestBody defines body for CreateRoute for application/json ContentType.
 type CreateRouteJSONRequestBody = NewRoute
@@ -518,6 +665,9 @@ type UpdateRouteJSONRequestBody = RoutePatch
 
 // SetLockJSONRequestBody defines body for SetLock for application/json ContentType.
 type SetLockJSONRequestBody SetLockJSONBody
+
+// RepeatRouteJSONRequestBody defines body for RepeatRoute for application/json ContentType.
+type RepeatRouteJSONRequestBody RepeatRouteJSONBody
 
 // SetStatusJSONRequestBody defines body for SetStatus for application/json ContentType.
 type SetStatusJSONRequestBody SetStatusJSONBody
@@ -543,8 +693,14 @@ type AddNoteJSONRequestBody AddNoteJSONBody
 // SetVisitStatusJSONRequestBody defines body for SetVisitStatus for application/json ContentType.
 type SetVisitStatusJSONRequestBody SetVisitStatusJSONBody
 
+// AddTrackingJSONRequestBody defines body for AddTracking for application/json ContentType.
+type AddTrackingJSONRequestBody = Track
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+
+	// (POST /insertions)
+	FindInsertions(w http.ResponseWriter, r *http.Request)
 
 	// (GET /routes)
 	ListRoutes(w http.ResponseWriter, r *http.Request)
@@ -573,14 +729,29 @@ type ServerInterface interface {
 	// (POST /routes/{routeId}/duplicate)
 	DuplicateRoute(w http.ResponseWriter, r *http.Request, routeId RouteId)
 
+	// (GET /routes/{routeId}/events)
+	GetEvents(w http.ResponseWriter, r *http.Request, routeId RouteId)
+
+	// (GET /routes/{routeId}/geometry)
+	GetGeometry(w http.ResponseWriter, r *http.Request, routeId RouteId)
+
 	// (PUT /routes/{routeId}/lock)
 	SetLock(w http.ResponseWriter, r *http.Request, routeId RouteId)
 
 	// (POST /routes/{routeId}/optimize)
 	OptimizeRoute(w http.ResponseWriter, r *http.Request, routeId RouteId)
 
+	// (POST /routes/{routeId}/repeat)
+	RepeatRoute(w http.ResponseWriter, r *http.Request, routeId RouteId)
+
 	// (GET /routes/{routeId}/schedule)
 	GetSchedule(w http.ResponseWriter, r *http.Request, routeId RouteId)
+
+	// (DELETE /routes/{routeId}/share)
+	UnshareRoute(w http.ResponseWriter, r *http.Request, routeId RouteId)
+
+	// (POST /routes/{routeId}/share)
+	ShareRoute(w http.ResponseWriter, r *http.Request, routeId RouteId)
 
 	// (PUT /routes/{routeId}/status)
 	SetStatus(w http.ResponseWriter, r *http.Request, routeId RouteId)
@@ -614,10 +785,24 @@ type ServerInterface interface {
 
 	// (PUT /routes/{routeId}/stops/{stopId}/visit)
 	SetVisitStatus(w http.ResponseWriter, r *http.Request, routeId RouteId, stopId StopId)
+
+	// (GET /routes/{routeId}/tracking)
+	GetTracking(w http.ResponseWriter, r *http.Request, routeId RouteId)
+
+	// (POST /routes/{routeId}/tracking)
+	AddTracking(w http.ResponseWriter, r *http.Request, routeId RouteId)
+
+	// (GET /shared/{token})
+	GetShared(w http.ResponseWriter, r *http.Request, token string)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// (POST /insertions)
+func (_ Unimplemented) FindInsertions(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /routes)
 func (_ Unimplemented) ListRoutes(w http.ResponseWriter, r *http.Request) {
@@ -664,6 +849,16 @@ func (_ Unimplemented) DuplicateRoute(w http.ResponseWriter, r *http.Request, ro
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /routes/{routeId}/events)
+func (_ Unimplemented) GetEvents(w http.ResponseWriter, r *http.Request, routeId RouteId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /routes/{routeId}/geometry)
+func (_ Unimplemented) GetGeometry(w http.ResponseWriter, r *http.Request, routeId RouteId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (PUT /routes/{routeId}/lock)
 func (_ Unimplemented) SetLock(w http.ResponseWriter, r *http.Request, routeId RouteId) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -674,8 +869,23 @@ func (_ Unimplemented) OptimizeRoute(w http.ResponseWriter, r *http.Request, rou
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /routes/{routeId}/repeat)
+func (_ Unimplemented) RepeatRoute(w http.ResponseWriter, r *http.Request, routeId RouteId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /routes/{routeId}/schedule)
 func (_ Unimplemented) GetSchedule(w http.ResponseWriter, r *http.Request, routeId RouteId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /routes/{routeId}/share)
+func (_ Unimplemented) UnshareRoute(w http.ResponseWriter, r *http.Request, routeId RouteId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /routes/{routeId}/share)
+func (_ Unimplemented) ShareRoute(w http.ResponseWriter, r *http.Request, routeId RouteId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -734,6 +944,21 @@ func (_ Unimplemented) SetVisitStatus(w http.ResponseWriter, r *http.Request, ro
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /routes/{routeId}/tracking)
+func (_ Unimplemented) GetTracking(w http.ResponseWriter, r *http.Request, routeId RouteId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /routes/{routeId}/tracking)
+func (_ Unimplemented) AddTracking(w http.ResponseWriter, r *http.Request, routeId RouteId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /shared/{token})
+func (_ Unimplemented) GetShared(w http.ResponseWriter, r *http.Request, token string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ServerInterfaceWrapper converts contexts to parameters.
 type ServerInterfaceWrapper struct {
 	Handler            ServerInterface
@@ -742,6 +967,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// FindInsertions operation middleware
+func (siw *ServerInterfaceWrapper) FindInsertions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FindInsertions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListRoutes operation middleware
 func (siw *ServerInterfaceWrapper) ListRoutes(w http.ResponseWriter, r *http.Request) {
@@ -941,6 +1180,58 @@ func (siw *ServerInterfaceWrapper) DuplicateRoute(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetEvents operation middleware
+func (siw *ServerInterfaceWrapper) GetEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "routeId" -------------
+	var routeId RouteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "routeId", chi.URLParam(r, "routeId"), &routeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "routeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEvents(w, r, routeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGeometry operation middleware
+func (siw *ServerInterfaceWrapper) GetGeometry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "routeId" -------------
+	var routeId RouteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "routeId", chi.URLParam(r, "routeId"), &routeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "routeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGeometry(w, r, routeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetLock operation middleware
 func (siw *ServerInterfaceWrapper) SetLock(w http.ResponseWriter, r *http.Request) {
 
@@ -993,6 +1284,32 @@ func (siw *ServerInterfaceWrapper) OptimizeRoute(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// RepeatRoute operation middleware
+func (siw *ServerInterfaceWrapper) RepeatRoute(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "routeId" -------------
+	var routeId RouteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "routeId", chi.URLParam(r, "routeId"), &routeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "routeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RepeatRoute(w, r, routeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSchedule operation middleware
 func (siw *ServerInterfaceWrapper) GetSchedule(w http.ResponseWriter, r *http.Request) {
 
@@ -1010,6 +1327,58 @@ func (siw *ServerInterfaceWrapper) GetSchedule(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSchedule(w, r, routeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnshareRoute operation middleware
+func (siw *ServerInterfaceWrapper) UnshareRoute(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "routeId" -------------
+	var routeId RouteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "routeId", chi.URLParam(r, "routeId"), &routeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "routeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnshareRoute(w, r, routeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ShareRoute operation middleware
+func (siw *ServerInterfaceWrapper) ShareRoute(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "routeId" -------------
+	var routeId RouteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "routeId", chi.URLParam(r, "routeId"), &routeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "routeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ShareRoute(w, r, routeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1377,6 +1746,84 @@ func (siw *ServerInterfaceWrapper) SetVisitStatus(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetTracking operation middleware
+func (siw *ServerInterfaceWrapper) GetTracking(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "routeId" -------------
+	var routeId RouteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "routeId", chi.URLParam(r, "routeId"), &routeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "routeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTracking(w, r, routeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddTracking operation middleware
+func (siw *ServerInterfaceWrapper) AddTracking(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "routeId" -------------
+	var routeId RouteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "routeId", chi.URLParam(r, "routeId"), &routeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "routeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddTracking(w, r, routeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetShared operation middleware
+func (siw *ServerInterfaceWrapper) GetShared(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetShared(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1513,6 +1960,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/routes/{routeId}/schedule", wrapper.GetSchedule)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/routes/{routeId}/geometry", wrapper.GetGeometry)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/routes/{routeId}/duplicate", wrapper.DuplicateRoute)
 	})
 	r.Group(func(r chi.Router) {
@@ -1560,6 +2010,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/routes/{routeId}/stops/{stopId}", wrapper.UpdateStop)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/routes/{routeId}/events", wrapper.GetEvents)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/routes/{routeId}/tracking", wrapper.GetTracking)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/routes/{routeId}/tracking", wrapper.AddTracking)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/routes/{routeId}/share", wrapper.UnshareRoute)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/routes/{routeId}/share", wrapper.ShareRoute)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/routes/{routeId}/repeat", wrapper.RepeatRoute)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/shared/{token}", wrapper.GetShared)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/insertions", wrapper.FindInsertions)
+	})
 
 	return r
 }
@@ -1569,51 +2043,69 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

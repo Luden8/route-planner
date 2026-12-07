@@ -1,7 +1,7 @@
 // What may be done to a route. The UI asks here for the reason to show,
 // the store applies changes only through these functions, and the server has to repeat them.
 import { isReported } from './math'
-import { MAX_WINDOWS, type Destination, type Route, type RouteStatus, type TimeWindow, type VisitStatus } from './types'
+import { MAX_WINDOWS, type CustomField, type Destination, type Route, type RouteStatus, type TimeWindow, type VisitStatus } from './types'
 
 export const LOCKED = 'Route is locked'
 export const REPORTED_STOP = 'Destinations with a visit status cannot be removed'
@@ -26,7 +26,11 @@ export function editBlocker(route: Route, patch: RouteEdit = {}): string | null 
 }
 
 export function applyEdit(route: Route, patch: RouteEdit): Route {
-  return editBlocker(route, patch) ? route : { ...route, ...patch }
+  if (editBlocker(route, patch)) return route
+  const next = { ...route, ...patch }
+  if (patch.custom) next.custom = mergeFields(route.custom, patch.custom)
+  if (patch.breaks) next.breaks = [...patch.breaks].sort((a, b) => a.from - b.from)
+  return next
 }
 
 export function dispatchBlocker(route: Route): string | null {
@@ -56,21 +60,30 @@ export function erasesVisits(route: Route, status: RouteStatus): boolean {
 export function applyStatus(route: Route, status: RouteStatus): Route {
   if (status === 'started' || status === 'paused') return { ...route, status }
   const next = (d: Destination): VisitStatus => (status === 'planned' || d.isDepot ? 'pending' : isReported(d) ? d.visitStatus : 'done')
-  return { ...route, status, destinations: route.destinations.map((d) => ({ ...d, visitStatus: next(d) })) }
+  return {
+    ...route,
+    status,
+    destinations: route.destinations.map((d) => {
+      const visitStatus = next(d)
+      return visitStatus === 'pending' ? { ...d, visitStatus, arrivedAt: null, departedAt: null } : { ...d, visitStatus }
+    }),
+  }
 }
 
 /**
  * Allowed on a locked route: visits are reported while it is driven. The first report starts a
  * planned route, and a completed route with a pending stop is started again.
  */
-export function applyVisitStatus(route: Route, stopId: number, visitStatus: VisitStatus): Route {
+export function applyVisitStatus(route: Route, stopId: number, visitStatus: VisitStatus, times: Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>> = {}): Route {
   if (!route.destinations.some((d) => d.id === stopId && !d.isDepot)) return route
   const starts = visitStatus !== 'pending' && route.status === 'planned'
   const reopens = visitStatus === 'pending' && route.status === 'completed'
   return {
     ...route,
     status: starts || reopens ? 'started' : route.status,
-    destinations: route.destinations.map((d) => (d.id === stopId ? { ...d, visitStatus } : d)),
+    destinations: route.destinations.map((d) =>
+      d.id !== stopId ? d : visitStatus === 'pending' ? { ...d, visitStatus, arrivedAt: null, departedAt: null } : { ...d, ...times, visitStatus },
+    ),
   }
 }
 
@@ -99,6 +112,34 @@ export function makeStartBlocker(route: Route, stop: Destination): string | null
   if (stop.isDepot) return 'Already the start'
   if (stop.timeWindows.length > 0) return 'A destination with time windows cannot be the start'
   return reverseBlocker(route)
+}
+
+/** Why this stop cannot be put somewhere else on the map. */
+export function relocateBlocker(route: Route, stop: Destination): string | null {
+  if (route.locked) return LOCKED
+  return isReported(stop) ? 'A reported destination cannot be relocated' : null
+}
+
+/** Why these routes cannot be merged into one, or null. */
+export function mergeBlocker(routes: Route[]): string | null {
+  if (routes.length < 2) return 'Choose at least two routes'
+  if (routes.some((r) => r.locked)) return LOCKED
+  return routes.some((r) => r.destinations.some(isReported)) ? HAS_VISITS : null
+}
+
+/** Sets the named fields and keeps the others; an empty value removes one. */
+export function mergeFields(current: CustomField[], changes: CustomField[]): CustomField[] {
+  const next = current.slice()
+  for (const change of changes) {
+    const name = change.name.trim()
+    const value = change.value.trim()
+    const at = next.findIndex((f) => f.name === name)
+    if (!value) {
+      if (at >= 0) next.splice(at, 1)
+    } else if (at >= 0) next[at] = { name, value }
+    else next.push({ name, value })
+  }
+  return next
 }
 
 /** Whether this stop may be removed or moved to another route. */

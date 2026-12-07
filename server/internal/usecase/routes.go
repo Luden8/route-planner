@@ -5,6 +5,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +18,12 @@ type Repository interface {
 	List(ctx context.Context) ([]domain.Route, error)
 	// Get returns domain.ErrNoRoute for an unknown id.
 	Get(ctx context.Context, id string) (domain.Route, error)
+	// Shared returns the route with that public link, or domain.ErrNoRoute.
+	Shared(ctx context.Context, token string) (domain.Route, error)
+	// Track gives the reported positions of a route, oldest first.
+	Track(ctx context.Context, id string) ([]domain.Fix, error)
+	// AddTrack keeps more positions of an existing route; they go when it is removed.
+	AddTrack(ctx context.Context, id string, fixes []domain.Fix) error
 	// Atomic saves everything fn does, or nothing if it fails.
 	Atomic(ctx context.Context, fn func(Tx) error) error
 }
@@ -39,10 +46,12 @@ type Routes struct {
 	now  func() time.Time
 	// depot is the start of every new route.
 	depot domain.Destination
+	// router may be nil: distances are then estimated.
+	router Router
 }
 
-func NewRoutes(repo Repository, now func() time.Time, depot domain.Destination) *Routes {
-	return &Routes{repo, now, depot}
+func NewRoutes(repo Repository, now func() time.Time, depot domain.Destination, router Router) *Routes {
+	return &Routes{repo, now, depot, router}
 }
 
 func (u *Routes) today() string     { return u.now().Format(time.DateOnly) }
@@ -82,10 +91,25 @@ func (u *Routes) Create(ctx context.Context, in NewRoute) (route domain.Route, e
 			ID: id, Name: strings.TrimSpace(in.Name), Date: in.Date, StartMinutes: in.StartMinutes,
 			CreatedAt: u.timestamp(), Status: domain.Planned, Settings: domain.DefaultSettings(),
 			Destinations: []domain.Destination{depot},
+			Equipment:    []string{}, Custom: []domain.Field{}, Breaks: []domain.Break{},
 		}
+		route.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: "Route created"}}
 		return tx.Insert(route)
 	})
 	return route, err
+}
+
+// snapshot is the route as it was, safe from rules that change stops in place.
+func snapshot(r domain.Route) domain.Route {
+	r.Destinations = slices.Clone(r.Destinations)
+	return r
+}
+
+// save completes the roads of a changed route, writes down what changed and stores it.
+func (u *Routes) save(ctx context.Context, tx Tx, before domain.Route, r *domain.Route) error {
+	u.settle(ctx, r)
+	r.Record(before, u.timestamp())
+	return tx.Save(*r)
 }
 
 // change loads a route, lets a domain rule modify it and saves it.
@@ -94,16 +118,23 @@ func (u *Routes) change(ctx context.Context, id string, fn func(Tx, *domain.Rout
 		if route, err = tx.ForUpdate(id); err != nil {
 			return err
 		}
+		before := snapshot(route)
 		if err := fn(tx, &route); err != nil {
 			return err
 		}
-		return tx.Save(route)
+		return u.save(ctx, tx, before, &route)
 	})
 	return route, err
 }
 
 func (u *Routes) Update(ctx context.Context, id string, e domain.Edit) (domain.Route, error) {
-	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.Apply(e) })
+	return u.change(ctx, id, func(_ Tx, r *domain.Route) error {
+		// New settings may switch optimization on, which compares all the roads.
+		if e.Settings != nil {
+			u.survey(ctx, r)
+		}
+		return r.Apply(e)
+	})
 }
 
 func (u *Routes) Dispatch(ctx context.Context, id string) (domain.Route, error) {
@@ -123,7 +154,10 @@ func (u *Routes) SetStatus(ctx context.Context, id, status string) (domain.Route
 }
 
 func (u *Routes) Optimize(ctx context.Context, id string) (domain.Route, error) {
-	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.Reoptimize() })
+	return u.change(ctx, id, func(_ Tx, r *domain.Route) error {
+		u.survey(ctx, r)
+		return r.Reoptimize()
+	})
 }
 
 type NewStop struct {
@@ -131,6 +165,8 @@ type NewStop struct {
 	Address string
 	Lat     float64
 	Lng     float64
+	// After puts the stop right after this one and leaves the order alone.
+	After *int64
 }
 
 func (u *Routes) AddStop(ctx context.Context, id string, in NewStop) (domain.Route, error) {
@@ -139,7 +175,14 @@ func (u *Routes) AddStop(ctx context.Context, id string, in NewStop) (domain.Rou
 		if err != nil {
 			return err
 		}
-		return r.AddStop(domain.NewDestination(stopID, strings.TrimSpace(in.Alias), strings.TrimSpace(in.Address), in.Lat, in.Lng))
+		stop := domain.NewDestination(stopID, strings.TrimSpace(in.Alias), strings.TrimSpace(in.Address), in.Lat, in.Lng)
+		if in.After != nil {
+			return r.InsertStop(stop, *in.After)
+		}
+		if r.Settings.AutoOptimize {
+			u.survey(ctx, r, stop)
+		}
+		return r.AddStop(stop)
 	})
 }
 
@@ -169,8 +212,8 @@ func (u *Routes) MakeStart(ctx context.Context, id string, stopID int64) (domain
 	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.MakeStart(stopID) })
 }
 
-func (u *Routes) SetVisitStatus(ctx context.Context, id string, stopID int64, status string) (domain.Route, error) {
-	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.SetVisitStatus(stopID, status) })
+func (u *Routes) SetVisitStatus(ctx context.Context, id string, stopID int64, report domain.Report) (domain.Route, error) {
+	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.SetVisitStatus(stopID, report) })
 }
 
 func (u *Routes) AddNote(ctx context.Context, id string, stopID int64, text string) (domain.Route, error) {
@@ -194,14 +237,25 @@ func (u *Routes) MoveStop(ctx context.Context, id string, stopID int64, targetID
 			locked[key] = r
 		}
 		source, target := locked[id], locked[targetID]
+		beforeSource, beforeTarget := snapshot(source), snapshot(target)
+		if target.Settings.AutoOptimize {
+			for _, d := range source.Destinations {
+				if d.ID == stopID {
+					u.survey(ctx, &target, d)
+				}
+			}
+		}
 		if err := source.MoveStopTo(stopID, &target); err != nil {
 			return err
 		}
-		changed = []domain.Route{source, target}
-		if err := tx.Save(source); err != nil {
+		if err := u.save(ctx, tx, beforeSource, &source); err != nil {
 			return err
 		}
-		return tx.Save(target)
+		if err := u.save(ctx, tx, beforeTarget, &target); err != nil {
+			return err
+		}
+		changed = []domain.Route{source, target}
+		return nil
 	})
 	return changed, err
 }
@@ -221,7 +275,7 @@ func (u *Routes) Delete(ctx context.Context, id string) error {
 	return u.repo.Atomic(ctx, func(tx Tx) error { return u.remove(tx, id) })
 }
 
-func (u *Routes) duplicate(tx Tx, id string) (domain.Route, error) {
+func (u *Routes) duplicate(ctx context.Context, tx Tx, id string) (domain.Route, error) {
 	source, err := tx.ForUpdate(id)
 	if err != nil {
 		return domain.Route{}, err
@@ -237,12 +291,14 @@ func (u *Routes) duplicate(tx Tx, id string) (domain.Route, error) {
 			return domain.Route{}, err
 		}
 	}
+	u.settle(ctx, &copied)
+	copied.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: "Copied from " + source.Name}}
 	return copied, tx.Insert(copied)
 }
 
 func (u *Routes) Duplicate(ctx context.Context, id string) (route domain.Route, err error) {
 	err = u.repo.Atomic(ctx, func(tx Tx) error {
-		route, err = u.duplicate(tx, id)
+		route, err = u.duplicate(ctx, tx, id)
 		return err
 	})
 	return route, err
@@ -257,6 +313,9 @@ const (
 	BulkRemove    BulkAction = "remove"
 	BulkOptimize  BulkAction = "optimize"
 	BulkReverse   BulkAction = "reverse"
+	BulkMerge     BulkAction = "merge"
+	BulkUnlink    BulkAction = "unlink"
+	BulkRefresh   BulkAction = "refresh"
 )
 
 type Skipped struct{ ID, Reason string }
@@ -268,12 +327,15 @@ type BulkResult struct {
 }
 
 // Bulk applies one action to many routes. A route protected by a rule, or already gone,
-// is reported as skipped; any other failure cancels the whole action.
+// is reported as skipped; any other failure cancels the whole action. Merging is all or nothing.
 func (u *Routes) Bulk(ctx context.Context, action BulkAction, ids []string, edit domain.Edit) (result BulkResult, err error) {
+	if action == BulkMerge {
+		return u.merge(ctx, ids)
+	}
 	err = u.repo.Atomic(ctx, func(tx Tx) error {
 		result = BulkResult{}
 		for _, id := range ids {
-			err := u.bulkOne(tx, action, id, edit, &result)
+			err := u.bulkOne(ctx, tx, action, id, edit, &result)
 			var rule domain.RuleError
 			var missing domain.NotFoundError
 			switch {
@@ -288,7 +350,7 @@ func (u *Routes) Bulk(ctx context.Context, action BulkAction, ids []string, edit
 	return result, err
 }
 
-func (u *Routes) bulkOne(tx Tx, action BulkAction, id string, edit domain.Edit, result *BulkResult) error {
+func (u *Routes) bulkOne(ctx context.Context, tx Tx, action BulkAction, id string, edit domain.Edit, result *BulkResult) error {
 	switch action {
 	case BulkRemove:
 		if err := u.remove(tx, id); err != nil {
@@ -296,7 +358,7 @@ func (u *Routes) bulkOne(tx Tx, action BulkAction, id string, edit domain.Edit, 
 		}
 		result.Removed = append(result.Removed, id)
 	case BulkDuplicate:
-		copied, err := u.duplicate(tx, id)
+		copied, err := u.duplicate(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -306,20 +368,31 @@ func (u *Routes) bulkOne(tx Tx, action BulkAction, id string, edit domain.Edit, 
 		if err != nil {
 			return err
 		}
+		before := snapshot(r)
 		switch action {
 		case BulkDispatch:
 			err = r.Dispatch(u.today())
+		case BulkUnlink:
+			err = r.Unlink()
+		case BulkRefresh:
+			// Asked for again from the router: the map may have been rebuilt.
+			r.Roads = nil
+			u.survey(ctx, &r)
 		case BulkOptimize:
+			u.survey(ctx, &r)
 			err = r.Reoptimize()
 		case BulkReverse:
 			err = r.Reverse()
 		default:
+			if edit.Settings != nil {
+				u.survey(ctx, &r)
+			}
 			err = r.Apply(edit)
 		}
 		if err != nil {
 			return err
 		}
-		if err := tx.Save(r); err != nil {
+		if err := u.save(ctx, tx, before, &r); err != nil {
 			return err
 		}
 		result.Routes = append(result.Routes, r)

@@ -149,8 +149,18 @@ func (h handler) GetSchedule(w http.ResponseWriter, r *http.Request, id RouteId)
 	}
 	writeJSON(w, http.StatusOK, Schedule{
 		Arrivals: s.Arrivals, Departures: s.Departures, Waits: s.Waits, Service: s.Service, Late: s.Late,
+		Breaks: s.Breaks, BreakMin: s.BreakMin,
 		DistanceKm: s.DistanceKm, TravelMin: s.TravelMin, ServiceMin: s.ServiceMin, WaitMin: s.WaitMin, DurationMin: s.DurationMin,
 	})
+}
+
+func (h handler) GetGeometry(w http.ResponseWriter, r *http.Request, id RouteId) {
+	points, err := h.routes.Geometry(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, geometryOut(points))
 }
 
 func (h handler) DuplicateRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
@@ -189,7 +199,7 @@ func (h handler) OptimizeRoute(w http.ResponseWriter, r *http.Request, id RouteI
 
 func (h handler) AddStop(w http.ResponseWriter, r *http.Request, id RouteId) {
 	if body, ok := decode[NewStop](w, r); ok {
-		route, err := h.routes.AddStop(r.Context(), id, usecase.NewStop{Alias: body.Alias, Address: body.Address, Lat: body.Lat, Lng: body.Lng})
+		route, err := h.routes.AddStop(r.Context(), id, usecase.NewStop{Alias: body.Alias, Address: body.Address, Lat: body.Lat, Lng: body.Lng, After: body.After})
 		respond(w, http.StatusCreated, route, err)
 	}
 }
@@ -240,7 +250,9 @@ func (h handler) MoveStop(w http.ResponseWriter, r *http.Request, id RouteId, st
 
 func (h handler) SetVisitStatus(w http.ResponseWriter, r *http.Request, id RouteId, stopID StopId) {
 	if body, ok := decode[SetVisitStatusJSONBody](w, r); ok {
-		route, err := h.routes.SetVisitStatus(r.Context(), id, stopID, string(body.Status))
+		route, err := h.routes.SetVisitStatus(r.Context(), id, stopID, domain.Report{
+			Status: string(body.Status), Arrived: clockIn(body.ArrivedAt), Departed: clockIn(body.DepartedAt),
+		})
 		respond(w, http.StatusOK, route, err)
 	}
 }

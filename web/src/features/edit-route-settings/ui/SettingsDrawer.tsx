@@ -9,9 +9,16 @@ import { Button, Select, Toggle, inputClass } from '@/shared/ui'
 const SECTIONS: Record<string, string[]> = {
   General: ['Route Name', 'Assign User and Vehicle', 'Facility'],
   Schedule: ['Start Time', 'Service Time'],
-  Optimization: ['Enable Optimization', 'Round Trip', 'Lock Last Destination', 'Travel Mode', 'Distance Unit', 'Slowdown'],
+  Optimization: ['Enable Optimization', 'Route End', 'Travel Mode', 'Distance Unit', 'Slowdown'],
   Restrictions: ['Directions', 'Avoid Highways', 'Avoid Tolls', 'U-turns', 'Left Turns', 'Right Turns'],
 }
+/** Where a route finishes, as the two settings say it. */
+const ENDS = {
+  any: { label: 'End route at any address', roundTrip: false, lockLast: false },
+  round: { label: 'End route at departure address (round trip)', roundTrip: true, lockLast: false },
+  last: { label: 'End route at last address', roundTrip: false, lockLast: true },
+}
+
 const TURNS = { uTurns: 'U-turns', leftTurns: 'Left Turns', rightTurns: 'Right Turns' }
 
 function Setting({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
@@ -51,6 +58,7 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
     </label>
   )
   const override = draft.settings.serviceOverrideSeconds
+  const end = draft.settings.roundTrip ? 'round' : draft.settings.lockLast ? 'last' : 'any'
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
 
   useEffect(() => {
@@ -137,11 +145,19 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
               <Setting title="Enable Optimization" hint="Reorder stops to meet time windows and shorten the route.">
                 <Toggle label="Enable Optimization" checked={draft.settings.autoOptimize} onChange={(v) => setting({ autoOptimize: v })} />
               </Setting>
-              <Setting title="Round Trip" hint="Return to the start after the last stop.">
-                <Toggle label="Round Trip" checked={draft.settings.roundTrip} onChange={(v) => setting({ roundTrip: v })} />
-              </Setting>
-              <Setting title="Lock Last Destination" hint="The last stop stays last.">
-                <Toggle label="Lock Last Destination" checked={draft.settings.lockLast} onChange={(v) => setting({ lockLast: v })} />
+              <Setting title="Route End" hint="Whether the route returns to the start, or keeps its last stop last.">
+                {(Object.keys(ENDS) as (keyof typeof ENDS)[]).map((key) => (
+                  <label key={key} className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="route-end"
+                      className="size-4 accent-brand-800"
+                      checked={end === key}
+                      onChange={() => setting({ roundTrip: ENDS[key].roundTrip, lockLast: ENDS[key].lockLast })}
+                    />
+                    {ENDS[key].label}
+                  </label>
+                ))}
               </Setting>
               <Setting title="Travel Mode" hint="Changes the estimated speed.">
                 {choice('Travel Mode', 'travelMode', { driving: 'Driving', walking: 'Walking', bicycling: 'Bicycling' })}
@@ -156,8 +172,8 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
             </section>
             <section id="settings-Restrictions" className="py-4">
               <h3 className="text-lg text-slate-900">Restrictions</h3>
-              <p className="text-xs text-amber-700">Saved only: these need a routing engine to take effect.</p>
-              <Setting title="Directions" hint="What driving directions favour.">
+              <p className="text-xs text-amber-700">Optimization follows Directions where the roads are known. The rest is only saved for now.</p>
+              <Setting title="Directions" hint="What optimization favours.">
                 {choice('Directions', 'directionsBias', { time: 'Time', distance: 'Distance', timeWithTraffic: 'Time with traffic' })}
               </Setting>
               <Setting title="Avoid Highways" hint="Keep off highways.">

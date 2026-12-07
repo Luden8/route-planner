@@ -1,1 +1,1 @@
-export { MetricColumnsDrawer, useHiddenMetrics } from './ui/MetricColumns'
+export { MetricColumnsDrawer, useMetricLayout } from './ui/MetricColumns'

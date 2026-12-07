@@ -1,8 +1,8 @@
 // Test data only: the application gets routes from the API. The Go seed produces the same
 // (server/internal/demo). Deterministic for a given "today".
-import { DRIVERS, FACILITIES, CONTRACTS, VEHICLES } from '@/shared/config'
+import { CONTRACTS, CREWS, CUSTOMERS, DRIVERS, FACILITIES, VEHICLES } from '@/shared/config'
 import { addDays } from '@/shared/lib'
-import { optimizeOrder } from './model/math'
+import { buildSchedule, optimizeOrder } from './model/math'
 import { DEFAULT_SETTINGS, type Destination, type Route, type RouteStatus, type StopType } from './model/types'
 
 const DEPOT = { lat: 29.7648, lng: -95.3604 }
@@ -45,6 +45,14 @@ export function createDestination(id: number, alias: string, address: string, la
     cube: 10,
     pieces: 1,
     weight: 10,
+    serviceType: id % 2 === 0 ? 'Residential' : 'Retail',
+    serviceCode: `Code ${tail}`,
+    customerName: `Customer ${tail}`,
+    phone: `+1 713 555 ${tail}`,
+    email: `customer${tail}@example.com`,
+    custom: [],
+    arrivedAt: null,
+    departedAt: null,
   }
 }
 
@@ -59,6 +67,20 @@ function withVisit(d: Destination, reported: boolean, date: string): Destination
       : d.id % 29 === 0 ? [{ from: 480, to: 600 }, { from: 780, to: 1020 }]
       : [],
     notes: d.id % 19 === 0 ? [{ id: 1, text: 'Call the customer before arrival', createdAt: `${addDays(date, -1)}T12:00:00Z` }] : [],
+  }
+}
+
+/** When the driver came and left, a few minutes off the plan. */
+function withTimes(route: Route): Route {
+  const plan = buildSchedule(route)
+  const clamp = (v: number) => Math.min(Math.max(v, 0), 24 * 60 - 1)
+  return {
+    ...route,
+    destinations: route.destinations.map((d, i) => {
+      if (d.isDepot || (d.visitStatus !== 'done' && d.visitStatus !== 'failed')) return d
+      const arrivedAt = clamp(plan.arrivals[i] + (d.id % 7) - 3)
+      return { ...d, arrivedAt, departedAt: clamp(arrivedAt + Math.max(1, Math.round(plan.service[i]) + (d.id % 5) - 2)) }
+    }),
   }
 }
 
@@ -97,7 +119,7 @@ export function createMockRoutes(today: string, total = 25): Route[] {
       )
       const visitedUpTo = status === 'completed' ? ordered.length : status === 'planned' ? 0 : 3 + Math.floor(next() * 4)
       const unassigned = status === 'planned' && i > 0
-      routes.push({
+      routes.push(withTimes({
         id: `r${number}`,
         name: `Last Mile Optimized Route ${String(number).padStart(4, '0')}`,
         date,
@@ -107,12 +129,18 @@ export function createMockRoutes(today: string, total = 25): Route[] {
         vehicle: unassigned ? null : VEHICLES[(number + i) % VEHICLES.length],
         facility: FACILITIES[number % FACILITIES.length],
         contract: CONTRACTS[number % CONTRACTS.length],
+        customer: CUSTOMERS[number % CUSTOMERS.length],
+        crew: unassigned ? null : CREWS[number % CREWS.length],
+        equipment: number % 3 === 0 ? ['Liftgate'] : [],
+        custom: [],
+        breaks: number % 5 === 0 ? [{ from: 720, minutes: 30 }] : [],
+        share: null,
         status,
         dispatchedAt: status === 'planned' ? null : addDays(date, -1),
         locked: status !== 'planned',
         settings: { ...DEFAULT_SETTINGS },
         destinations: ordered.map((d, k) => (d.isDepot ? d : withVisit(d, k < visitedUpTo, date))),
-      })
+      }))
     }
   }
   return routes.reverse()

@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toISODate } from '@/shared/lib'
 import { Button } from '@/shared/ui'
-import { api, type NewStop, type RoutePatch, type StopPatch } from '../api/routeApi'
+import { api, type NewStop, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
-import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute } from './rules'
+import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
 import type { Route, RouteStatus, VisitStatus } from './types'
 
 interface Store {
@@ -32,7 +32,16 @@ interface Store {
   addStop: (id: string, stop: NewStop) => Promise<number | null>
   editStop: (id: string, stopId: number, patch: StopPatch) => void
   removeStops: (id: string, stopIds: number[]) => void
-  setVisitStatus: (id: string, stopId: number, status: VisitStatus) => void
+  setVisitStatus: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) => void
+  /** Moves the stops of the other routes into the first one. Resolves to its id. */
+  merge: (ids: string[]) => Promise<string | null>
+  /** Stops the routes from being reordered on their own. */
+  unlink: (ids: string[]) => void
+  /** Asks the road server about the routes again. */
+  refreshRoads: (ids: string[]) => void
+  repeat: (id: string, everyDays: number, times: number) => void
+  share: (id: string) => void
+  unshare: (id: string) => void
   addNote: (id: string, stopId: number, text: string) => void
   removeNote: (id: string, stopId: number, noteId: number) => void
 }
@@ -151,11 +160,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       editStop: (id: string, stopId: number, patch: StopPatch) =>
         one(
           id,
-          (r) => applyEdit(r, { destinations: r.destinations.map((d) => (d.id === stopId ? { ...d, ...patch } : d)) }),
+          (r) => {
+            const next = applyEdit(r, {
+              destinations: r.destinations.map((d) => (d.id === stopId ? { ...d, ...patch, custom: mergeFields(d.custom, patch.custom ?? []) } : d)),
+            })
+            // The known roads lead to the old place.
+            const moved = next !== r && (patch.lat !== undefined || patch.lng !== undefined)
+            return moved ? { ...next, roads: next.roads?.filter((leg) => leg.from !== stopId && leg.to !== stopId) } : next
+          },
           () => api.editStop(id, stopId, patch),
         ),
-      setVisitStatus: (id: string, stopId: number, status: VisitStatus) =>
-        one(id, (r) => applyVisitStatus(r, stopId, status), () => api.setVisitStatus(id, stopId, status)),
+      setVisitStatus: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) =>
+        one(id, (r) => applyVisitStatus(r, stopId, status, times), () => api.setVisitStatus(id, stopId, status, times)),
+      merge: async (ids: string[]) => {
+        const result = await send(
+          () => api.bulk('merge', ids),
+          (done) => {
+            const gone = new Set(done.removed)
+            set((all) => all.filter((r) => !gone.has(r.id)))
+            replace(done.routes)
+          },
+        )
+        return result?.routes[0]?.id ?? null
+      },
+      unlink: (ids: string[]) => void send(() => api.bulk('unlink', ids), (result) => replace(result.routes)),
+      refreshRoads: (ids: string[]) => void send(() => api.bulk('refresh', ids), (result) => replace(result.routes)),
+      repeat: (id: string, everyDays: number, times: number) =>
+        void send(() => api.repeat(id, everyDays, times), (copies) => set((all) => [...copies, ...all])),
+      share: (id: string) => void send(() => api.share(id), (r) => replace([r])),
+      unshare: (id: string) => void send(() => api.unshare(id), (r) => replace([r])),
       addNote: (id: string, stopId: number, text: string) => void send(() => api.addNote(id, stopId, text), (r) => replace([r])),
       removeNote: (id: string, stopId: number, noteId: number) => void send(() => api.removeNote(id, stopId, noteId), (r) => replace([r])),
       removeStops: (id: string, stopIds: number[]) =>

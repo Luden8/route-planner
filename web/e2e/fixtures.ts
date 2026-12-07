@@ -7,6 +7,9 @@ export type { Route }
 export { expect }
 
 const EMPTY_STYLE = { version: 8, sources: {}, layers: [] }
+/** One transparent pixel, standing in for an aerial photo. */
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
 
 /** `errors` collects what the page logged; a test that provokes one empties it after checking. */
 export const test = base.extend<{ errors: string[] }>({
@@ -17,6 +20,7 @@ export const test = base.extend<{ errors: string[] }>({
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
     await page.route('https://tiles.openfreemap.org/**', (route) => route.fulfill({ json: EMPTY_STYLE }))
+    await page.route('https://basemap.nationalmap.gov/**', (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from(PIXEL, 'base64') }))
     await use(page)
     expect(errors, 'errors on the page').toEqual([])
   },
@@ -98,7 +102,11 @@ export function backdoor(request: APIRequestContext, route: Route) {
       const stopIds = [current[0].id, ...aliases.map((a) => current.find((d) => d.alias === a)!.id)]
       return ok<Route>(await request.put(`${url}/stops/order`, { data: { stopIds } }))
     },
-    visit: async (alias: string, status: string) => ok<Route>(await request.put(`${stop(alias)}/visit`, { data: { status } })),
+    visit: async (alias: string, status: string, times: { arrivedAt?: number; departedAt?: number } = {}) =>
+      ok<Route>(await request.put(`${stop(alias)}/visit`, { data: { status, ...times } })),
+    stop: async (alias: string, data: object) => ok<Route>(await request.patch(stop(alias), { data })),
+    track: async (points: { second: number; lat: number; lng: number; speedKmh: number }[]) =>
+      ok<void>(await request.post(`${url}/tracking`, { data: { points } })),
     windows: async (alias: string, ...windows: [number, number][]) =>
       ok<Route>(await request.patch(stop(alias), { data: { timeWindows: windows.map(([from, to]) => ({ from, to })) } })),
     note: async (alias: string, text: string) => ok<Route>(await request.post(`${stop(alias)}/notes`, { data: { text } })),

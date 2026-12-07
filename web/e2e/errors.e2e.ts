@@ -1,5 +1,5 @@
 // UC-31: failures and refusals.
-import { backdoor, expect, makeRoute, openEditor, openList, openStop, stopRow, test, visit } from './fixtures'
+import { backdoor, expect, makeRoute, openEditor, openStop, stopRow, test, visit } from './fixtures'
 
 test('UC-31.1 a refused change shows the reason and the data is read again', async ({ page, request, errors }) => {
   const route = await makeRoute(request, { stops: 1 })
@@ -56,27 +56,4 @@ test('UC-31.5 without map tiles there is a message and the pins stay', async ({ 
   await expect(page.getByText('Map tiles could not be loaded.')).toBeVisible()
   await expect(page.locator('.maplibregl-marker')).toHaveCount(2)
   errors.length = 0
-})
-
-test('UC-31.6 menu items that do nothing yet are disabled and say so', async ({ page, request }) => {
-  const route = await makeRoute(request, { stops: 1 })
-  const stub = async (name: string) => {
-    const item = page.getByRole('button', { name, exact: true })
-    await expect(item).toBeDisabled()
-    await expect(item).toHaveAttribute('title', 'Not implemented yet')
-  }
-  await openEditor(page, route)
-  for (const [menu, ...items] of [['File', 'Share'], ['Edit', 'Assign Crew'], ['Insert', 'Break'], ['Route', 'Refresh Directions'], ['Operations', 'Dynamic Insert']]) {
-    await page.getByRole('button', { name: menu, exact: true }).click()
-    for (const item of items) await stub(item)
-    await page.keyboard.press('Escape')
-  }
-
-  await openList(page, route.name)
-  await page.getByRole('button', { name: `Actions for ${route.name}` }).click()
-  for (const item of ['Create Recurring Schedule', 'View Manifest', 'Share']) await stub(item)
-  await page.keyboard.press('Escape')
-  await page.getByRole('checkbox', { name: `Select ${route.name}` }).check()
-  await page.getByRole('button', { name: 'Bulk Actions' }).click()
-  for (const item of ['Merge Selected Routes', 'Compare Selected Routes']) await stub(item)
 })

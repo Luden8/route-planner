@@ -1,12 +1,15 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Destination, Route, RouteStatus, VisitStatus } from '../model/types'
+import type { Destination, Fix, Insertion, Route, RouteEvent, RouteStatus, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
-export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'>
-export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'lat' | 'lng' | 'visitStatus' | 'notes'>>
-export type BulkAction = 'update' | 'dispatch' | 'duplicate' | 'remove' | 'optimize' | 'reverse'
+/** `after` puts the stop right after another one and keeps the order. */
+export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> & { after?: number }
+export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'visitStatus' | 'notes' | 'arrivedAt' | 'departedAt'>>
+/** Absent keeps a reported time, null clears it. */
+export type VisitTimes = Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>>
+export type BulkAction = 'update' | 'dispatch' | 'duplicate' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'unlink' | 'refresh'
 
 export interface BulkResult {
   routes: Route[]
@@ -18,6 +21,7 @@ const at = (id: string) => `/routes/${encodeURIComponent(id)}`
 
 export const api = {
   list: () => request<Route[]>('GET', '/routes'),
+  geometry: (id: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `${at(id)}/geometry`),
   create: (name: string, date: string, startMinutes: number) => request<Route>('POST', '/routes', { name, date, startMinutes }),
   bulk: (action: BulkAction, ids: string[], patch?: RoutePatch) => request<BulkResult>('POST', '/routes/bulk', { action, ids, patch }),
   update: (id: string, patch: RoutePatch) => request<Route>('PATCH', at(id), patch),
@@ -31,7 +35,14 @@ export const api = {
   removeStops: (id: string, stopIds: number[]) => request<Route>('POST', `${at(id)}/stops/remove`, { stopIds }),
   duplicateStop: (id: string, stopId: number) => request<Route>('POST', `${at(id)}/stops/${stopId}/duplicate`),
   makeStart: (id: string, stopId: number) => request<Route>('POST', `${at(id)}/stops/${stopId}/start`),
-  setVisitStatus: (id: string, stopId: number, status: VisitStatus) => request<Route>('PUT', `${at(id)}/stops/${stopId}/visit`, { status }),
+  setVisitStatus: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) => request<Route>('PUT', `${at(id)}/stops/${stopId}/visit`, { status, ...times }),
+  events: (id: string) => request<RouteEvent[]>('GET', `${at(id)}/events`),
+  tracking: (id: string) => request<{ points: Fix[] }>('GET', `${at(id)}/tracking`),
+  share: (id: string) => request<Route>('POST', `${at(id)}/share`),
+  unshare: (id: string) => request<Route>('DELETE', `${at(id)}/share`),
+  shared: (token: string) => request<Route>('GET', `/shared/${encodeURIComponent(token)}`),
+  repeat: (id: string, everyDays: number, times: number) => request<Route[]>('POST', `${at(id)}/repeat`, { everyDays, times }),
+  insertions: (date: string, lat: number, lng: number) => request<Insertion[]>('POST', '/insertions', { date, lat, lng }),
   addNote: (id: string, stopId: number, text: string) => request<Route>('POST', `${at(id)}/stops/${stopId}/notes`, { text }),
   removeNote: (id: string, stopId: number, noteId: number) => request<Route>('DELETE', `${at(id)}/stops/${stopId}/notes/${noteId}`),
   moveStop: (id: string, stopId: number, routeId: string) => request<Route[]>('POST', `${at(id)}/stops/${stopId}/move`, { routeId }),

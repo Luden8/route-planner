@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { scheduleOf, useStore, type Route } from '@/entities/route'
 import { InsertDestinationDialog } from '@/features/add-destination'
-import { MetricColumnsDrawer, useHiddenMetrics } from '@/features/choose-metrics'
+import { MetricColumnsDrawer, useMetricLayout } from '@/features/choose-metrics'
 import { useDestinationActions } from '@/features/destination-actions'
+import { DynamicInsertDialog } from '@/features/dynamic-insert'
 import { DestinationPanel } from '@/features/edit-destination'
 import { SettingsDrawer } from '@/features/edit-route-settings'
 import { RouteDialog, type DialogState } from '@/features/manage-routes'
@@ -12,7 +13,7 @@ import { useOrderHistory } from '@/features/reorder-destinations'
 import { formatDuration, openRoute } from '@/shared/lib'
 import { RouteHeader } from '@/widgets/route-header'
 import { RouteInfoPanel } from '@/widgets/route-info'
-import { MapControls, RouteMap, type MapHandle } from '@/widgets/route-map'
+import { MapControls, NO_TRACKING, RouteMap, type MapHandle } from '@/widgets/route-map'
 import { RoutePropertiesPanel } from '@/widgets/route-properties'
 import { StopList } from '@/widgets/stop-list'
 
@@ -39,13 +40,18 @@ function Editor({ route }: { route: Route }) {
   const [panel, setPanel] = useState<Panel>(null)
   const [infoOpen, setInfoOpen] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
-  const [hiddenMetrics, setHiddenMetrics] = useHiddenMetrics()
+  const [metricLayout, setMetricLayout] = useMetricLayout()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [picking, setPicking] = useState(false)
+  /** What the next point picked on the map is for. */
+  const [picking, setPicking] = useState<'here' | 'dynamic' | null>(null)
+  const [wanted, setWanted] = useState<{ lat: number; lng: number } | null>(null)
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null)
   const [removing, setRemoving] = useState<number[] | null>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [showList, setShowList] = useState(true)
+  const [tracking, setTracking] = useState(NO_TRACKING)
+  /** The stop last dragged to a new place, and where it was. */
+  const [relocated, setRelocated] = useState<{ id: number; alias: string; lat: number; lng: number } | null>(null)
   const map = useRef<MapHandle>(null)
   const schedule = useMemo(() => scheduleOf(route), [route])
   const history = useOrderHistory(route)
@@ -54,7 +60,8 @@ function Editor({ route }: { route: Route }) {
   const selected = route.destinations.find((d) => d.id === selectedId)
   const at = selected ? route.destinations.indexOf(selected) : -1
   const selectStop = (stopId: number) => setPanel({ kind: 'stop', id: stopId })
-  const pickingNow = picking && !route.locked
+  // Another route may take the address even when this one is locked.
+  const pickingNow = picking === 'dynamic' || (picking === 'here' && !route.locked)
   const reorder = (action: () => void) => {
     history.record()
     action()
@@ -75,7 +82,8 @@ function Editor({ route }: { route: Route }) {
         onProperties={() => setPanel({ kind: 'properties' })}
         onFit={() => map.current?.fit()}
         onOpenSettings={() => setSettingsOpen(true)}
-        onPickDestination={() => setPicking(true)}
+        onPickDestination={() => setPicking('here')}
+        onDynamicInsert={() => setPicking('dynamic')}
         onOptimize={() => reorder(() => store.optimize(route.id))}
         onReverse={() => reorder(() => store.reverseStops(route.id))}
         onDialog={setDialog}
@@ -114,7 +122,7 @@ function Editor({ route }: { route: Route }) {
             readOnly={route.locked}
             onClose={() => setPanel(null)}
             onChange={(patch) => store.editStop(route.id, selected.id, patch)}
-            onStatus={(status) => store.setVisitStatus(route.id, selected.id, status)}
+            onStatus={(status, times) => store.setVisitStatus(route.id, selected.id, status, times)}
             onAddNote={(text) => store.addNote(route.id, selected.id, text)}
             onRemoveNote={(noteId) => store.removeNote(route.id, selected.id, noteId)}
           />
@@ -124,17 +132,41 @@ function Editor({ route }: { route: Route }) {
         <div className="relative min-w-0 flex-1">
           <RouteMap
             ref={map}
-            destinations={route.destinations}
-            roundTrip={route.settings.roundTrip}
+            route={route}
             selectedId={selectedId}
             picking={pickingNow}
+            tracking={tracking}
+            onResequence={move}
+            onRelocate={(stopId, to) => {
+              const stop = route.destinations.find((d) => d.id === stopId)
+              if (!stop) return
+              setRelocated({ id: stop.id, alias: stop.alias, lat: stop.lat, lng: stop.lng })
+              store.editStop(route.id, stopId, to)
+            }}
             onSelect={selectStop}
             onPick={(picked) => {
-              setPicking(false)
-              setPoint(picked)
+              if (picking === 'dynamic') setWanted(picked)
+              else setPoint(picked)
+              setPicking(null)
             }}
           />
-          <MapControls map={map} picking={pickingNow} onCancelPick={() => setPicking(false)} onOpenSettings={() => setSettingsOpen(true)} history={history} />
+          <MapControls map={map} picking={pickingNow} onCancelPick={() => setPicking(null)} onOpenSettings={() => setSettingsOpen(true)} history={history} tracking={tracking} onTracking={setTracking} />
+          {relocated && (
+            <div role="status" className="absolute top-3 left-16 flex items-center gap-3 rounded-md bg-white px-3 py-2 shadow-lg">
+              “{relocated.alias}” moved
+              <button
+                type="button"
+                className="font-semibold text-brand-600 hover:underline"
+                onClick={() => {
+                  store.editStop(route.id, relocated.id, { lat: relocated.lat, lng: relocated.lng })
+                  setRelocated(null)
+                }}
+              >
+                Undo
+              </button>
+              <button type="button" aria-label="Dismiss" onClick={() => setRelocated(null)}><X className="size-4" /></button>
+            </div>
+          )}
           <button
             type="button"
             aria-label="Toggle route info"
@@ -146,15 +178,23 @@ function Editor({ route }: { route: Route }) {
           </button>
         </div>
 
-        {infoOpen && <RouteInfoPanel route={route} hiddenMetrics={hiddenMetrics} onChooseColumns={() => setColumnsOpen(true)} onClose={() => setInfoOpen(false)} />}
+        {infoOpen && <RouteInfoPanel route={route} layout={metricLayout} onChooseColumns={() => setColumnsOpen(true)} onClose={() => setInfoOpen(false)} />}
       </div>
 
       {destinationActions.layer}
-      {columnsOpen && <MetricColumnsDrawer hidden={hiddenMetrics} onApply={setHiddenMetrics} onClose={() => setColumnsOpen(false)} />}
+      {columnsOpen && <MetricColumnsDrawer layout={metricLayout} onApply={setMetricLayout} onClose={() => setColumnsOpen(false)} />}
       {settingsOpen && <SettingsDrawer route={route} onClose={() => setSettingsOpen(false)} onSave={(patch) => store.update(route.id, patch)} />}
       {dialog && <RouteDialog state={dialog} onClose={() => setDialog(null)} onCreated={openRoute} onRemoved={() => {}} />}
       {point && (
         <InsertDestinationDialog routeId={route.id} point={point} index={route.destinations.length} onClose={() => setPoint(null)} onAdded={selectStop} />
+      )}
+      {wanted && (
+        <DynamicInsertDialog
+          date={route.date}
+          point={wanted}
+          onClose={() => setWanted(null)}
+          onAdded={(routeId, stopId) => (routeId === route.id ? selectStop(stopId) : openRoute(routeId))}
+        />
       )}
       {removing && (
         <RemoveDestinationsDialog

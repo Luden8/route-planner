@@ -50,7 +50,13 @@ type Edit struct {
 	Vehicle      Assignment
 	Facility     Assignment
 	Contract     Assignment
-	Settings     *Settings
+	Customer     Assignment
+	Crew         Assignment
+	Equipment    *[]string
+	// Custom sets the named fields and leaves the others; an empty value removes one.
+	Custom   []Field
+	Breaks   *[]Break
+	Settings *Settings
 }
 
 func (r *Route) Apply(e Edit) error {
@@ -65,6 +71,21 @@ func (r *Route) Apply(e Edit) error {
 			return RuleError("A dispatched route needs a vehicle")
 		}
 	}
+	// Checked first: a refused edit changes nothing.
+	custom, err := mergeFields(r.Custom, e.Custom)
+	if err != nil {
+		return err
+	}
+	if e.Breaks != nil {
+		if err := checkBreaks(*e.Breaks); err != nil {
+			return err
+		}
+		r.Breaks = sortedBreaks(*e.Breaks)
+	}
+	r.Custom = custom
+	set(&r.Equipment, e.Equipment)
+	e.Customer.apply(&r.Customer)
+	e.Crew.apply(&r.Crew)
 	if e.Name != nil {
 		r.Name = strings.TrimSpace(*e.Name)
 	}
@@ -122,7 +143,7 @@ func (r *Route) SetStatus(status string) {
 	for i := range r.Destinations {
 		switch d := &r.Destinations[i]; {
 		case status == Planned || d.IsDepot:
-			d.VisitStatus = Pending
+			d.VisitStatus, d.ArrivedAt, d.DepartedAt = Pending, nil, nil
 		case !d.Reported():
 			d.VisitStatus = Done
 		}
@@ -144,11 +165,31 @@ func (r Route) Copy(id, createdAt string) Route {
 	r.DispatchedAt = nil
 	r.Locked = false
 	r.Destinations = slices.Clone(r.Destinations)
+	// The legs name the stops of the original, which the copy does not share.
+	r.Roads = nil
+	r.Share, r.Events = "", nil
 	r.SetStatus(Planned)
 	for i := range r.Destinations {
 		r.Destinations[i].Notes = []Note{}
 	}
 	return r
+}
+
+// Public is what the holder of a link may see: where and when, not who pays, whom to call
+// or what was noted. Fields are listed, so that a new one stays private until added here.
+func (r Route) Public() Route {
+	out := Route{
+		ID: r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, Status: r.Status,
+		Settings: r.Settings, Roads: r.Roads, Breaks: r.Breaks, Equipment: []string{}, Custom: []Field{},
+	}
+	for _, d := range r.Destinations {
+		out.Destinations = append(out.Destinations, Destination{
+			ID: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
+			StopType: d.StopType, VisitStatus: d.VisitStatus, TimeWindows: d.TimeWindows,
+			ServiceSeconds: d.ServiceSeconds, Notes: []Note{}, Custom: []Field{},
+		})
+	}
+	return out
 }
 
 // StopEdit changes stop data. Position, order, visit status and notes are not editable here.
@@ -158,6 +199,10 @@ type StopEdit struct {
 	TrackingNumber, OrderNo, InvoiceNo, Reference *string
 	Revenue, Cost, Cube, Pieces, Weight           *float64
 	TimeWindows                                   *[]TimeWindow
+	ServiceType, ServiceCode                      *string
+	CustomerName, Phone, Email                    *string
+	Custom                                        []Field
+	Lat, Lng                                      *float64
 }
 
 func set[T any](field *T, value *T) {
@@ -188,6 +233,26 @@ func (r *Route) EditStop(id int64, e StopEdit) error {
 			return err
 		}
 	}
+	custom, err := mergeFields(d.Custom, e.Custom)
+	if err != nil {
+		return err
+	}
+	moved := (e.Lat != nil && *e.Lat != d.Lat) || (e.Lng != nil && *e.Lng != d.Lng)
+	if moved && d.Reported() {
+		return RuleError("A reported destination cannot be relocated")
+	}
+	if moved {
+		set(&d.Lat, e.Lat)
+		set(&d.Lng, e.Lng)
+		// The known roads lead to the old place.
+		r.Roads = slices.DeleteFunc(slices.Clone(r.Roads), func(leg Leg) bool { return leg.From == id || leg.To == id })
+	}
+	d.Custom = custom
+	set(&d.ServiceType, e.ServiceType)
+	set(&d.ServiceCode, e.ServiceCode)
+	set(&d.CustomerName, e.CustomerName)
+	set(&d.Phone, e.Phone)
+	set(&d.Email, e.Email)
 	set(&d.TimeWindows, e.TimeWindows)
 	set(&d.Alias, e.Alias)
 	set(&d.Address, e.Address)
@@ -309,6 +374,7 @@ func (r *Route) DuplicateStop(id, newID int64) error {
 	}
 	copied := r.Destinations[i]
 	copied.ID, copied.VisitStatus, copied.Notes = newID, Pending, []Note{}
+	copied.ArrivedAt, copied.DepartedAt = nil, nil
 	at := min(max(i+1, firstMovable(r.Destinations)), movableEnd(r.Destinations, r.Settings.LockLast))
 	r.Destinations = slices.Insert(slices.Clone(r.Destinations), at, copied)
 	r.reopen()

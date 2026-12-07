@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"routeplanner/internal/adapter/httpapi"
+	"routeplanner/internal/adapter/osrm"
 	"routeplanner/internal/adapter/postgres"
 	"routeplanner/internal/demo"
+	"routeplanner/internal/domain"
 	"routeplanner/internal/usecase"
 )
 
@@ -44,16 +46,36 @@ func run() error {
 	}
 	defer repo.Close()
 
-	routes := usecase.NewRoutes(repo, time.Now, demo.Depot())
+	// Road distances; scripts/roads.sh starts the server. Without it they are estimated.
+	roads := osrm.New(cmp.Or(os.Getenv("ROUTER_URL"), "http://127.0.0.1:54380"))
+	routes := usecase.NewRoutes(repo, time.Now, demo.Depot(), roads)
+	var demoRoutes []domain.Route
 	if seed > 0 {
-		seeded, err := routes.Seed(ctx, demo.Seed(time.Now().Format(time.DateOnly), seed))
+		data := demo.Seed(time.Now().Format(time.DateOnly), seed)
+		demo.AddHistory(data)
+		seeded, err := routes.Seed(ctx, data)
 		if err != nil {
 			return err
 		}
 		if seeded {
 			slog.Info("seeded demo data", "routes", seed)
+			demoRoutes = data
 		}
 	}
+
+	go func() {
+		filled, err := routes.FillRoads(ctx)
+		switch {
+		case err != nil:
+			slog.Warn("no road data, distances are estimated", "error", err)
+		case filled > 0:
+			slog.Info("added road data", "routes", filled)
+		}
+		// After the roads, so that the demo drivers keep to the streets.
+		if err := addDemoTracks(ctx, routes, demoRoutes); err != nil && ctx.Err() == nil {
+			slog.Warn("demo tracks", "error", err)
+		}
+	}()
 
 	handler, err := httpapi.NewHandler(routes)
 	if err != nil {
@@ -69,6 +91,26 @@ func run() error {
 	slog.Info("listening", "addr", addr)
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
+	}
+	return nil
+}
+
+// addDemoTracks invents where the drivers of the demo routes have been.
+func addDemoTracks(ctx context.Context, routes *usecase.Routes, data []domain.Route) error {
+	for _, r := range data {
+		if r.Status == domain.Planned {
+			continue
+		}
+		line, err := routes.Geometry(ctx, r.ID)
+		if errors.Is(err, domain.ErrNoRoute) {
+			continue // removed in the meantime
+		}
+		if err != nil {
+			return err
+		}
+		if err := routes.AddTrack(ctx, r.ID, demo.Track(r, line)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

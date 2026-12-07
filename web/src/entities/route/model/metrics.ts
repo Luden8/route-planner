@@ -1,5 +1,5 @@
-// Planned and actual figures. There is no telemetry: "actual" is the estimate for the part of
-// the route that is already visited.
+// Planned and actual figures. "Actual" covers the part of the route that is already visited:
+// the reported times where there are any, the estimate for the rest.
 import { firstMovableIndex, isReported, scheduleOf } from './math'
 import type { Destination, Route } from './types'
 
@@ -9,7 +9,10 @@ export interface Totals {
   travelMin: number
   serviceMin: number
   waitMin: number
+  breakMin: number
   durationMin: number
+  /** Stops that carry an order number. */
+  orders: number
   pieces: number
   weight: number
   cube: number
@@ -33,7 +36,9 @@ function totalsOfPart(route: Route, counts: (d: Destination) => boolean = () => 
     travelMin: schedule.travelMin,
     serviceMin: schedule.serviceMin,
     waitMin: schedule.waitMin,
+    breakMin: schedule.breakMin,
     durationMin: schedule.durationMin,
+    orders: stops.filter((d) => d.orderNo).length,
     pieces: 0,
     weight: 0,
     cube: 0,
@@ -54,9 +59,17 @@ function actualTotals(route: Route): Totals {
     settings: { ...route.settings, roundTrip: route.settings.roundTrip && driven === route.destinations.length },
   }
   const totals = totalsOfPart(part, (d) => d.visitStatus === 'done')
-  const { service } = scheduleOf(part)
-  const skipped = part.destinations.reduce((sum, d, i) => sum + (d.visitStatus === 'skipped' ? service[i] : 0), 0)
-  return { ...totals, serviceMin: totals.serviceMin - skipped, durationMin: totals.durationMin - skipped }
+  const { service, arrivals, departures } = scheduleOf(part)
+  // How much longer or shorter than planned, from the times that were reported.
+  let travel = 0
+  let onSite = 0
+  part.destinations.forEach((d, i) => {
+    if (d.visitStatus === 'skipped') onSite -= service[i]
+    else if (d.arrivedAt !== null && d.departedAt !== null) onSite += d.departedAt - d.arrivedAt - service[i]
+    const left = part.destinations[i - 1]?.departedAt ?? null
+    if (left !== null && d.arrivedAt !== null) travel += Math.max(0, d.arrivedAt - left) - (arrivals[i] - departures[i - 1])
+  })
+  return { ...totals, travelMin: totals.travelMin + travel, serviceMin: totals.serviceMin + onSite, durationMin: totals.durationMin + travel + onSite }
 }
 
 const cache = new WeakMap<Route, PlanAndActual>()
@@ -70,7 +83,7 @@ export function metricsOf(route: Route): PlanAndActual {
 }
 
 export function sumMetrics(routes: Route[]): PlanAndActual {
-  const zero = (): Totals => ({ destinations: 0, distanceKm: 0, travelMin: 0, serviceMin: 0, waitMin: 0, durationMin: 0, pieces: 0, weight: 0, cube: 0, revenue: 0, cost: 0 })
+  const zero = (): Totals => ({ destinations: 0, distanceKm: 0, travelMin: 0, serviceMin: 0, waitMin: 0, breakMin: 0, durationMin: 0, orders: 0, pieces: 0, weight: 0, cube: 0, revenue: 0, cost: 0 })
   const sum: PlanAndActual = { planned: zero(), actual: zero() }
   for (const route of routes) {
     const one = metricsOf(route)
@@ -114,12 +127,14 @@ export const METRIC_SECTIONS: { title: string; rows: MetricRow[] }[] = [
       { key: 'travel', label: 'Travel', value: (t) => t.travelMin, format: hours },
       { key: 'service', label: 'Service', value: (t) => t.serviceMin, format: hours },
       { key: 'wait', label: 'Wait', value: (t) => t.waitMin, format: hours },
+      { key: 'break', label: 'Break', value: (t) => t.breakMin, format: hours },
       { key: 'total', label: 'Total', value: (t) => t.durationMin, format: hours },
     ],
   },
   {
     title: 'Dimensional & Financial',
     rows: [
+      { key: 'orders', label: 'Orders', value: (t) => t.orders },
       { key: 'pieces', label: 'Pieces', value: (t) => t.pieces },
       { key: 'weight', label: 'Weight', value: (t) => t.weight },
       { key: 'cube', label: 'Cube', value: (t) => t.cube },
@@ -135,5 +150,18 @@ export const METRIC_SECTIONS: { title: string; rows: MetricRow[] }[] = [
     ],
   },
 ]
+
+/** Which rows are shown and in what order. */
+export interface MetricLayout {
+  hidden: string[]
+  /** Section titles and row keys in the chosen order; what is not listed keeps its place after them. */
+  order: string[]
+}
+
+/** The sections and their rows in the chosen order. */
+export function arrangeMetrics(order: string[]): typeof METRIC_SECTIONS {
+  const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length)
+  return METRIC_SECTIONS.map((s) => ({ ...s, rows: [...s.rows].sort((a, b) => at(a.key) - at(b.key)) })).sort((a, b) => at(a.title) - at(b.title))
+}
 
 export const formatMetric = (row: MetricRow, totals: Totals, unit: Unit) => (row.format ?? count)(row.value(totals, unit), unit)

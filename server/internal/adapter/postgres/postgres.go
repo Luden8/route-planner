@@ -16,7 +16,11 @@ import (
 const schema = `
 CREATE TABLE IF NOT EXISTS routes (id text PRIMARY KEY, doc jsonb NOT NULL);
 CREATE SEQUENCE IF NOT EXISTS route_ids;
-CREATE SEQUENCE IF NOT EXISTS stop_ids;`
+CREATE SEQUENCE IF NOT EXISTS stop_ids;
+CREATE TABLE IF NOT EXISTS tracks (
+	route_id text NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
+	second int NOT NULL, lat float8 NOT NULL, lng float8 NOT NULL, speed float8 NOT NULL);
+CREATE INDEX IF NOT EXISTS tracks_route ON tracks (route_id, second);`
 
 type Repository struct{ pool *pgxpool.Pool }
 
@@ -64,6 +68,27 @@ func scan(row pgx.Row) (domain.Route, error) {
 
 func (p *Repository) Get(ctx context.Context, id string) (domain.Route, error) {
 	return scan(p.pool.QueryRow(ctx, `SELECT doc FROM routes WHERE id = $1`, id))
+}
+
+func (p *Repository) Shared(ctx context.Context, token string) (domain.Route, error) {
+	return scan(p.pool.QueryRow(ctx, `SELECT doc FROM routes WHERE doc->>'share' = $1`, token))
+}
+
+func (p *Repository) Track(ctx context.Context, id string) ([]domain.Fix, error) {
+	rows, err := p.pool.Query(ctx, `SELECT second, lat, lng, speed FROM tracks WHERE route_id = $1 ORDER BY second`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[domain.Fix])
+}
+
+func (p *Repository) AddTrack(ctx context.Context, id string, fixes []domain.Fix) error {
+	_, err := p.pool.CopyFrom(ctx, pgx.Identifier{"tracks"}, []string{"route_id", "second", "lat", "lng", "speed"},
+		pgx.CopyFromSlice(len(fixes), func(i int) ([]any, error) {
+			f := fixes[i]
+			return []any{id, f.Second, f.Lat, f.Lng, f.SpeedKmh}, nil
+		}))
+	return err
 }
 
 func (p *Repository) Atomic(ctx context.Context, fn func(usecase.Tx) error) error {

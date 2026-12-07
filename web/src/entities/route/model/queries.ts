@@ -15,6 +15,25 @@ export const visitCount = (r: Route, status: 'done' | 'failed' | 'skipped') =>
 /** Stops that the plan reaches after their last time window has closed. */
 export const lateCount = (r: Route) => scheduleOf(r).late.filter(Boolean).length
 
+/**
+ * Per destination: visited out of turn, that is before an earlier one was dealt with,
+ * going by the missing outcome or the reported arrival times.
+ */
+export function outOfSequence(route: Route): boolean[] {
+  let skippedOver = false
+  let latest = -1
+  return route.destinations.map((d) => {
+    if (d.isDepot) return false
+    if (d.visitStatus === 'pending') {
+      skippedOver = true
+      return false
+    }
+    const early = d.arrivedAt !== null && d.arrivedAt < latest
+    if (d.arrivedAt !== null) latest = Math.max(latest, d.arrivedAt)
+    return skippedOver || early
+  })
+}
+
 export function exceptionOf(route: Route, today: string): string | null {
   if (route.status === 'completed') return null
   if (route.date < today) return 'Overdue'

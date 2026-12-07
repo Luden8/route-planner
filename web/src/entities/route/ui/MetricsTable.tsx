@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react'
-import { METRIC_SECTIONS, formatMetric, type MetricRow, type PlanAndActual } from '../model/metrics'
+import { arrangeMetrics, formatMetric, type MetricLayout, type MetricRow, type PlanAndActual } from '../model/metrics'
 
 const share = (row: MetricRow, m: PlanAndActual, unit: 'km' | 'mi') => {
   // A ratio of two densities says nothing.
@@ -11,7 +11,7 @@ const share = (row: MetricRow, m: PlanAndActual, unit: 'km' | 'mi') => {
 const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_2.5rem] items-center gap-1.5 px-4 whitespace-nowrap'
 
 /** Planned against actual, in collapsible sections. */
-export function MetricsTable({ metrics, unit, hidden }: { metrics: PlanAndActual; unit: 'km' | 'mi'; hidden: string[] }) {
+export function MetricsTable({ metrics, unit, layout }: { metrics: PlanAndActual; unit: 'km' | 'mi'; layout: MetricLayout }) {
   return (
     <div role="table" aria-label="Plan and actual" className="text-sm">
       <div role="row" className={`${COLUMNS} border-b border-slate-200 py-2 font-medium text-slate-900`}>
@@ -20,8 +20,8 @@ export function MetricsTable({ metrics, unit, hidden }: { metrics: PlanAndActual
         <span role="columnheader" className="text-right">Actual</span>
         <span role="columnheader" className="text-right">%</span>
       </div>
-      {METRIC_SECTIONS.map((section) => {
-        const rows = section.rows.filter((r) => !hidden.includes(r.key))
+      {arrangeMetrics(layout.order).map((section) => {
+        const rows = section.rows.filter((r) => !layout.hidden.includes(r.key))
         if (rows.length === 0) return null
         return (
           <details key={section.title} open className="group">

@@ -25,6 +25,13 @@ export function formatTime(minutes: number): string {
   return `${String(h % 12 || 12).padStart(2, '0')}:${m} ${h < 12 ? 'AM' : 'PM'}`
 }
 
+/** "29.76, -95.36" as a point, or null when it is not one. */
+export function parsePoint(text: string): { lat: number; lng: number } | null {
+  const parts = text.split(',').map((part) => part.trim())
+  const [lat, lng] = parts.map(Number)
+  return parts.length === 2 && parts.every(Boolean) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null
+}
+
 export function formatDuration(minutes: number): string {
   const total = Math.round(minutes)
   return `${Math.floor(total / 60)}h ${String(total % 60).padStart(2, '0')}m`

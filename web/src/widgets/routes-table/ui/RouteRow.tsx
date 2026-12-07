@@ -4,7 +4,7 @@ import { LOCKED, Status, dispatchBlocker, exceptionOf, lateCount, progressOf, sc
 import { useRouteMenu, type DialogState } from '@/features/manage-routes'
 import { formatDate, formatDuration, formatTime, openRoute, routeHref } from '@/shared/lib'
 import { Bar, Button, Menu, cx } from '@/shared/ui'
-import { LEADING, SHOWN, TRAILING } from '../model/columns'
+import { LEADING, SHOWN, TRAILING, type Column } from '../model/columns'
 import type { SortKey } from '../model/table'
 import { ROW_HEIGHT, column } from './GroupRows'
 
@@ -12,7 +12,7 @@ export function RouteRow({ route: r, number, index, columns, selected, showExcep
   route: Route
   number: number
   index: number
-  columns: { key: SortKey; width: number }[]
+  columns: Column[]
   selected: boolean
   showException: boolean
   onToggle: () => void
@@ -47,6 +47,7 @@ export function RouteRow({ route: r, number, index, columns, selected, showExcep
     destinations: () => stopCount(r),
     facility: () => r.facility ?? '–',
     contract: () => r.contract ?? '–',
+    customer: () => r.customer ?? '–',
     distance: () => `${scheduleOf(r).distanceKm.toFixed(1)} km`,
     duration: () => formatDuration(scheduleOf(r).durationMin),
     failed: () => visitCount(r, 'failed'),
@@ -85,7 +86,7 @@ export function RouteRow({ route: r, number, index, columns, selected, showExcep
         </span>
       </div>
       {columns.map((c) => (
-        <div role="cell" key={c.key} style={column(c.width)} className="truncate px-2">{cell[c.key]()}</div>
+        <div role="cell" key={c.key} style={column(c.width, c.fixed)} className="truncate px-2">{cell[c.key]()}</div>
       ))}
       <div role="cell" style={column(TRAILING)} className="px-2">
         {r.dispatchedAt ? (

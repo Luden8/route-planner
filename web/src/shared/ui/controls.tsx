@@ -102,7 +102,7 @@ export function Popover({
 
 export type MenuEntry =
   | 'separator'
-  | { label: string; icon?: ReactNode; onSelect?: () => void; checked?: boolean; disabled?: boolean; hint?: string }
+  | { label: string; icon?: ReactNode; onSelect: () => void; checked?: boolean; disabled?: boolean; hint?: string }
 
 export function MenuList({ items, close }: { items: MenuEntry[]; close: () => void }) {
   return (
@@ -114,11 +114,11 @@ export function MenuList({ items, close }: { items: MenuEntry[]; close: () => vo
           <button
             key={item.label}
             type="button"
-            disabled={item.disabled || !item.onSelect}
-            title={item.onSelect ? item.hint : 'Not implemented yet'}
+            disabled={item.disabled}
+            title={item.hint}
             onClick={() => {
               close()
-              item.onSelect?.()
+              item.onSelect()
             }}
             className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent"
           >

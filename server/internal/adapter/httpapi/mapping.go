@@ -26,6 +26,41 @@ func assignment(n nullable.Nullable[string]) domain.Assignment {
 	return domain.Assignment{Set: true, Value: &v}
 }
 
+func clockOut(v *int) nullable.Nullable[int] {
+	if v == nil {
+		return nullable.NewNullNullable[int]()
+	}
+	return nullable.NewNullableWithValue(*v)
+}
+
+func clockIn(n nullable.Nullable[int]) domain.Clock {
+	if !n.IsSpecified() {
+		return domain.Clock{}
+	}
+	if n.IsNull() {
+		return domain.Clock{Set: true}
+	}
+	v := n.MustGet()
+	return domain.Clock{Set: true, Value: &v}
+}
+
+func fieldsOut(fields []domain.Field) []Field {
+	out := make([]Field, len(fields))
+	for i, f := range fields {
+		out[i] = Field(f)
+	}
+	return out
+}
+
+func fieldsIn(fields *[]Field) (out []domain.Field) {
+	if fields != nil {
+		for _, f := range *fields {
+			out = append(out, domain.Field(f))
+		}
+	}
+	return out
+}
+
 func destinationOut(d domain.Destination) Destination {
 	windows := make([]TimeWindow, len(d.TimeWindows))
 	for i, w := range d.TimeWindows {
@@ -41,6 +76,8 @@ func destinationOut(d domain.Destination) Destination {
 		StopType: StopType(d.StopType), ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
+		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
+		Custom: fieldsOut(d.Custom), ArrivedAt: clockOut(d.ArrivedAt), DepartedAt: clockOut(d.DepartedAt),
 	}
 }
 
@@ -66,13 +103,38 @@ func settingsIn(s Settings) domain.Settings {
 	}
 }
 
+func geometryOut(points []domain.Point) (out Geometry) {
+	for _, p := range points {
+		out.Points = append(out.Points, struct {
+			Lat float64 `json:"lat"`
+			Lng float64 `json:"lng"`
+		}{p.Lat, p.Lng})
+	}
+	return out
+}
+
 func routeOut(r domain.Route) Route {
 	stops := make([]Destination, len(r.Destinations))
 	for i, d := range r.Destinations {
 		stops[i] = destinationOut(d)
 	}
+	roads := make([]Leg, len(r.Roads))
+	for i, leg := range r.Roads {
+		roads[i] = Leg{From: leg.From, To: leg.To, Km: leg.Km, Min: leg.Min}
+	}
+	breaks := make([]Break, len(r.Breaks))
+	for i, b := range r.Breaks {
+		breaks[i] = Break(b)
+	}
+	var share *string
+	if r.Share != "" {
+		share = &r.Share
+	}
 	return Route{
-		Id: r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
+		Customer: nullableOf(r.Customer), Crew: nullableOf(r.Crew), Equipment: append([]string{}, r.Equipment...),
+		Custom: fieldsOut(r.Custom), Breaks: breaks, Share: nullableOf(share),
+		Roads: roads,
+		Id:    r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
 		Driver: nullableOf(r.Driver), Vehicle: nullableOf(r.Vehicle),
 		Facility: nullableOf(r.Facility), Contract: nullableOf(r.Contract),
 		Status: RouteStatus(r.Status), DispatchedAt: nullableOf(r.DispatchedAt), Locked: r.Locked,
@@ -93,6 +155,16 @@ func editIn(p RoutePatch) domain.Edit {
 		Name: p.Name, Date: p.Date, StartMinutes: p.StartMinutes,
 		Driver: assignment(p.Driver), Vehicle: assignment(p.Vehicle),
 		Facility: assignment(p.Facility), Contract: assignment(p.Contract),
+	}
+	e.Customer, e.Crew = assignment(p.Customer), assignment(p.Crew)
+	e.Equipment = p.Equipment
+	e.Custom = fieldsIn(p.Custom)
+	if p.Breaks != nil {
+		list := make([]domain.Break, len(*p.Breaks))
+		for i, b := range *p.Breaks {
+			list[i] = domain.Break(b)
+		}
+		e.Breaks = &list
 	}
 	if p.Settings != nil {
 		s := settingsIn(*p.Settings)
@@ -116,6 +188,8 @@ func stopEditIn(p StopPatch) domain.StopEdit {
 		ServiceSeconds: p.ServiceSeconds, Priority: p.Priority,
 		TrackingNumber: p.TrackingNumber, OrderNo: p.OrderNo, InvoiceNo: p.InvoiceNo, Reference: p.ReferenceNo,
 		Revenue: p.Revenue, Cost: p.Cost, Cube: p.Cube, Pieces: p.Pieces, Weight: p.Weight,
+		ServiceType: p.ServiceType, ServiceCode: p.ServiceCode, CustomerName: p.CustomerName, Phone: p.Phone, Email: p.Email,
+		Custom: fieldsIn(p.Custom), Lat: p.Lat, Lng: p.Lng,
 	}
 }
 

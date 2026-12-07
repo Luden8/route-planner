@@ -4,10 +4,10 @@ import { LOCKED, dispatchBlocker, reverseBlocker, useStore, type Route, type Rou
 import { StatusMenu } from '@/features/change-route-status'
 import { DeleteRouteDialog, exportRoute, type DialogState } from '@/features/manage-routes'
 import { CONTRACTS, DRIVERS, FACILITIES, TIME_ZONE, VEHICLES } from '@/shared/config'
-import { formatDate, formatTime, openRouteList, timeZoneName } from '@/shared/lib'
+import { formatDate, formatTime, openManifest, openRouteList, timeZoneName } from '@/shared/lib'
 import { Button, Menu } from '@/shared/ui'
 
-export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggleInfo, onProperties, onFit, onOpenSettings, onPickDestination, onOptimize, onReverse, onDialog }: {
+export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggleInfo, onProperties, onFit, onOpenSettings, onPickDestination, onDynamicInsert, onOptimize, onReverse, onDialog }: {
   route: Route
   listShown: boolean
   infoShown: boolean
@@ -17,6 +17,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
   onFit: () => void
   onOpenSettings: () => void
   onPickDestination: () => void
+  onDynamicInsert: () => void
   onOptimize: () => void
   onReverse: () => void
   onDialog: (dialog: DialogState) => void
@@ -78,15 +79,17 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
               { label: 'Duplicate Route', onSelect: () => { store.duplicate([route.id]); openRouteList() } },
               { label: 'Print', onSelect: () => window.print() },
               { label: 'Export CSV', onSelect: () => exportRoute(route) },
-              { label: 'Share' },
+              { label: 'View Manifest', onSelect: () => openManifest([route.id]) },
+              { label: 'Share', onSelect: ask('share') },
             ]} />
             <Menu caret={false} label="Edit" items={[
               { label: 'Open Route Settings', onSelect: onOpenSettings },
               { label: 'Assign User', onSelect: ask('driver'), ...lock },
-              { label: 'Assign Crew' },
+              { label: 'Assign Crew', onSelect: ask('crew'), ...lock },
               { label: 'Assign Vehicle', onSelect: ask('vehicle'), ...lock },
               { label: 'Assign Facility', onSelect: ask('facility'), ...lock },
               { label: 'Assign Contract', onSelect: ask('contract'), ...lock },
+              { label: 'Assign Customer', onSelect: ask('customer'), ...lock },
               { label: 'Reschedule', onSelect: ask('schedule'), ...lock },
               'separator',
               { label: locked ? 'Unlock Route' : 'Lock Route', onSelect: () => store.setLocked(route.id, !locked) },
@@ -100,14 +103,14 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
             ]} />
             <Menu caret={false} label="Insert" items={[
               { label: 'Destination (pick on map)', onSelect: onPickDestination, ...lock },
-              { label: 'Break' },
+              { label: 'Break', onSelect: ask('breaks'), ...lock },
             ]} />
             <Menu caret={false} label="Route" items={[
               { label: 'Re-Optimize', onSelect: onOptimize, ...lock },
               { label: 'Reverse Route', onSelect: onReverse, disabled: !!reversal, hint: reversal ?? undefined },
-              { label: 'Refresh Directions' },
+              { label: 'Refresh Directions', onSelect: () => store.refreshRoads([route.id]) },
             ]} />
-            <Menu caret={false} label="Operations" items={[dispatchAction, { label: 'Dynamic Insert' }]} />
+            <Menu caret={false} label="Operations" items={[dispatchAction, { label: 'Dynamic Insert', onSelect: onDynamicInsert }]} />
           </nav>
         </div>
 

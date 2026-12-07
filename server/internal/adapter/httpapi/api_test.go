@@ -67,7 +67,7 @@ func (c client) do(method, path, body string, wantStatus int) map[string]any {
 }
 
 func scenario(t *testing.T, repo usecase.Repository) {
-	routes := usecase.NewRoutes(repo, func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }, demo.Depot())
+	routes := usecase.NewRoutes(repo, func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }, demo.Depot(), nil)
 	if _, err := routes.Seed(context.Background(), demo.Seed("2026-12-07", 25)); err != nil {
 		t.Fatal(err)
 	}
@@ -175,6 +175,63 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	}
 	c.do("POST", "/routes/bulk", `{"action":"update","ids":["r1"]}`, 400)
 	c.do("PUT", id+"/lock", `{"locked":false}`, 200)
+
+	// Details: own fields merge, breaks and times are kept, history and track are separate.
+	c.do("PATCH", id, `{"customer":"Customer 0001","crew":"Crew 0001","equipment":["Ladder"],"custom":[{"name":"Gate","value":"4"}],"breaks":[{"from":720,"minutes":30}]}`, 200)
+	merged := c.do("PATCH", id, `{"custom":[{"name":"Floor","value":"2"}]}`, 200)
+	if len(merged["custom"].([]any)) != 2 || merged["crew"] != "Crew 0001" || len(merged["breaks"].([]any)) != 1 {
+		t.Fatalf("details: %v %v %v", merged["custom"], merged["crew"], merged["breaks"])
+	}
+	c.do("PATCH", id, `{"breaks":[{"from":720,"minutes":0}]}`, 400)
+	c.do("PATCH", visited, `{"customerName":"Ann","serviceType":"Retail","lat":29.9,"custom":[{"name":"Door","value":"B"}]}`, 409)
+	c.do("PUT", visited+"/visit", `{"status":"pending"}`, 200)
+	c.do("PATCH", visited, `{"customerName":"Ann","serviceType":"Retail","lat":29.9,"custom":[{"name":"Door","value":"B"}]}`, 200)
+	c.do("PUT", visited+"/visit", `{"status":"done","arrivedAt":700,"departedAt":690}`, 409)
+	c.do("PUT", visited+"/visit", `{"status":"done","arrivedAt":700,"departedAt":710}`, 200)
+	c.do("PUT", visited+"/visit", `{"status":"pending"}`, 200)
+	c.do("GET", id+"/events", "", 200)
+	c.do("POST", id+"/tracking", `{"points":[{"second":36000,"lat":29.8,"lng":-95.4,"speedKmh":40}]}`, 204)
+	if track := c.do("GET", id+"/tracking", "", 200); len(track["points"].([]any)) != 1 {
+		t.Fatalf("track: %v", track)
+	}
+	c.do("GET", "/routes/nope/tracking", "", 404)
+	c.do("POST", "/routes/nope/tracking", `{"points":[]}`, 404)
+
+	// A public link works until it is removed.
+	token := c.do("POST", id+"/share", "", 200)["share"].(string)
+	public := c.do("GET", "/shared/"+token, "", 200)
+	for _, d := range public["destinations"].([]any) {
+		stop := d.(map[string]any)
+		for _, private := range []string{"customerName", "phone", "email", "orderNo", "invoiceNo", "revenue", "cost"} {
+			if v := stop[private]; v != "" && v != float64(0) {
+				t.Fatalf("the public link gives away %s: %v", private, v)
+			}
+		}
+		if len(stop["notes"].([]any))+len(stop["custom"].([]any)) > 0 {
+			t.Fatal("the public link gives away notes or own fields")
+		}
+	}
+	if public["driver"] != nil || public["share"] != nil || len(public["custom"].([]any)) > 0 {
+		t.Fatalf("the public link gives away route details: %v", public)
+	}
+	c.do("DELETE", id+"/share", "", 200)
+	c.do("GET", "/shared/"+token, "", 404)
+
+	c.do("POST", id+"/repeat", `{"everyDays":7,"times":2}`, 201)
+	c.do("POST", id+"/repeat", `{"everyDays":0,"times":2}`, 400)
+	c.do("POST", "/insertions", `{"date":"2026-12-08","lat":29.8,"lng":-95.4}`, 200)
+	first := c.do("POST", "/routes", `{"name":"Merge 1","date":"2026-12-09","startMinutes":540}`, 201)["id"].(string)
+	second := c.do("POST", "/routes", `{"name":"Merge 2","date":"2026-12-09","startMinutes":540}`, 201)["id"].(string)
+	c.do("POST", "/routes/"+second+"/stops", `{"alias":"M","address":"N","lat":29.82,"lng":-95.42}`, 201)
+	c.do("POST", "/routes/bulk", `{"action":"unlink","ids":["`+first+`"]}`, 200)
+	c.do("POST", "/routes/bulk", `{"action":"refresh","ids":["`+first+`"]}`, 200)
+	c.do("POST", "/routes/bulk", `{"action":"merge","ids":["`+first+`"]}`, 409)
+	together := c.do("POST", "/routes/bulk", `{"action":"merge","ids":["`+first+`","`+second+`"]}`, 200)
+	if kept := together["routes"].([]any)[0].(map[string]any); len(kept["destinations"].([]any)) != 2 {
+		t.Fatalf("merged: %v", kept)
+	}
+	c.do("GET", "/routes/"+second, "", 404)
+
 	c.do("DELETE", id, "", 204)
 	c.do("GET", id, "", 404)
 }

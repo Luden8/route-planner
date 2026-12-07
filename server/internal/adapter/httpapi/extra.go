@@ -1,0 +1,95 @@
+// History, tracking, public links, repeating and finding a place for a new stop.
+package httpapi
+
+import (
+	"net/http"
+
+	"routeplanner/internal/domain"
+)
+
+func (h handler) GetEvents(w http.ResponseWriter, r *http.Request, id RouteId) {
+	events, err := h.routes.Events(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]Event, len(events))
+	for i, e := range events {
+		out[i] = Event(e)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h handler) GetTracking(w http.ResponseWriter, r *http.Request, id RouteId) {
+	fixes, err := h.routes.Track(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	points := make([]map[string]any, len(fixes))
+	for i, f := range fixes {
+		points[i] = map[string]any{"second": f.Second, "lat": f.Lat, "lng": f.Lng, "speedKmh": f.SpeedKmh}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"points": points})
+}
+
+func (h handler) AddTracking(w http.ResponseWriter, r *http.Request, id RouteId) {
+	body, ok := decode[Track](w, r)
+	if !ok {
+		return
+	}
+	fixes := make([]domain.Fix, len(body.Points))
+	for i, p := range body.Points {
+		fixes[i] = domain.Fix{Second: p.Second, Lat: p.Lat, Lng: p.Lng, SpeedKmh: p.SpeedKmh}
+	}
+	if err := h.routes.AddTrack(r.Context(), id, fixes); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h handler) ShareRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
+	route, err := h.routes.Share(r.Context(), id)
+	respond(w, http.StatusOK, route, err)
+}
+
+func (h handler) UnshareRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
+	route, err := h.routes.Unshare(r.Context(), id)
+	respond(w, http.StatusOK, route, err)
+}
+
+func (h handler) GetShared(w http.ResponseWriter, r *http.Request, token string) {
+	route, err := h.routes.Shared(r.Context(), token)
+	respond(w, http.StatusOK, route, err)
+}
+
+func (h handler) RepeatRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
+	body, ok := decode[RepeatRouteJSONBody](w, r)
+	if !ok {
+		return
+	}
+	copies, err := h.routes.Repeat(r.Context(), id, body.EveryDays, body.Times)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, routesOut(copies))
+}
+
+func (h handler) FindInsertions(w http.ResponseWriter, r *http.Request) {
+	body, ok := decode[FindInsertionsJSONBody](w, r)
+	if !ok {
+		return
+	}
+	found, err := h.routes.Insertions(r.Context(), body.Date, body.Lat, body.Lng)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]Insertion, len(found))
+	for i, f := range found {
+		out[i] = Insertion{RouteId: f.RouteID, After: f.After, ExtraKm: f.ExtraKm, ExtraMin: f.ExtraMin, Late: f.Late}
+	}
+	writeJSON(w, http.StatusOK, out)
+}

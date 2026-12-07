@@ -19,18 +19,43 @@ func distanceKm(a, b Destination) float64 {
 	return 2 * 6371 * math.Asin(math.Sqrt(h))
 }
 
+// way tells how far it is from one destination of the route to another and how long that takes:
+// by road where the router knows it, otherwise estimated from the straight line. The router
+// times cars only, so the other travel modes keep their average speed.
+func (r Route) way() func(from, to Destination) (km, min float64) {
+	known := make(map[[2]int64]Leg, len(r.Roads))
+	for _, leg := range r.Roads {
+		known[[2]int64{leg.From, leg.To}] = leg
+	}
+	pace := r.Settings.pace()
+	slowdown := 1 + float64(r.Settings.TravelSlowdown)/100
+	return func(from, to Destination) (float64, float64) {
+		leg, ok := known[[2]int64{from.ID, to.ID}]
+		switch {
+		case !ok:
+			km := distanceKm(from, to) * roadFactor
+			return km, km * pace
+		case r.Settings.TravelMode == "driving":
+			return leg.Km, leg.Min * slowdown
+		}
+		return leg.Km, leg.Km * pace
+	}
+}
+
 type Schedule struct {
 	// One item per destination. Times are minutes from midnight, the rest are durations in minutes.
 	Arrivals   []int
 	Departures []int
 	Waits      []float64 // until a time window opens
 	Service    []float64
-	Late       []bool // arrives after the last time window has closed
+	Late       []bool    // arrives after the last time window has closed
+	Breaks     []float64 // taken after the service, before leaving
 
 	DistanceKm  float64
 	TravelMin   float64
 	ServiceMin  float64
 	WaitMin     float64
+	BreakMin    float64
 	DurationMin float64
 }
 
@@ -59,15 +84,26 @@ func timing(clock float64, windows []TimeWindow) (wait float64, late bool) {
 	return 0, len(windows) > 0
 }
 
+// rest is how long the driver pauses before leaving at that time: every break that is due
+// and not yet taken. It also returns how many breaks are taken by then.
+func rest(clock float64, breaks []Break, taken int) (minutes float64, now int) {
+	for taken < len(breaks) && clock+minutes >= float64(breaks[taken].From) {
+		minutes += float64(breaks[taken].Minutes)
+		taken++
+	}
+	return minutes, taken
+}
+
 func BuildSchedule(r Route) Schedule {
-	s := Schedule{Arrivals: []int{}, Departures: []int{}, Waits: []float64{}, Service: []float64{}, Late: []bool{}}
-	pace := r.Settings.pace()
+	s := Schedule{Arrivals: []int{}, Departures: []int{}, Waits: []float64{}, Service: []float64{}, Late: []bool{}, Breaks: []float64{}}
+	taken := 0
+	way := r.way()
 	clock := float64(r.StartMinutes)
 	drive := func(from, to Destination) {
-		leg := distanceKm(from, to) * roadFactor
-		s.DistanceKm += leg
-		s.TravelMin += leg * pace
-		clock += leg * pace
+		km, min := way(from, to)
+		s.DistanceKm += km
+		s.TravelMin += min
+		clock += min
 	}
 	stops := r.Destinations
 	for i, stop := range stops {
@@ -83,13 +119,18 @@ func BuildSchedule(r Route) Schedule {
 		service := r.Settings.serviceMin(stop)
 		clock += service
 		s.Service = append(s.Service, service)
+		var pause float64
+		pause, taken = rest(clock, r.Breaks, taken)
+		clock += pause
+		s.Breaks = append(s.Breaks, pause)
+		s.BreakMin += pause
 		s.Departures = append(s.Departures, int(math.Round(clock)))
 		s.ServiceMin += service
 	}
 	if r.Settings.RoundTrip && len(stops) > 1 {
 		drive(stops[len(stops)-1], stops[0])
 	}
-	s.DurationMin = s.TravelMin + s.ServiceMin + s.WaitMin
+	s.DurationMin = s.TravelMin + s.ServiceMin + s.WaitMin + s.BreakMin
 	return s
 }
 
@@ -112,19 +153,26 @@ func movableEnd(stops []Destination, lockLast bool) int {
 	return len(stops)
 }
 
-func pathLength(path []Destination, end *Destination) float64 {
+type costFunc func(from, to Destination) float64
+
+func pathCost(path []Destination, end *Destination, cost costFunc) float64 {
 	total := 0.0
 	for i := 1; i < len(path); i++ {
-		total += distanceKm(path[i-1], path[i])
+		total += cost(path[i-1], path[i])
 	}
 	if end != nil {
-		total += distanceKm(path[len(path)-1], *end)
+		total += cost(path[len(path)-1], *end)
 	}
 	return total
 }
 
-// Optimize is nearest neighbour followed by 2-opt over the stops that are not fixed yet.
+// Optimize is shortest by straight line.
 func Optimize(stops []Destination, roundTrip, lockLast bool) []Destination {
+	return shortest(stops, roundTrip, lockLast, distanceKm)
+}
+
+// shortest is nearest neighbour followed by 2-opt over the stops that are not fixed yet.
+func shortest(stops []Destination, roundTrip, lockLast bool, cost costFunc) []Destination {
 	low := firstMovable(stops)
 	high := movableEnd(stops, lockLast)
 	if high-low < 2 {
@@ -145,7 +193,7 @@ func Optimize(stops []Destination, roundTrip, lockLast bool) []Destination {
 		from := path[len(path)-1]
 		best := 0
 		for i := 1; i < len(rest); i++ {
-			if distanceKm(from, rest[i]) < distanceKm(from, rest[best]) {
+			if cost(from, rest[i]) < cost(from, rest[best]) {
 				best = i
 			}
 		}
@@ -159,7 +207,7 @@ func Optimize(stops []Destination, roundTrip, lockLast bool) []Destination {
 			for j := i + 1; j < len(path); j++ {
 				candidate := slices.Clone(path)
 				slices.Reverse(candidate[i : j+1])
-				if pathLength(candidate, end)+1e-9 < pathLength(path, end) {
+				if pathCost(candidate, end, cost)+1e-9 < pathCost(path, end, cost) {
 					path = candidate
 					improved = true
 				}

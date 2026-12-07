@@ -1,4 +1,4 @@
-// Optimization with time windows. It has no counterpart in the web code: only the server runs it.
+// Optimization of a route. It has no counterpart in the web code: only the server runs it.
 package domain
 
 import (
@@ -7,15 +7,23 @@ import (
 	"slices"
 )
 
-// OptimizeRoute is Optimize, reordered further when time windows are involved: as few late
-// stops as possible, then as few minutes late, then the least time, then the shortest path.
+// OptimizeRoute takes the quickest order, or the shortest if the directions favour distance.
+// When time windows are involved it reorders further: as few late stops as possible, then as
+// few minutes late, then the least time, then the shortest path.
 func OptimizeRoute(r Route) []Destination {
-	shortest := Optimize(r.Destinations, r.Settings.RoundTrip, r.Settings.LockLast)
+	way := r.way()
+	plain := shortest(r.Destinations, r.Settings.RoundTrip, r.Settings.LockLast, func(from, to Destination) float64 {
+		km, min := way(from, to)
+		if r.Settings.DirectionsBias == "distance" {
+			return km
+		}
+		return min
+	})
 	low := firstMovable(r.Destinations)
 	high := movableEnd(r.Destinations, r.Settings.LockLast)
 	windowed := func(d Destination) bool { return len(d.TimeWindows) > 0 }
 	if high-low < 2 || !slices.ContainsFunc(r.Destinations[low:], windowed) {
-		return shortest
+		return plain
 	}
 
 	// The search works with positions in r.Destinations instead of copying the stops around.
@@ -24,11 +32,11 @@ func OptimizeRoute(r Route) []Destination {
 	for i, d := range r.Destinations {
 		at[d.ID], current[i] = i, i
 	}
-	byDistance := make([]int, len(shortest))
-	for i, d := range shortest {
-		byDistance[i] = at[d.ID]
+	first := make([]int, len(plain))
+	for i, d := range plain {
+		first[i] = at[d.ID]
 	}
-	byDeadline := slices.Clone(byDistance)
+	byDeadline := slices.Clone(first)
 	slices.SortStableFunc(byDeadline[low:high], func(a, b int) int {
 		return cmp.Compare(deadline(r.Destinations[a]), deadline(r.Destinations[b]))
 	})
@@ -36,7 +44,7 @@ func OptimizeRoute(r Route) []Destination {
 	// A local search only finds what is near its start, so it gets three of them. The current
 	// order is one: optimizing never makes more stops late than there were.
 	s := newSearch(r)
-	best, bestScore := s.improve(byDistance, low, high)
+	best, bestScore := s.improve(first, low, high)
 	for _, start := range [][]int{byDeadline, current} {
 		if order, score := s.improve(start, low, high); score.beats(bestScore) {
 			best, bestScore = order, score
@@ -77,19 +85,20 @@ func (a score) beats(b score) bool {
 // search holds what does not depend on the order, worked out once.
 type search struct {
 	route   Route
-	km      [][]float64 // by road, between any two destinations
+	km, min [][]float64 // from any destination to any other
 	service []float64
-	pace    float64
 }
 
 func newSearch(r Route) search {
-	s := search{route: r, pace: r.Settings.pace()}
+	s := search{route: r}
+	way := r.way()
 	for _, from := range r.Destinations {
-		row := make([]float64, len(r.Destinations))
+		km := make([]float64, len(r.Destinations))
+		min := make([]float64, len(r.Destinations))
 		for i, to := range r.Destinations {
-			row[i] = distanceKm(from, to) * roadFactor
+			km[i], min[i] = way(from, to)
 		}
-		s.km = append(s.km, row)
+		s.km, s.min = append(s.km, km), append(s.min, min)
 		s.service = append(s.service, r.Settings.serviceMin(from))
 	}
 	return s
@@ -101,8 +110,9 @@ func (s search) score(order []int) (out score) {
 	clock := start
 	drive := func(from, to int) {
 		out.distanceKm += s.km[from][to]
-		clock += s.km[from][to] * s.pace
+		clock += s.min[from][to]
 	}
+	taken := 0
 	for k, i := range order {
 		if k > 0 {
 			drive(order[k-1], i)
@@ -114,6 +124,9 @@ func (s search) score(order []int) (out score) {
 			out.lateMin += int(math.Round(clock)) - deadline(*stop)
 		}
 		clock += wait + s.service[i]
+		var pause float64
+		pause, taken = rest(clock, s.route.Breaks, taken)
+		clock += pause
 	}
 	if s.route.Settings.RoundTrip && len(order) > 1 {
 		drive(order[len(order)-1], order[0])

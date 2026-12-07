@@ -15,6 +15,7 @@ import (
 
 type state struct {
 	routes   map[string]domain.Route
+	tracks   map[string][]domain.Fix
 	lastID   int
 	lastStop int64
 }
@@ -26,11 +27,14 @@ type Repository struct {
 
 var _ usecase.Repository = (*Repository)(nil)
 
-func New() *Repository { return &Repository{state: state{routes: map[string]domain.Route{}}} }
+func New() *Repository {
+	return &Repository{state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}}}
+}
 
 // clone keeps callers from changing stored stops through a shared slice.
 func clone(r domain.Route) domain.Route {
 	r.Destinations = slices.Clone(r.Destinations)
+	r.Roads = slices.Clone(r.Roads)
 	return r
 }
 
@@ -61,12 +65,39 @@ func (m *Repository) Get(_ context.Context, id string) (domain.Route, error) {
 	return m.state.get(id)
 }
 
+func (m *Repository) Shared(_ context.Context, token string) (domain.Route, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.state.routes {
+		if r.Share == token {
+			return clone(r), nil
+		}
+	}
+	return domain.Route{}, domain.ErrNoRoute
+}
+
+func (m *Repository) Track(_ context.Context, id string) ([]domain.Fix, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]domain.Fix{}, m.state.tracks[id]...), nil
+}
+
+func (m *Repository) AddTrack(_ context.Context, id string, fixes []domain.Fix) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	track := append(slices.Clone(m.state.tracks[id]), fixes...)
+	slices.SortStableFunc(track, func(a, b domain.Fix) int { return cmp.Compare(a.Second, b.Second) })
+	m.state.tracks[id] = track
+	return nil
+}
+
 // Atomic works on a copy of the state and keeps it only on success.
 func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	draft := m.state
 	draft.routes = maps.Clone(m.state.routes)
+	draft.tracks = maps.Clone(m.state.tracks)
 	if err := fn(&tx{&draft}); err != nil {
 		return err
 	}
@@ -79,9 +110,13 @@ type tx struct{ *state }
 func (t *tx) ForUpdate(id string) (domain.Route, error) { return t.get(id) }
 func (t *tx) Insert(r domain.Route) error               { t.routes[r.ID] = clone(r); return nil }
 func (t *tx) Save(r domain.Route) error                 { return t.Insert(r) }
-func (t *tx) Delete(id string) error                    { delete(t.routes, id); return nil }
-func (t *tx) NewStopID() (int64, error)                 { t.lastStop++; return t.lastStop, nil }
-func (t *tx) Empty() (bool, error)                      { return len(t.routes) == 0, nil }
+func (t *tx) Delete(id string) error {
+	delete(t.routes, id)
+	delete(t.tracks, id)
+	return nil
+}
+func (t *tx) NewStopID() (int64, error) { t.lastStop++; return t.lastStop, nil }
+func (t *tx) Empty() (bool, error)      { return len(t.routes) == 0, nil }
 
 func (t *tx) NewRouteID() (string, error) {
 	t.lastID++

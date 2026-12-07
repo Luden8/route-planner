@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Field, MenuList, inputClass } from '@/shared/ui'
+import { Button, Field, MenuList, RangeCalendar, inputClass } from '@/shared/ui'
 import { DATE_FIELDS, DATE_PRESETS, type DateField, type DatePreset, type DateRange } from '../model/filters'
 
 export function DateMenu({ field, preset, custom, onField, onPick }: {
@@ -26,13 +26,16 @@ export function DateMenu({ field, preset, custom, onField, onPick }: {
           ]}
         />
       </div>
-      <div className="w-56 space-y-3 p-3">
+      <div className="space-y-3 p-3">
+        <RangeCalendar value={range} onChange={setRange} />
+        <div className="grid grid-cols-2 gap-2">
         <Field label="From">
           <input type="date" className={inputClass} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         </Field>
         <Field label="To">
           <input type="date" className={inputClass} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
         </Field>
+        </div>
         <Button variant="primary" disabled={!range.from || !range.to || range.from > range.to} onClick={() => onPick('custom', range)}>
           Apply
         </Button>

@@ -16,7 +16,7 @@ function Ring({ value }: { value: number }) {
 
 function Block({ title, value, hint, ring, rows }: { title: string; value: string; hint?: string; ring?: number; rows: [string, string, number][] }) {
   return (
-    <div className="flex flex-1 shrink-0 items-center gap-4 px-4 py-2">
+    <div className="flex flex-1 shrink-0 items-center gap-3 px-3 py-2">
       <div>
         <div className="font-medium whitespace-nowrap">{title}</div>
         <div className="flex items-center gap-2">
@@ -25,12 +25,12 @@ function Block({ title, value, hint, ring, rows }: { title: string; value: strin
         </div>
         {hint && <div className="text-xs whitespace-nowrap text-slate-500">{hint}</div>}
       </div>
-      <dl className="grid grid-cols-[auto_auto_auto] items-center gap-x-3 text-xs text-slate-500">
+      <dl className="grid grid-cols-[auto_auto_auto] items-center gap-x-2 text-xs text-slate-500">
         {rows.map(([label, text, share]) => (
           <div key={label} className="contents">
             <dt>{label}</dt>
             <dd className="text-right whitespace-nowrap">{text}</dd>
-            <dd><Bar value={share} color="bg-brand-800" className="w-14" /></dd>
+            <dd><Bar value={share} color="bg-brand-800" className="w-8" /></dd>
           </div>
         ))}
       </dl>
@@ -41,6 +41,11 @@ function Block({ title, value, hint, ring, rows }: { title: string; value: strin
 export function Metrics({ summary: s }: { summary: ReturnType<typeof summarize> }) {
   const completed = percent(s.byStatus.completed, s.total)
   const done = percent(s.visits.done, s.stops)
+  const delivered = percent(s.ordersDone, s.orders)
+  const time = (total: number, parts: { travelMin: number; serviceMin: number; waitMin: number; breakMin: number }): [string, string, number][] =>
+    ([['Travel', parts.travelMin], ['Service', parts.serviceMin], ['Wait', parts.waitMin], ['Breaks', parts.breakMin]] as const).map(
+      ([label, minutes]) => [label, `${hours(minutes)} hr`, percent(minutes, total)],
+    )
   // One line that scrolls sideways when narrow: wrapping would take the table's height.
   return (
     <div className="flex shrink-0 divide-x divide-slate-200 overflow-x-auto border-b border-slate-200">
@@ -57,16 +62,9 @@ export function Metrics({ summary: s }: { summary: ReturnType<typeof summarize> 
         hint={`${s.stops} in total`}
         rows={VISIT_STATUSES.map((k) => [VISIT_LABELS[k], String(s.visits[k]), percent(s.visits[k], s.stops)])}
       />
-      <Block
-        title="Planned Time"
-        value={`${hours(s.plannedMin)} hr`}
-        rows={[
-          ['Travel', `${hours(s.travelMin)} hr`, percent(s.travelMin, s.plannedMin)],
-          ['Service', `${hours(s.serviceMin)} hr`, percent(s.serviceMin, s.plannedMin)],
-          ['Wait', `${hours(s.waitMin)} hr`, percent(s.waitMin, s.plannedMin)],
-        ]}
-      />
-      <Block title="Actual Time" value={`${hours(s.actualMin)} hr`} hint={`${percent(s.actualMin, s.plannedMin)}% of planned (estimate)`} rows={[]} />
+      <Block title="Orders" value={`${delivered}%`} ring={delivered} hint={`${s.ordersDone} of ${s.orders}`} rows={[]} />
+      <Block title="Planned Time" value={`${hours(s.plannedMin)} hr`} rows={time(s.plannedMin, s)} />
+      <Block title="Actual Time" value={`${hours(s.actual.durationMin)} hr`} hint={`${percent(s.actual.durationMin, s.plannedMin)}% of planned`} rows={time(s.actual.durationMin, s.actual)} />
     </div>
   )
 }

@@ -28,6 +28,40 @@ type destinationDoc struct {
 	Cube           float64 `json:"cube"`
 	Pieces         float64 `json:"pieces"`
 	Weight         float64 `json:"weight"`
+
+	ServiceType  string     `json:"serviceType,omitempty"`
+	ServiceCode  string     `json:"serviceCode,omitempty"`
+	CustomerName string     `json:"customerName,omitempty"`
+	Phone        string     `json:"phone,omitempty"`
+	Email        string     `json:"email,omitempty"`
+	Custom       []fieldDoc `json:"custom,omitempty"`
+	ArrivedAt    *int       `json:"arrivedAt,omitempty"`
+	DepartedAt   *int       `json:"departedAt,omitempty"`
+}
+
+type fieldDoc struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+type breakDoc struct {
+	From    int `json:"from"`
+	Minutes int `json:"minutes"`
+}
+
+type eventDoc struct {
+	At   string `json:"at"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// each converts a list; what was stored without it reads back as empty, not as missing.
+func each[A, B any](list []A, to func(A) B) []B {
+	out := make([]B, len(list))
+	for i, v := range list {
+		out[i] = to(v)
+	}
+	return out
 }
 
 type windowDoc struct {
@@ -56,6 +90,8 @@ func destinationToDoc(d domain.Destination) destinationDoc {
 		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
+		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
+		Custom: each(d.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt,
 	}
 }
 
@@ -82,6 +118,8 @@ func (d destinationDoc) toDomain() domain.Destination {
 		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
+		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
+		Custom: each(d.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt,
 	}
 }
 
@@ -118,6 +156,21 @@ type routeDoc struct {
 	Locked       bool             `json:"locked"`
 	Settings     settingsDoc      `json:"settings"`
 	Destinations []destinationDoc `json:"destinations"`
+	Roads        []legDoc         `json:"roads,omitempty"`
+	Customer     *string          `json:"customer,omitempty"`
+	Crew         *string          `json:"crew,omitempty"`
+	Equipment    []string         `json:"equipment,omitempty"`
+	Custom       []fieldDoc       `json:"custom,omitempty"`
+	Breaks       []breakDoc       `json:"breaks,omitempty"`
+	Share        string           `json:"share,omitempty"`
+	Events       []eventDoc       `json:"events,omitempty"`
+}
+
+type legDoc struct {
+	From int64   `json:"from"`
+	To   int64   `json:"to"`
+	Km   float64 `json:"km"`
+	Min  float64 `json:"min"`
 }
 
 func toDoc(r domain.Route) routeDoc {
@@ -125,8 +178,20 @@ func toDoc(r domain.Route) routeDoc {
 	for i, d := range r.Destinations {
 		stops[i] = destinationToDoc(d)
 	}
+	var roads []legDoc
+	for _, leg := range r.Roads {
+		roads = append(roads, legDoc(leg))
+	}
+	var events []eventDoc
+	for _, e := range r.Events {
+		events = append(events, eventDoc(e))
+	}
 	return routeDoc{
-		ID: r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
+		Customer: r.Customer, Crew: r.Crew, Equipment: r.Equipment, Share: r.Share, Events: events,
+		Custom: each(r.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
+		Breaks: each(r.Breaks, func(b domain.Break) breakDoc { return breakDoc(b) }),
+		Roads:  roads,
+		ID:     r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
 		Driver: r.Driver, Vehicle: r.Vehicle, Facility: r.Facility, Contract: r.Contract,
 		Status: r.Status, DispatchedAt: r.DispatchedAt, Locked: r.Locked,
 		Settings: settingsDoc(r.Settings), Destinations: stops,
@@ -138,8 +203,24 @@ func (r routeDoc) toDomain() domain.Route {
 	for i, d := range r.Destinations {
 		stops[i] = d.toDomain()
 	}
+	var roads []domain.Leg
+	for _, leg := range r.Roads {
+		roads = append(roads, domain.Leg(leg))
+	}
+	var events []domain.Event
+	for _, e := range r.Events {
+		events = append(events, domain.Event(e))
+	}
+	equipment := r.Equipment
+	if equipment == nil {
+		equipment = []string{}
+	}
 	return domain.Route{
-		ID: r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
+		Customer: r.Customer, Crew: r.Crew, Equipment: equipment, Share: r.Share, Events: events,
+		Custom: each(r.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }),
+		Breaks: each(r.Breaks, func(b breakDoc) domain.Break { return domain.Break(b) }),
+		Roads:  roads,
+		ID:     r.ID, Name: r.Name, Date: r.Date, StartMinutes: r.StartMinutes, CreatedAt: r.CreatedAt,
 		Driver: r.Driver, Vehicle: r.Vehicle, Facility: r.Facility, Contract: r.Contract,
 		Status: r.Status, DispatchedAt: r.DispatchedAt, Locked: r.Locked,
 		Settings: domain.Settings(r.Settings), Destinations: stops,

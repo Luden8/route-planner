@@ -17,5 +17,15 @@ services:
       interval: 2s
       retries: 30
 
+  # Road distances; scripts/roads.sh prepares its data and starts it.
+  roads:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    profiles: [roads]
+    command: osrm-routed --algorithm ch --max-table-size 1000 /data/houston.osrm
+    volumes:
+      - ./data:/data:ro
+    ports:
+      - '127.0.0.1:54380:5000'
+
 volumes:
   db:

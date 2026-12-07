@@ -3,6 +3,7 @@ package demo
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -21,6 +22,8 @@ var (
 	facilities = []string{"Facility 0001", "Facility 0002"}
 	contracts  = []string{"Contract 0001", "Contract 0002"}
 	streets    = []string{"Main St", "Westheimer Rd", "Kirby Dr", "Bellaire Blvd", "Airline Dr", "Telephone Rd", "Lockwood Dr", "Fondren Rd", "Antoine Dr", "Wayside Dr"}
+	customers  = []string{"Customer 0001", "Customer 0002"}
+	crews      = []string{"Crew 0001", "Crew 0002"}
 	stopTypes  = []string{"DELIVERY", "DELIVERY", "DELIVERY", "PICKUP", "SERVICE"}
 )
 
@@ -38,6 +41,9 @@ func withOrder(d domain.Destination, id int64) domain.Destination {
 	d.TrackingNumber = "TRK" + strconv.FormatInt(id, 10)
 	d.OrderNo, d.InvoiceNo, d.ReferenceNo = "Order "+tail, "Invoice "+tail, "Ref "+tail
 	d.Revenue, d.Cost, d.Cube, d.Pieces, d.Weight = 100, 50, 10, 1, 10
+	d.ServiceType = []string{"Residential", "Retail"}[id%2]
+	d.ServiceCode, d.CustomerName = "Code "+tail, "Customer "+tail
+	d.Phone, d.Email = "+1 713 555 "+tail, "customer"+tail+"@example.com"
 	return d
 }
 
@@ -70,6 +76,23 @@ func withVisit(d *domain.Destination, reported bool, date string) {
 	}
 	if d.ID%19 == 0 {
 		d.Notes = []domain.Note{{ID: 1, Text: "Call the customer before arrival", CreatedAt: addDays(date, -1) + "T12:00:00Z"}}
+	}
+}
+
+// withTimes records when the driver came and left, a few minutes off the plan.
+func withTimes(r *domain.Route) {
+	plan := domain.BuildSchedule(*r)
+	clamp := func(v int) *int {
+		v = min(max(v, 0), 24*60-1)
+		return &v
+	}
+	for i := range r.Destinations {
+		d := &r.Destinations[i]
+		if d.IsDepot || (d.VisitStatus != domain.Done && d.VisitStatus != domain.Failed) {
+			continue
+		}
+		d.ArrivedAt = clamp(plan.Arrivals[i] + int(d.ID%7) - 3)
+		d.DepartedAt = clamp(*d.ArrivedAt + max(1, int(math.Round(plan.Service[i]))+int(d.ID%5)-2))
 	}
 }
 
@@ -150,15 +173,27 @@ func Seed(today string, total int) []domain.Route {
 				Locked:       status != domain.Planned,
 				Settings:     domain.DefaultSettings(),
 				Destinations: ordered,
+				Customer:     &customers[number%len(customers)],
+				Equipment:    []string{},
+				Custom:       []domain.Field{},
+				Breaks:       []domain.Break{},
+			}
+			if number%3 == 0 {
+				route.Equipment = []string{"Liftgate"}
+			}
+			if number%5 == 0 {
+				route.Breaks = []domain.Break{{From: 720, Minutes: 30}}
 			}
 			if status != domain.Planned || i == 0 {
 				route.Driver = &drivers[(number+i)%len(drivers)]
 				route.Vehicle = &vehicles[(number+i)%len(vehicles)]
+				route.Crew = &crews[number%len(crews)]
 			}
 			if status != domain.Planned {
 				sent := addDays(date, -1)
 				route.DispatchedAt = &sent
 			}
+			withTimes(&route)
 			routes = append(routes, route)
 		}
 	}

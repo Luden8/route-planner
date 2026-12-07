@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatTime } from '@/shared/lib'
 import { createMockRoutes } from '../testing'
-import { buildSchedule, firstMovableIndex, moveStop, optimizeOrder } from './math'
+import { buildSchedule, firstMovableIndex, hasRoadsFor, moveStop, optimizeOrder } from './math'
 
 const TODAY = '2026-12-07'
 const routes = createMockRoutes(TODAY)
@@ -82,12 +82,48 @@ describe('time windows in the schedule', () => {
     expect(s.departures[1]).toBe(705)
     expect(s.arrivals[2]).toBeGreaterThan(free.arrivals[2])
     expect(s.waitMin).toBeCloseTo(s.waits[1])
-    expect(s.durationMin).toBeCloseTo(s.travelMin + s.serviceMin + s.waitMin)
+    expect(s.durationMin).toBeCloseTo(s.travelMin + s.serviceMin + s.waitMin + s.breakMin)
+  })
+
+  it('takes a break at the first stop left at or after its time', () => {
+    const due = free.arrivals[1]
+    const s = buildSchedule({ ...route, breaks: [{ from: due, minutes: 30 }] })
+    const plain = buildSchedule({ ...route, breaks: [] })
+    expect(s.breaks[1]).toBe(30)
+    expect(s.departures[1]).toBe(plain.departures[1] + 30)
+    expect(s.durationMin).toBeCloseTo(plain.durationMin + 30)
   })
 
   it('marks an arrival after the last window as late', () => {
     expect(windows(1, [300, 360]).late[1]).toBe(true)
     expect(windows(1, [300, 360], [700, 760]).late[1]).toBe(false)
     expect(free.late.every((l) => !l)).toBe(true)
+  })
+})
+
+describe('roads', () => {
+  const [start, stop] = planned.destinations
+  const route = { ...planned, destinations: [start, stop], settings: { ...planned.settings, roundTrip: true, travelSlowdown: 0 } }
+  const there = { from: start.id, to: stop.id, km: 10, min: 12 }
+  const back = { from: stop.id, to: start.id, km: 14, min: 20 }
+
+  it('replace the estimate leg by leg, in the direction driven', () => {
+    const both = buildSchedule({ ...route, roads: [there, back] })
+    expect([both.distanceKm, both.travelMin]).toEqual([24, 32])
+    const one = buildSchedule({ ...route, roads: [there] })
+    expect(one.distanceKm).toBeCloseTo(10 + buildSchedule(route).distanceKm / 2)
+  })
+
+  it('give their time to cars only, with the slowdown', () => {
+    const slow = buildSchedule({ ...route, roads: [there, back], settings: { ...route.settings, travelSlowdown: 50 } })
+    expect(slow.travelMin).toBe(48)
+    const walk = buildSchedule({ ...route, roads: [there, back], settings: { ...route.settings, travelMode: 'walking' } })
+    expect(walk.travelMin).toBe((24 / 5) * 60)
+  })
+
+  it('are drawn only while they match the order of the stops', () => {
+    expect(hasRoadsFor({ ...route, roads: [there, back] })).toBe(true)
+    expect(hasRoadsFor({ ...route, roads: [] })).toBe(false)
+    expect(hasRoadsFor({ ...route, roads: [there, back], settings: { ...route.settings, roundTrip: false } })).toBe(false)
   })
 })

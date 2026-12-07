@@ -35,9 +35,22 @@ type Note struct {
 // Reported tells whether the visit has an outcome. Such a stop keeps its place on the route.
 func (d Destination) Reported() bool { return d.VisitStatus != Pending && d.VisitStatus != "" }
 
+// Clock is an optional change of a reported time: Set is false to keep it, a nil Value clears it.
+type Clock struct {
+	Set   bool
+	Value *int
+}
+
+// Report is the outcome of a visit and, if known, when the driver came and left.
+type Report struct {
+	Status            string
+	Arrived, Departed Clock
+}
+
 // SetVisitStatus records the outcome of a visit. The first report starts a planned route,
-// and a completed route with a pending stop is started again.
-func (r *Route) SetVisitStatus(stopID int64, status string) error {
+// and a completed route with a pending stop is started again. A pending visit has no times.
+func (r *Route) SetVisitStatus(stopID int64, report Report) error {
+	status := report.Status
 	i := r.indexOfStop(stopID)
 	switch {
 	case i < 0:
@@ -45,7 +58,21 @@ func (r *Route) SetVisitStatus(stopID int64, status string) error {
 	case r.Destinations[i].IsDepot:
 		return RuleError("The start has no visit status")
 	}
-	r.Destinations[i].VisitStatus = status
+	d := r.Destinations[i]
+	if report.Arrived.Set {
+		d.ArrivedAt = report.Arrived.Value
+	}
+	if report.Departed.Set {
+		d.DepartedAt = report.Departed.Value
+	}
+	if status == Pending {
+		d.ArrivedAt, d.DepartedAt = nil, nil
+	}
+	if d.ArrivedAt != nil && d.DepartedAt != nil && *d.DepartedAt < *d.ArrivedAt {
+		return RuleError("The driver cannot leave before arriving")
+	}
+	d.VisitStatus = status
+	r.Destinations[i] = d
 	switch {
 	case status != Pending && r.Status == Planned:
 		r.Status = Started

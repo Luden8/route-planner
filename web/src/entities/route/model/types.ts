@@ -35,6 +35,45 @@ export interface Note {
 }
 export const MAX_NOTE_LENGTH = 2000
 
+/** A value the user names themselves. */
+export interface CustomField {
+  name: string
+  value: string
+}
+export const MAX_FIELDS = 20
+
+/** Taken at the first destination left at or after `from`, minutes from midnight of the route date. */
+export interface Break {
+  from: number
+  minutes: number
+}
+export const MAX_BREAKS = 3
+
+/** What happened to a route. */
+export interface RouteEvent {
+  at: string
+  kind: string
+  text: string
+}
+
+/** Where the driver was; `second` counts from midnight of the route date. */
+export interface Fix {
+  second: number
+  lat: number
+  lng: number
+  speedKmh: number
+}
+
+export interface Insertion {
+  routeId: string
+  /** The destination the new one would follow. */
+  after: number
+  extraKm: number
+  extraMin: number
+  /** How many more destinations would be reached too late. */
+  late: number
+}
+
 export interface Destination {
   id: number
   alias: string
@@ -60,6 +99,24 @@ export interface Destination {
   cube: number
   pieces: number
   weight: number
+  serviceType: string
+  serviceCode: string
+  customerName: string
+  phone: string
+  email: string
+  custom: CustomField[]
+  /** Reported times, minutes from midnight of the route date. */
+  arrivedAt: number | null
+  departedAt: number | null
+}
+
+/** The road from one destination to another. */
+export interface Leg {
+  from: number
+  to: number
+  km: number
+  /** By car, without slowdown. */
+  min: number
 }
 
 export const STATUS_LABELS = {
@@ -126,10 +183,20 @@ export interface Route {
   vehicle: string | null
   facility: string | null
   contract: string | null
+  customer: string | null
+  crew: string | null
+  equipment: string[]
+  custom: CustomField[]
+  /** In the order of their time. */
+  breaks: Break[]
+  /** The secret of the public link. */
+  share: string | null
   status: RouteStatus
   dispatchedAt: string | null
   locked: boolean
   settings: RouteSettings
   /** The first item is the start depot. */
   destinations: Destination[]
+  /** The legs of the route known to the router; the others are estimated. */
+  roads?: Leg[]
 }

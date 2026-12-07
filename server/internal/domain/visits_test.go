@@ -10,16 +10,16 @@ import (
 func TestVisitStatus(t *testing.T) {
 	r := route()
 	r.Locked = true
-	if err := r.SetVisitStatus(2, Failed); err != nil {
+	if err := r.SetVisitStatus(2, Report{Status: Failed}); err != nil {
 		t.Fatalf("a dispatched, locked route is where visits are reported: %v", err)
 	}
 	if r.Status != Started || !r.Destinations[1].Reported() {
 		t.Errorf("the first report starts the route: %s", r.Status)
 	}
-	if err := r.SetVisitStatus(1, Done); err == nil {
+	if err := r.SetVisitStatus(1, Report{Status: Done}); err == nil {
 		t.Error("the start has no visit status")
 	}
-	if err := r.SetVisitStatus(99, Done); !errors.Is(err, ErrNoStop) {
+	if err := r.SetVisitStatus(99, Report{Status: Done}); !errors.Is(err, ErrNoStop) {
 		t.Errorf("unknown stop: %v", err)
 	}
 
@@ -31,7 +31,7 @@ func TestVisitStatus(t *testing.T) {
 	if !slices.Equal(got, []string{Failed, Done, Done, Done}) {
 		t.Errorf("completing keeps what was reported: %v", got)
 	}
-	if err := r.SetVisitStatus(3, Pending); err != nil || r.Status != Started {
+	if err := r.SetVisitStatus(3, Report{Status: Pending}); err != nil || r.Status != Started {
 		t.Errorf("a completed route with a pending stop is started again: %v %s", err, r.Status)
 	}
 	r.SetStatus(Planned)
@@ -42,7 +42,7 @@ func TestVisitStatus(t *testing.T) {
 
 func TestSkippedCountsAsReported(t *testing.T) {
 	r := route()
-	if err := r.SetVisitStatus(3, Skipped); err != nil {
+	if err := r.SetVisitStatus(3, Report{Status: Skipped}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.RemoveStops([]int64{3}); !errors.Is(err, ErrVisited) {

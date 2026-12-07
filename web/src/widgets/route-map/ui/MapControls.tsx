@@ -1,6 +1,7 @@
 import { Maximize, Minus, Plus, Redo2, Settings, Undo2 } from 'lucide-react'
 import type { ReactNode, RefObject } from 'react'
 import type { MapHandle } from '@/shared/map'
+import { TrackingMenu, type TrackingOptions } from './Tracking'
 
 function MapButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
@@ -11,18 +12,21 @@ function MapButton({ label, onClick, disabled, children }: { label: string; onCl
 }
 
 /** Buttons over the map and the hint shown while a point is being picked. */
-export function MapControls({ map, picking, onCancelPick, onOpenSettings, history }: {
+export function MapControls({ map, picking, onCancelPick, onOpenSettings, history, tracking, onTracking }: {
   map: RefObject<MapHandle | null>
   picking: boolean
   onCancelPick: () => void
   onOpenSettings: () => void
   history: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void }
+  tracking: TrackingOptions
+  onTracking: (value: TrackingOptions) => void
 }) {
   return (
     <>
       <div className="absolute top-3 left-3 flex flex-col rounded-md bg-white shadow-md">
         <MapButton label="Fit route" onClick={() => map.current?.fit()}><Maximize className="size-5" /></MapButton>
         <MapButton label="Route settings" onClick={onOpenSettings}><Settings className="size-5" /></MapButton>
+        <TrackingMenu value={tracking} onChange={onTracking} />
         <MapButton label="Undo reorder" disabled={!history.canUndo} onClick={history.undo}><Undo2 className="size-5" /></MapButton>
         <MapButton label="Redo reorder" disabled={!history.canRedo} onClick={history.redo}><Redo2 className="size-5" /></MapButton>
       </div>
