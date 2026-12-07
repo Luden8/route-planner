@@ -1,10 +1,17 @@
 // Test data only: the application gets routes from the API. The Go seed produces the same
 // (server/internal/demo). Deterministic for a given "today".
-import { CONTRACTS, CREWS, CUSTOMERS, DRIVERS, FACILITIES, VEHICLES } from '@/shared/config'
+
 import { addDays } from '@/shared/lib'
 import { buildSchedule, optimizeOrder } from './model/math'
 import { DEFAULT_SETTINGS, type Destination, type Route, type RouteStatus, type StopType } from './model/types'
 
+// The names of the demo data, as in server/internal/demo.
+const DRIVERS = ['Driver 0001', 'Driver 0002', 'Driver 0003', 'Driver 0004']
+const VEHICLES = ['Vehicle 0001', 'Vehicle 0002', 'Vehicle 0003', 'Vehicle 0004']
+const FACILITIES = ['Facility 0001', 'Facility 0002']
+const CONTRACTS = ['Contract 0001', 'Contract 0002']
+const CUSTOMERS = ['Customer 0001', 'Customer 0002']
+const CREWS = ['Crew 0001', 'Crew 0002']
 const DEPOT = { lat: 29.7648, lng: -95.3604 }
 const STREETS = ['Main St', 'Westheimer Rd', 'Kirby Dr', 'Bellaire Blvd', 'Airline Dr', 'Telephone Rd', 'Lockwood Dr', 'Fondren Rd', 'Antoine Dr', 'Wayside Dr']
 const TYPES: StopType[] = ['DELIVERY', 'DELIVERY', 'DELIVERY', 'PICKUP', 'SERVICE']

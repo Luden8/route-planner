@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { LOCKED, dispatchBlocker, reverseBlocker, useStore, type Route, type RoutePatch } from '@/entities/route'
 import { StatusMenu } from '@/features/change-route-status'
 import { DeleteRouteDialog, exportRoute, type DialogState } from '@/features/manage-routes'
-import { CONTRACTS, DRIVERS, FACILITIES, TIME_ZONE, VEHICLES } from '@/shared/config'
+import { TIME_ZONE } from '@/shared/config'
 import { formatDate, formatTime, openManifest, openRouteList, timeZoneName } from '@/shared/lib'
 import { Button, Menu } from '@/shared/ui'
 
@@ -130,10 +130,10 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {assignment('User', <User className="size-4" />, route.driver, DRIVERS, (v) => update({ driver: v }), !!route.dispatchedAt, locked)}
-          {assignment('Vehicle', <Truck className="size-4" />, route.vehicle, VEHICLES, (v) => update({ vehicle: v }), !!route.dispatchedAt, locked)}
-          {assignment('Facility', <Building2 className="size-4" />, route.facility, FACILITIES, (v) => update({ facility: v }))}
-          {assignment('Contract', <FileText className="size-4" />, route.contract, CONTRACTS, (v) => update({ contract: v }))}
+          {assignment('User', <User className="size-4" />, route.driver, store.directory.drivers, (v) => update({ driver: v }), !!route.dispatchedAt, locked)}
+          {assignment('Vehicle', <Truck className="size-4" />, route.vehicle, store.directory.vehicles.map((v) => v.name), (v) => update({ vehicle: v }), !!route.dispatchedAt, locked)}
+          {assignment('Facility', <Building2 className="size-4" />, route.facility, store.directory.facilities, (v) => update({ facility: v }))}
+          {assignment('Contract', <FileText className="size-4" />, route.contract, store.directory.contracts, (v) => update({ contract: v }))}
           {route.dispatchedAt ? (
             <div className="flex items-center gap-2">
               <CheckCircle2 className="size-5" />

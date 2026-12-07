@@ -14,10 +14,11 @@ import (
 )
 
 type state struct {
-	routes   map[string]domain.Route
-	tracks   map[string][]domain.Fix
-	lastID   int
-	lastStop int64
+	directory domain.Directory
+	routes    map[string]domain.Route
+	tracks    map[string][]domain.Fix
+	lastID    int
+	lastStop  int64
 }
 
 type Repository struct {
@@ -91,6 +92,12 @@ func (m *Repository) AddTrack(_ context.Context, id string, fixes []domain.Fix) 
 	return nil
 }
 
+func (m *Repository) Directory(context.Context) (domain.Directory, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.state.directory, nil
+}
+
 // Atomic works on a copy of the state and keeps it only on success.
 func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error {
 	m.mu.Lock()
@@ -106,6 +113,10 @@ func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error 
 }
 
 type tx struct{ *state }
+
+// The domain replaces the lists it changes, so sharing them with the stored state is safe.
+func (t *tx) DirectoryForUpdate() (domain.Directory, error) { return t.directory, nil }
+func (t *tx) SaveDirectory(d domain.Directory) error        { t.directory = d; return nil }
 
 func (t *tx) ForUpdate(id string) (domain.Route, error) { return t.get(id) }
 func (t *tx) Insert(r domain.Route) error               { t.routes[r.ID] = clone(r); return nil }

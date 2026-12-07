@@ -6,6 +6,7 @@ import { ManifestPage } from '@/pages/manifest'
 import { RouteEditorPage } from '@/pages/route-editor'
 import { RoutesListPage } from '@/pages/routes-list'
 import { SharedRoutePage } from '@/pages/shared-route'
+import { TeamPage } from '@/pages/team'
 
 const subscribe = (cb: () => void) => {
   window.addEventListener('hashchange', cb)
@@ -19,11 +20,12 @@ function App() {
   if (token) return <SharedRoutePage key={token} token={token} />
   const manifest = hash.match(/^#\/manifest\/(.+)$/)?.[1]
   const id = hash.match(/^#\/routes\/(.+)$/)?.[1]
-  return (
-    <StoreProvider>
-      {manifest ? <ManifestPage ids={manifest.split(',')} /> : id ? <RouteEditorPage key={id} id={id} /> : <RoutesListPage />}
-    </StoreProvider>
-  )
+  const page = () => {
+    if (manifest) return <ManifestPage ids={manifest.split(',')} />
+    if (id) return <RouteEditorPage key={id} id={id} />
+    return hash === '#/team' ? <TeamPage /> : <RoutesListPage />
+  }
+  return <StoreProvider>{page()}</StoreProvider>
 }
 
 createRoot(document.getElementById('root')!).render(

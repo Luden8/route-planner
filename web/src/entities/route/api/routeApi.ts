@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Destination, Fix, Insertion, Place, Route, RouteEvent, RouteStatus, VisitStatus } from '../model/types'
+import type { Destination, Directory, DirectoryKind, Fix, Insertion, Place, PlannedRoute, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -13,6 +13,25 @@ export type VisitTimes = Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>>
 export interface ImportStop extends Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> {
   details?: StopPatch
   note?: string
+}
+export interface PlanRequest {
+  name: string
+  date: string
+  startMinutes: number
+  endMinutes: number
+  vehicles: { vehicle: string; driver: string | null }[]
+  stops: ImportStop[]
+  /** Spread the destinations over all vehicles. */
+  balance: boolean
+  roundTrip: boolean
+  /** Only show the plan. */
+  dryRun: boolean
+}
+export interface Plan {
+  routes: PlannedRoute[]
+  /** The new routes. */
+  created: Route[]
+  left: { stop: number; reason: string }[]
 }
 export type BulkAction = 'update' | 'dispatch' | 'duplicate' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'refresh'
 
@@ -27,6 +46,12 @@ const at = (id: string) => `/routes/${encodeURIComponent(id)}`
 export const api = {
   list: () => request<Route[]>('GET', '/routes'),
   geometry: (id: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `${at(id)}/geometry`),
+  get: (id: string) => request<Route>('GET', at(id)),
+  directory: () => request<Directory>('GET', '/directory'),
+  addEntry: (kind: DirectoryKind, entry: { name: string }) => request<Directory>('POST', `/directory/${kind}`, entry),
+  setCapacity: (vehicle: Vehicle) => request<Directory>('PUT', `/directory/vehicles/${encodeURIComponent(vehicle.name)}`, vehicle),
+  removeEntry: (kind: DirectoryKind, name: string) => request<Directory>('DELETE', `/directory/${kind}/${encodeURIComponent(name)}`),
+  plan: (plan: PlanRequest) => request<Plan>('POST', '/plans', plan),
   create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) =>
     request<Route>('POST', '/routes', { name, date, startMinutes, ...extra }),
   addStops: (id: string, stops: ImportStop[]) => request<Route>('POST', `${at(id)}/stops/batch`, { stops }),

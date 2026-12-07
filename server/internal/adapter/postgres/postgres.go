@@ -20,7 +20,9 @@ CREATE SEQUENCE IF NOT EXISTS stop_ids;
 CREATE TABLE IF NOT EXISTS tracks (
 	route_id text NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
 	second int NOT NULL, lat float8 NOT NULL, lng float8 NOT NULL, speed float8 NOT NULL);
-CREATE INDEX IF NOT EXISTS tracks_route ON tracks (route_id, second);`
+CREATE INDEX IF NOT EXISTS tracks_route ON tracks (route_id, second);
+CREATE TABLE IF NOT EXISTS directory (one boolean PRIMARY KEY DEFAULT true CHECK (one), doc jsonb NOT NULL);
+INSERT INTO directory (doc) VALUES ('{}') ON CONFLICT DO NOTHING;`
 
 type Repository struct{ pool *pgxpool.Pool }
 
@@ -89,6 +91,26 @@ func (p *Repository) AddTrack(ctx context.Context, id string, fixes []domain.Fix
 			return []any{id, f.Second, f.Lat, f.Lng, f.SpeedKmh}, nil
 		}))
 	return err
+}
+
+func scanDirectory(row pgx.Row) (domain.Directory, error) {
+	var doc directoryDoc
+	if err := row.Scan(&doc); err != nil {
+		return domain.Directory{}, err
+	}
+	return doc.toDomain(), nil
+}
+
+func (p *Repository) Directory(ctx context.Context) (domain.Directory, error) {
+	return scanDirectory(p.pool.QueryRow(ctx, `SELECT doc FROM directory`))
+}
+
+func (t tx) DirectoryForUpdate() (domain.Directory, error) {
+	return scanDirectory(t.tx.QueryRow(t.ctx, `SELECT doc FROM directory FOR UPDATE`))
+}
+
+func (t tx) SaveDirectory(d domain.Directory) error {
+	return t.exec(`UPDATE directory SET doc = $1`, directoryToDoc(d))
 }
 
 func (p *Repository) Atomic(ctx context.Context, fn func(usecase.Tx) error) error {

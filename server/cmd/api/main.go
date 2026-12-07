@@ -17,6 +17,7 @@ import (
 	"routeplanner/internal/adapter/nominatim"
 	"routeplanner/internal/adapter/osrm"
 	"routeplanner/internal/adapter/postgres"
+	"routeplanner/internal/adapter/vroom"
 	"routeplanner/internal/demo"
 	"routeplanner/internal/domain"
 	"routeplanner/internal/usecase"
@@ -51,7 +52,15 @@ func run() error {
 	roads := osrm.New(cmp.Or(os.Getenv("ROUTER_URL"), "http://127.0.0.1:54380"))
 	// Address search; scripts/geocoder.sh starts the server. Without it only coordinates work.
 	addresses := nominatim.New(cmp.Or(os.Getenv("GEOCODER_URL"), "http://127.0.0.1:54381"))
-	routes := usecase.NewRoutes(repo, time.Now, demo.Depot(), roads, addresses)
+	// Sharing a list between drivers; `docker compose --profile solver up -d` starts it.
+	solver := vroom.New(cmp.Or(os.Getenv("SOLVER_URL"), "http://127.0.0.1:54382"))
+	routes := usecase.NewRoutes(repo, time.Now, demo.Depot(), usecase.Services{Router: roads, Geocoder: addresses, Solver: solver})
+	// Also for a database made before there were lists.
+	if seed > 0 {
+		if err := routes.SeedDirectory(ctx, demo.Directory()); err != nil {
+			return err
+		}
+	}
 	var demoRoutes []domain.Route
 	if seed > 0 {
 		data := demo.Seed(time.Now().Format(time.DateOnly), seed)

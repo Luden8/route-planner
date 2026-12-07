@@ -48,6 +48,15 @@ services:
     ports:
       - '127.0.0.1:54381:8080'
 
+  # Splits destinations between vehicles. The API sends it the distances, so it needs no map.
+  solver:
+    image: ghcr.io/vroom-project/vroom-docker:v1.14.0
+    profiles: [solver]
+    environment:
+      VROOM_ROUTER: osrm
+    ports:
+      - '127.0.0.1:54382:3000'
+
 volumes:
   db:
   geocoder:

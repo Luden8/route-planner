@@ -67,7 +67,7 @@ func (c client) do(method, path, body string, wantStatus int) map[string]any {
 }
 
 func scenario(t *testing.T, repo usecase.Repository) {
-	routes := usecase.NewRoutes(repo, func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }, demo.Depot(), nil, nil)
+	routes := usecase.NewRoutes(repo, func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }, demo.Depot(), usecase.Services{})
 	if _, err := routes.Seed(context.Background(), demo.Seed("2026-12-07", 25)); err != nil {
 		t.Fatal(err)
 	}
@@ -261,6 +261,23 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	// Without an address search the application says so.
 	c.do("GET", "/geocode?q=901+Bagby", "", 503)
 	c.do("POST", "/geocode", `{"addresses":["901 Bagby"]}`, 503)
+
+	// Lists: names are added, kept while a route uses them, and capacities changed.
+	c.do("GET", "/directory", "", 200)
+	c.do("POST", "/directory/drivers", `{"name":"Ann"}`, 201)
+	c.do("POST", "/directory/drivers", `{"name":"Ann"}`, 409)
+	c.do("POST", "/directory/pilots", `{"name":"Ann"}`, 400)
+	c.do("POST", "/directory/vehicles", `{"name":"Van","weight":500}`, 201)
+	c.do("PUT", "/directory/vehicles/Van", `{"name":"Van","weight":700,"pieces":10}`, 200)
+	c.do("PUT", "/directory/drivers/Ann", `{"name":"Ann","weight":1}`, 409)
+	holder := c.do("POST", "/routes", `{"name":"Holder","date":"2026-12-09","startMinutes":540}`, 201)["id"].(string)
+	c.do("PATCH", "/routes/"+holder, `{"driver":"Ann"}`, 200)
+	c.do("DELETE", "/directory/drivers/Ann", "", 409)
+	c.do("PATCH", "/routes/"+holder, `{"driver":null}`, 200)
+	c.do("DELETE", "/directory/drivers/Ann", "", 200)
+	c.do("DELETE", "/directory/drivers/Ann", "", 404)
+	// Without a solver the application says so.
+	c.do("POST", "/plans", `{"name":"P","date":"2026-12-09","startMinutes":540,"endMinutes":1020,"vehicles":[{"vehicle":"Van"}],"stops":[{"alias":"A","address":"B","lat":29.8,"lng":-95.4}]}`, 503)
 
 	c.do("DELETE", id, "", 204)
 	c.do("GET", id, "", 404)

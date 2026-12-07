@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { BREAK_TYPES, LOCKED, MAX_BREAKS, dispatchBlocker, editBlocker, mergeBlocker, reverseBlocker, useStore, type Break, type BreakType, type RoutePatch } from '@/entities/route'
-import { CONTRACTS, CREWS, CUSTOMERS, DRIVERS, EQUIPMENT, FACILITIES, VEHICLES } from '@/shared/config'
+import { EQUIPMENT } from '@/shared/config'
 import { addDays, formatDate, fromTimeInput, toTimeInput } from '@/shared/lib'
 import { Button, Field, Modal, Select, inputClass } from '@/shared/ui'
 import { AddAddressDialog } from './AddAddressDialog'
@@ -175,12 +175,12 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
           </Field>
         </div>
       )}
-      {kind === 'driver' && assign('User', driver, DRIVERS, setDriver)}
-      {kind === 'vehicle' && assign('Vehicle', vehicle, VEHICLES, setVehicle)}
-      {kind === 'facility' && assign('Facility', facility, FACILITIES, setFacility)}
-      {kind === 'contract' && assign('Contract', contract, CONTRACTS, setContract)}
-      {kind === 'customer' && assign('Customer', customer, CUSTOMERS, setCustomer)}
-      {kind === 'crew' && assign('Crew', crew, CREWS, setCrew)}
+      {kind === 'driver' && assign('User', driver, store.directory.drivers, setDriver)}
+      {kind === 'vehicle' && assign('Vehicle', vehicle, store.directory.vehicles.map((v) => v.name), setVehicle)}
+      {kind === 'facility' && assign('Facility', facility, store.directory.facilities, setFacility)}
+      {kind === 'contract' && assign('Contract', contract, store.directory.contracts, setContract)}
+      {kind === 'customer' && assign('Customer', customer, store.directory.customers, setCustomer)}
+      {kind === 'crew' && assign('Crew', crew, store.directory.crews, setCrew)}
       {kind === 'equipment' && (
         <fieldset>
           {EQUIPMENT.map((item) => (

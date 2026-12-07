@@ -1,0 +1,65 @@
+// Keeping the lists of drivers, vehicles and the rest.
+package usecase
+
+import (
+	"context"
+	"fmt"
+
+	"routeplanner/internal/domain"
+)
+
+func (u *Routes) Directory(ctx context.Context) (domain.Directory, error) {
+	return u.repo.Directory(ctx)
+}
+
+func (u *Routes) changeDirectory(ctx context.Context, fn func(*domain.Directory) error) (out domain.Directory, err error) {
+	err = u.repo.Atomic(ctx, func(tx Tx) error {
+		if out, err = tx.DirectoryForUpdate(); err != nil {
+			return err
+		}
+		if err := fn(&out); err != nil {
+			return err
+		}
+		return tx.SaveDirectory(out)
+	})
+	return out, err
+}
+
+func (u *Routes) AddEntry(ctx context.Context, kind string, entry domain.Vehicle) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.Add(kind, entry) })
+}
+
+func (u *Routes) SetCapacity(ctx context.Context, entry domain.Vehicle) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetCapacity(entry) })
+}
+
+// RemoveEntry keeps a name that an unfinished route is assigned to.
+func (u *Routes) RemoveEntry(ctx context.Context, kind, name string) (domain.Directory, error) {
+	routes, err := u.repo.List(ctx)
+	if err != nil {
+		return domain.Directory{}, err
+	}
+	used := 0
+	for _, r := range routes {
+		if r.Status != domain.Completed && r.Uses(kind, name) {
+			used++
+		}
+	}
+	return u.changeDirectory(ctx, func(d *domain.Directory) error {
+		if used > 0 {
+			return domain.RuleError(fmt.Sprintf("Assigned to %d unfinished routes", used))
+		}
+		return d.Remove(kind, name)
+	})
+}
+
+// SeedDirectory fills the lists of a storage that has none yet.
+func (u *Routes) SeedDirectory(ctx context.Context, directory domain.Directory) error {
+	_, err := u.changeDirectory(ctx, func(d *domain.Directory) error {
+		if len(d.Drivers)+len(d.Vehicles)+len(d.Facilities)+len(d.Contracts)+len(d.Customers)+len(d.Crews) == 0 {
+			*d = directory
+		}
+		return nil
+	})
+	return err
+}

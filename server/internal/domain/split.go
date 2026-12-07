@@ -1,0 +1,74 @@
+// Sharing destinations between several vehicles: what the solver is asked and why a
+// destination may be left over. The solving itself is outside.
+package domain
+
+import "slices"
+
+// Load is what a destination takes up, or a vehicle can carry.
+type Load struct{ Pieces, Weight, Cube float64 }
+
+// Job is a destination as the solver sees it.
+type Job struct {
+	ServiceSeconds int
+	Windows        []TimeWindow
+	Load           Load
+	Priority       int // 0 is the highest
+}
+
+// Cart is a vehicle as the solver sees it.
+type Cart struct {
+	Capacity Load // 0 means no limit
+	MaxJobs  int
+}
+
+// Problem is a day to be planned. Locations are the start followed by the jobs.
+type Problem struct {
+	Km, Min          [][]float64
+	Jobs             []Job
+	Carts            []Cart
+	StartMin, EndMin int // working hours, minutes from midnight
+	RoundTrip        bool
+}
+
+// Solution lists, for every cart, its jobs in driving order. Jobs on no cart are left over.
+type Solution struct{ Routes [][]int }
+
+// Leftover tells which jobs no cart got.
+func (s Solution) Leftover(jobs int) []int {
+	taken := make([]bool, jobs)
+	for _, route := range s.Routes {
+		for _, job := range route {
+			taken[job] = true
+		}
+	}
+	out := []int{}
+	for i, ok := range taken {
+		if !ok {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func (c Cart) holds(l Load) bool {
+	fits := func(limit, need float64) bool { return limit == 0 || need <= limit }
+	return fits(c.Capacity.Pieces, l.Pieces) && fits(c.Capacity.Weight, l.Weight) && fits(c.Capacity.Cube, l.Cube)
+}
+
+// WhyLeft is the most likely reason a job was left over.
+func (p Problem) WhyLeft(job int) string {
+	j := p.Jobs[job]
+	switch {
+	case !slices.ContainsFunc(p.Carts, func(c Cart) bool { return c.holds(j.Load) }):
+		return "Too big for every vehicle"
+	case len(j.Windows) > 0 && !slices.ContainsFunc(j.Windows, func(w TimeWindow) bool { return w.To >= p.StartMin && w.From <= p.EndMin }):
+		return "Its time window is outside the working hours"
+	}
+	return "No vehicle has the room or the time left"
+}
+
+// Matrix is how far and how long it is between every two of the route's destinations.
+func (r Route) Matrix() (km, min [][]float64) {
+	s := newSearch(r)
+	return s.km, s.min
+}

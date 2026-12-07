@@ -1,14 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toISODate } from '@/shared/lib'
 import { Button } from '@/shared/ui'
-import { api, type ImportStop, type NewStop, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
+import { api, type ImportStop, type NewStop, type Plan, type PlanRequest, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
 import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
-import type { Route, RouteStatus, VisitStatus } from './types'
+import type { Directory, DirectoryKind, Route, RouteStatus, Vehicle, VisitStatus } from './types'
 
 interface Store {
   today: string
   routes: Route[]
+  directory: Directory
+  addEntry: (kind: DirectoryKind, name: string) => void
+  setCapacity: (vehicle: Vehicle) => void
+  removeEntry: (kind: DirectoryKind, name: string) => void
+  /** Creates the routes of a plan. Resolves to what was made, or null if it was refused. */
+  plan: (request: PlanRequest) => Promise<Plan | null>
+  /** Reads one route again, for what changes without us: a driver on the road. */
+  refresh: (id: string) => void
   /** Changes show at once; the server has the last word and a refusal reloads its data. */
   update: (ids: string | string[], patch: RoutePatch) => void
   create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) => Promise<string | null>
@@ -52,6 +60,7 @@ const StoreContext = createContext<Store | null>(null)
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [today] = useState(() => toISODate(new Date()))
   const [routes, setRoutes] = useState<Route[] | null>(null)
+  const [directory, setDirectory] = useState<Directory | null>(null)
   const [error, setError] = useState<string | null>(null)
   // The latest routes for actions, which must not be recreated on every change.
   const current = useRef<Route[]>([])
@@ -65,8 +74,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(
     () =>
-      api.list().then(
-        (list) => set(() => list),
+      Promise.all([api.list(), api.directory()]).then(
+        ([list, lists]) => {
+          set(() => list)
+          setDirectory(lists)
+        },
         (e: Error) => setError(e.message),
       ),
     [set],
@@ -153,6 +165,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       duplicateStop: (id: string, stopId: number) => void send(() => api.duplicateStop(id, stopId), (r) => replace([r])),
       makeStart: (id: string, stopId: number) => void send(() => api.makeStart(id, stopId), (r) => replace([r])),
       moveStopToRoute: (id: string, stopId: number, routeId: string, after?: number) => void send(() => api.moveStop(id, stopId, routeId, after), replace),
+      addEntry: (kind: DirectoryKind, name: string) => void send(() => api.addEntry(kind, { name }), setDirectory),
+      setCapacity: (vehicle: Vehicle) => void send(() => api.setCapacity(vehicle), setDirectory),
+      removeEntry: (kind: DirectoryKind, name: string) => void send(() => api.removeEntry(kind, name), setDirectory),
+      plan: (request: PlanRequest) => send(() => api.plan(request), (done) => set((all) => [...done.created, ...all])),
+      refresh: (id: string) =>
+        void send(
+          () => api.get(id),
+          // Only a change is worth redrawing everything for.
+          (r) => JSON.stringify(r) !== JSON.stringify(current.current.find((x) => x.id === id)) && replace([r]),
+        ),
       addStops: async (id: string, stops: ImportStop[]) => (await send(() => api.addStops(id, stops), (r) => replace([r]))) !== null,
       addStop: async (id: string, stop: NewStop) => {
         const known = new Set(current.current.find((r) => r.id === id)?.destinations.map((d) => d.id))
@@ -191,7 +213,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [today, set, load])
 
-  if (!routes) {
+  if (!routes || !directory) {
     return (
       <main className="grid h-screen place-items-center text-sm text-slate-600">
         {error ? (
@@ -207,7 +229,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <StoreContext.Provider value={{ today, routes, ...actions }}>
+    <StoreContext.Provider value={{ today, routes, directory, ...actions }}>
       {children}
       {error && (
         <div role="alert" className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-md bg-red-700 px-4 py-2 text-sm text-white shadow-lg">

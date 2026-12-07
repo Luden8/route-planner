@@ -1,9 +1,10 @@
 import { Download, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MAX_IMPORT, api, useStore, type ImportStop, type Place, type Route } from '@/entities/route'
+import { MAX_IMPORT, MAX_PLANNED, api, useStore, type ImportStop, type Place, type Plan, type PlanRequest, type Route } from '@/entities/route'
 import { downloadCsv, fromTimeInput, parseCsv } from '@/shared/lib'
 import { Button, Drawer, Field, cx, inputClass } from '@/shared/ui'
 import { FIELDS, FIELD_NAMES, guessMapping, toDrafts, type Draft, type Mapping } from '../model/parse'
+import { PlanPreview, SplitForm, type Crewing } from './SplitForm'
 
 const EXAMPLE = [
   ['Name', 'Address', 'City', 'ZIP', 'Window From', 'Window To', 'Service Time, min', 'Customer', 'Phone', 'Order ID', 'Weight', 'Notes'],
@@ -51,10 +52,18 @@ export function ImportDialog({ route, onClose, onDone }: {
   const [searchError, setSearchError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
+  const [split, setSplit] = useState(false)
+  const [crewings, setCrewings] = useState<Crewing[]>([])
+  const [until, setUntil] = useState('17:00')
+  const [balance, setBalance] = useState(true)
+  const [roundTrip, setRoundTrip] = useState(true)
+  /** The plan last looked at, with what it was made from: it goes stale when that changes. */
+  const [looked, setLooked] = useState<{ of: string; plan: Plan; names: string[] } | null>(null)
   const asked = useRef(new Set<string>())
 
   const drafts = useMemo(() => toDrafts(rows, mapping), [rows, mapping])
-  const tooMany = drafts.length > MAX_IMPORT - (route ? route.destinations.length - 1 : 0)
+  const limit = split ? MAX_PLANNED : MAX_IMPORT - (route ? route.destinations.length - 1 : 0)
+  const tooMany = drafts.length > limit
   const wanted = useMemo(
     () => (tooMany ? [] : [...new Set(drafts.flatMap((d) => (d.point ? [] : [(typed[d.row] ?? d.query).trim()])).filter((q) => q.length >= 3))]),
     [drafts, typed, tooMany],
@@ -62,20 +71,24 @@ export function ImportDialog({ route, onClose, onDone }: {
 
   useEffect(() => {
     const fresh = wanted.filter((q) => !asked.current.has(q))
-    if (!fresh.length) return
     fresh.forEach((q) => asked.current.add(q))
-    api.geocodeMany(fresh.map((q) => q.slice(0, 300))).then(
-      ({ results }) => {
-        setSearchError(null)
-        setAnswers((all) => ({ ...all, ...Object.fromEntries(fresh.map((q, i) => [q, results[i]])) }))
-      },
-      (e: Error) => {
-        // May be asked again once the search is back.
-        fresh.forEach((q) => asked.current.delete(q))
-        setSearchError(e.message)
-        setAnswers((all) => ({ ...all, ...Object.fromEntries(fresh.map((q) => [q, []])) }))
-      },
-    )
+    // The server takes this many addresses at a time.
+    for (let from = 0; from < fresh.length; from += 200) {
+      const part = fresh.slice(from, from + 200)
+      const answered = (results: Place[][]) => setAnswers((all) => ({ ...all, ...Object.fromEntries(part.map((q, i) => [q, results[i] ?? []])) }))
+      api.geocodeMany(part.map((q) => q.slice(0, 300))).then(
+        ({ results }) => {
+          setSearchError(null)
+          answered(results)
+        },
+        (e: Error) => {
+          // May be asked again once the search is back.
+          part.forEach((q) => asked.current.delete(q))
+          setSearchError(e.message)
+          answered([])
+        },
+      )
+    }
   }, [wanted])
 
   const list: Row[] = drafts.map((draft) => {
@@ -107,14 +120,42 @@ export function ImportDialog({ route, onClose, onDone }: {
     })
   }
 
-  const submit = () => {
-    const stops: ImportStop[] = taken.map(({ draft, point, address }) => ({
+  const chosenStops = (): ImportStop[] =>
+    taken.map(({ draft, point, address }) => ({
       alias: draft.alias,
       address: (address || `${point!.lat.toFixed(6)}, ${point!.lng.toFixed(6)}`).slice(0, 200),
       ...point!,
       details: draft.details,
       note: draft.note || undefined,
     }))
+  const planRequest = (dryRun: boolean): PlanRequest => ({
+    name: name.trim() || 'Imported Route',
+    date,
+    startMinutes: fromTimeInput(time),
+    endMinutes: fromTimeInput(until),
+    vehicles: crewings,
+    stops: chosenStops(),
+    balance,
+    roundTrip,
+    dryRun,
+  })
+  const asking = split ? JSON.stringify(planRequest(true)) : ''
+  const preview = looked && looked.of === asking ? looked : null
+
+  const makePlan = () => {
+    const request = planRequest(!preview)
+    setSaving(true)
+    void store.plan(request).then((plan) => {
+      setSaving(false)
+      if (!plan) return
+      if (request.dryRun) setLooked({ of: asking, plan, names: request.stops.map((s) => s.alias) })
+      else onClose()
+    })
+  }
+
+  const submit = () => {
+    if (split) return makePlan()
+    const stops = chosenStops()
     setSaving(true)
     const done = route
       ? store.addStops(route.id, stops).then((ok) => (ok ? route.id : null))
@@ -135,10 +176,13 @@ export function ImportDialog({ route, onClose, onDone }: {
       onClose={onClose}
       footer={
         <>
-          {saving && <span role="status" className="mr-auto text-slate-500">Saving… many destinations take a few seconds.</span>}
+          {saving && <span role="status" className="mr-auto text-slate-500">Working… many destinations take a few seconds.</span>}
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!taken.length || searching || saving || tooMany} onClick={submit}>
-            {route ? `Add ${taken.length} destinations` : `Create route with ${taken.length} destinations`}
+          <Button variant="primary" disabled={!taken.length || searching || saving || tooMany || (split && (!crewings.length || (preview !== null && !preview.plan.routes.length)))} onClick={submit}>
+            {route ? `Add ${taken.length} destinations`
+              : !split ? `Create route with ${taken.length} destinations`
+              : preview ? `Create ${preview.plan.routes.length} routes`
+              : `Plan ${taken.length} destinations`}
           </Button>
         </>
       }
@@ -175,20 +219,39 @@ export function ImportDialog({ route, onClose, onDone }: {
           </details>
         )}
 
-        {!route && drafts.length > 0 && !tooMany && (
+        {!route && drafts.length > 0 && (
           <div className="grid gap-x-3 gap-y-2 md:grid-cols-[1fr_auto_auto]">
-            <Field label="Route Name"><input maxLength={200} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <div role="radiogroup" aria-label="How many routes" className="flex gap-4 md:col-span-3">
+              {([[false, 'One route'], [true, 'Split between drivers']] as const).map(([value, label]) => (
+                <label key={label} className="flex items-center gap-2">
+                  <input type="radio" name="split" className="size-4 accent-brand-800" checked={split === value} onChange={() => setSplit(value)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <Field label={split ? 'Plan Name' : 'Route Name'}><input maxLength={200} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
             <Field label="Start Date"><input type="date" required className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             <Field label="Start Time"><input type="time" required className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} /></Field>
-            <label className="flex items-center gap-2 md:col-span-3">
-              <input type="checkbox" className="size-4 accent-brand-800" checked={optimize} onChange={(e) => setOptimize(e.target.checked)} />
-              Optimize the order (otherwise the order of the file is kept)
-            </label>
+            {!split && (
+              <label className="flex items-center gap-2 md:col-span-3">
+                <input type="checkbox" className="size-4 accent-brand-800" checked={optimize} onChange={(e) => setOptimize(e.target.checked)} />
+                Optimize the order (otherwise the order of the file is kept)
+              </label>
+            )}
           </div>
         )}
 
         {searchError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-700">{searchError}. Only lines with coordinates can be imported.</p>}
-        {tooMany && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-700">A route takes at most {MAX_IMPORT} destinations, and the file has {drafts.length}. Split the file.</p>}
+        {split && (
+          <SplitForm crewings={crewings} onCrewings={setCrewings} until={until} onUntil={setUntil} balance={balance} onBalance={setBalance} roundTrip={roundTrip} onRoundTrip={setRoundTrip} />
+        )}
+        {preview && <PlanPreview plan={preview.plan} nameOf={(i) => preview.names[i]} />}
+        {tooMany && (
+          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-700">
+            {split ? `A plan takes at most ${MAX_PLANNED} destinations` : `A route takes at most ${MAX_IMPORT} destinations`}, and the file has {drafts.length}.{' '}
+            {!split && !route && drafts.length <= MAX_PLANNED ? 'Split it between drivers, or split the file.' : 'Split the file.'}
+          </p>
+        )}
 
         {drafts.length > 0 && !tooMany && (
           <>

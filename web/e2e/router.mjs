@@ -7,6 +7,8 @@
 //  - "<number> Vague Rd": only the street, not the house.
 //  - "<number> Twin Ave": two houses, in Houston and in Pasadena.
 //  - nothing else.
+// And for VROOM (POST /): jobs go in the order given to the vehicles in turn, skipping a
+// vehicle that has no room for the load or has all the jobs it may take.
 import { createServer } from 'node:http'
 
 const DEPOT = { lat: 29.7648, lng: -95.3604 }
@@ -31,7 +33,33 @@ function search(query) {
   return [place('Houston', -95.36, true)]
 }
 
+function solve({ vehicles, jobs }) {
+  const routes = vehicles.map((v) => ({ vehicle: v.id, load: [0, 0, 0], jobs: [] }))
+  let turn = 0
+  for (const job of jobs) {
+    for (let tried = 0; tried < vehicles.length; tried++) {
+      const i = (turn + tried) % vehicles.length
+      const route = routes[i]
+      const fits = route.jobs.length < vehicles[i].max_tasks && job.delivery.every((n, d) => route.load[d] + n <= vehicles[i].capacity[d])
+      if (!fits) continue
+      route.jobs.push(job.id)
+      route.load = route.load.map((n, d) => n + job.delivery[d])
+      turn = i + 1
+      break
+    }
+  }
+  return { code: 0, routes: routes.filter((r) => r.jobs.length).map((r) => ({ vehicle: r.vehicle, steps: r.jobs.map((id) => ({ type: 'job', id })) })) }
+}
+
 createServer((request, response) => {
+  if (request.method === 'POST') {
+    let text = ''
+    request.on('data', (chunk) => (text += chunk))
+    return request.on('end', () => {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(solve(JSON.parse(text))))
+    })
+  }
   const url = new URL(request.url, 'http://router')
   if (url.pathname === '/search') {
     response.writeHead(200, { 'Content-Type': 'application/json' })

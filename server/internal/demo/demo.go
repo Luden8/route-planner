@@ -27,6 +27,19 @@ var (
 	stopTypes  = []string{"DELIVERY", "DELIVERY", "DELIVERY", "PICKUP", "SERVICE"}
 )
 
+// Directory holds the names the demo routes use.
+func Directory() domain.Directory {
+	return domain.Directory{
+		Drivers: drivers, Facilities: facilities, Contracts: contracts, Customers: customers, Crews: crews,
+		Vehicles: []domain.Vehicle{
+			{Name: vehicles[0], Cube: 400, Pieces: 70, Weight: 5000, Revenue: 2000},
+			{Name: vehicles[1], Cube: 150, Pieces: 12, Weight: 1000, Revenue: 1500},
+			{Name: vehicles[2], Cube: 250, Pieces: 30, Weight: 2500, Revenue: 1500},
+			{Name: vehicles[3], Cube: 100, Pieces: 20, Weight: 800, Revenue: 1000},
+		},
+	}
+}
+
 // Depot is the start of the demo routes.
 func Depot() domain.Destination {
 	d := domain.NewDestination(0, "Start", "315 N Main St, Houston, TX 77002", depotLat, depotLng)

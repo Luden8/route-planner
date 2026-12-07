@@ -25,6 +25,8 @@ type Repository interface {
 	Track(ctx context.Context, id string) ([]domain.Fix, error)
 	// AddTrack keeps more positions of an existing route; they go when it is removed.
 	AddTrack(ctx context.Context, id string, fixes []domain.Fix) error
+	// Directory gives the lists, empty ones if none were saved.
+	Directory(ctx context.Context) (domain.Directory, error)
 	// Atomic saves everything fn does, or nothing if it fails.
 	Atomic(ctx context.Context, fn func(Tx) error) error
 }
@@ -38,6 +40,8 @@ type Tx interface {
 	NewRouteID() (string, error)
 	NewStopID() (int64, error)
 	Empty() (bool, error)
+	DirectoryForUpdate() (domain.Directory, error)
+	SaveDirectory(domain.Directory) error
 	// ReserveIDs makes new ids start after the given ones.
 	ReserveIDs(routes int, lastStop int64) error
 }
@@ -51,10 +55,19 @@ type Routes struct {
 	router Router
 	// geocoder may be nil: addresses are then not searched.
 	geocoder Geocoder
+	// solver may be nil: destinations are then not shared between drivers.
+	solver Solver
 }
 
-func NewRoutes(repo Repository, now func() time.Time, depot domain.Destination, router Router, geocoder Geocoder) *Routes {
-	return &Routes{repo, now, depot, router, geocoder}
+// Services are the outside help the application can do without.
+type Services struct {
+	Router   Router
+	Geocoder Geocoder
+	Solver   Solver
+}
+
+func NewRoutes(repo Repository, now func() time.Time, depot domain.Destination, services Services) *Routes {
+	return &Routes{repo, now, depot, services.Router, services.Geocoder, services.Solver}
 }
 
 func (u *Routes) today() string     { return u.now().Format(time.DateOnly) }
@@ -84,6 +97,15 @@ type NewRoute struct {
 	KeepOrder bool
 }
 
+// blank is a route with nothing but its start, which still needs ids and a name.
+func (u *Routes) blank(date string, startMinutes int) domain.Route {
+	return domain.Route{
+		Date: date, StartMinutes: startMinutes, CreatedAt: u.timestamp(), Status: domain.Planned,
+		Settings: domain.DefaultSettings(), Destinations: []domain.Destination{u.depot},
+		Equipment: []string{}, Custom: []domain.Field{}, Breaks: []domain.Break{},
+	}
+}
+
 func (u *Routes) Create(ctx context.Context, in NewRoute) (route domain.Route, err error) {
 	err = u.repo.Atomic(ctx, func(tx Tx) error {
 		id, err := tx.NewRouteID()
@@ -94,12 +116,8 @@ func (u *Routes) Create(ctx context.Context, in NewRoute) (route domain.Route, e
 		if depot.ID, err = tx.NewStopID(); err != nil {
 			return err
 		}
-		route = domain.Route{
-			ID: id, Name: strings.TrimSpace(in.Name), Date: in.Date, StartMinutes: in.StartMinutes,
-			CreatedAt: u.timestamp(), Status: domain.Planned, Settings: domain.DefaultSettings(),
-			Destinations: []domain.Destination{depot},
-			Equipment:    []string{}, Custom: []domain.Field{}, Breaks: []domain.Break{},
-		}
+		route = u.blank(in.Date, in.StartMinutes)
+		route.ID, route.Name, route.Destinations[0] = id, strings.TrimSpace(in.Name), depot
 		route.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: "Route created"}}
 		route.Settings.AutoOptimize = !in.KeepOrder
 		if len(in.Stops) > 0 {

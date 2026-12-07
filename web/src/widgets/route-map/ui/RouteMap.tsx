@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
-import { useMemo, useState, type Ref } from 'react'
-import { VISIT_COLORS, firstMovableIndex, isReported, movableEnd, relocateBlocker, useRouteLines, useTracks, type Route } from '@/entities/route'
+import { useEffect, useMemo, useState, type Ref } from 'react'
+import { VISIT_COLORS, firstMovableIndex, isReported, movableEnd, relocateBlocker, useRouteLines, useStore, useTracks, type Route } from '@/entities/route'
 import { formatTime } from '@/shared/lib'
 import { MapView, type Drop, type MapHandle, type MapTrack } from '@/shared/map'
 import { Playback, type TrackingOptions } from './Tracking'
@@ -24,7 +24,18 @@ export function RouteMap({ ref, route, selectedId, picking, tracking, onSelect, 
   const { destinations } = route
   const routes = useMemo(() => [route], [route])
   const [line] = useRouteLines(routes)
-  const fixes = useTracks(routes, tracking.path)[route.id]
+  // While the path is shown it is followed: the driver moves and reports without us.
+  const { refresh } = useStore()
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!tracking.path || tracking.playback) return
+    const timer = setInterval(() => {
+      setTick((n) => n + 1)
+      refresh(route.id)
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [tracking.path, tracking.playback, route.id, refresh])
+  const fixes = useTracks(routes, tracking.path, tick)[route.id]
   const [at, setAt] = useState<number | null>(null)
   const [asked, setAsked] = useState(false)
   const [drag, setDrag] = useState<{ key: string; shift: boolean } | null>(null)

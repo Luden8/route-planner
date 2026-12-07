@@ -1,0 +1,138 @@
+// The lists of drivers, vehicles and the rest, and planning a day for several of them.
+package httpapi
+
+import (
+	"net/http"
+
+	"routeplanner/internal/domain"
+	"routeplanner/internal/usecase"
+)
+
+func number(v *float64) float64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+func vehicleIn(v Vehicle) domain.Vehicle {
+	return domain.Vehicle{Name: v.Name, Cube: number(v.Cube), Pieces: number(v.Pieces), Weight: number(v.Weight), Revenue: number(v.Revenue)}
+}
+
+func directoryOut(d domain.Directory) Directory {
+	names := func(list []string) []string { return append([]string{}, list...) }
+	vehicles := make([]Vehicle, len(d.Vehicles))
+	for i, v := range d.Vehicles {
+		vehicles[i] = Vehicle{Name: v.Name, Cube: &v.Cube, Pieces: &v.Pieces, Weight: &v.Weight, Revenue: &v.Revenue}
+	}
+	return Directory{
+		Drivers: names(d.Drivers), Facilities: names(d.Facilities), Contracts: names(d.Contracts),
+		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles,
+	}
+}
+
+func respondDirectory(w http.ResponseWriter, status int, d domain.Directory, err error) {
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, status, directoryOut(d))
+}
+
+func (h handler) GetDirectory(w http.ResponseWriter, r *http.Request) {
+	d, err := h.routes.Directory(r.Context())
+	respondDirectory(w, http.StatusOK, d, err)
+}
+
+func (h handler) AddEntry(w http.ResponseWriter, r *http.Request, kind Kind) {
+	if body, ok := decode[Vehicle](w, r); ok {
+		d, err := h.routes.AddEntry(r.Context(), string(kind), vehicleIn(body))
+		respondDirectory(w, http.StatusCreated, d, err)
+	}
+}
+
+func (h handler) SetCapacity(w http.ResponseWriter, r *http.Request, kind Kind, name string) {
+	body, ok := decode[Vehicle](w, r)
+	if !ok {
+		return
+	}
+	if string(kind) != domain.Vehicles {
+		fail(w, domain.RuleError("Only vehicles have a capacity"))
+		return
+	}
+	body.Name = name
+	d, err := h.routes.SetCapacity(r.Context(), vehicleIn(body))
+	respondDirectory(w, http.StatusOK, d, err)
+}
+
+func (h handler) RemoveEntry(w http.ResponseWriter, r *http.Request, kind Kind, name string) {
+	d, err := h.routes.RemoveEntry(r.Context(), string(kind), name)
+	respondDirectory(w, http.StatusOK, d, err)
+}
+
+func (h handler) PlanRoutes(w http.ResponseWriter, r *http.Request) {
+	body, ok := decode[PlanRequest](w, r)
+	if !ok {
+		return
+	}
+	yes := func(v *bool) bool { return v != nil && *v }
+	in := usecase.PlanRequest{
+		Name: body.Name, Date: body.Date, StartMin: body.StartMinutes, EndMin: body.EndMinutes,
+		Stops: arrivalsIn(&body.Stops), Balance: yes(body.Balance), RoundTrip: yes(body.RoundTrip), DryRun: yes(body.DryRun),
+	}
+	for _, v := range body.Vehicles {
+		in.Crewings = append(in.Crewings, usecase.Crewing{Vehicle: v.Vehicle, Driver: assignment(v.Driver).Value})
+	}
+	plan, err := h.routes.Plan(r.Context(), in)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, planOut(plan, in.DryRun))
+}
+
+type plannedOut struct {
+	RouteID     *string `json:"routeId"`
+	Name        string  `json:"name"`
+	Vehicle     string  `json:"vehicle"`
+	Driver      *string `json:"driver"`
+	Stops       []int   `json:"stops"`
+	DistanceKm  float64 `json:"distanceKm"`
+	DurationMin float64 `json:"durationMin"`
+	Late        int     `json:"late"`
+	Pieces      float64 `json:"pieces"`
+	Weight      float64 `json:"weight"`
+	Cube        float64 `json:"cube"`
+}
+
+type leftOut struct {
+	Stop   int    `json:"stop"`
+	Reason string `json:"reason"`
+}
+
+func planOut(plan usecase.Plan, dryRun bool) any {
+	routes := make([]plannedOut, len(plan.Routes))
+	created := []Route{}
+	for i, p := range plan.Routes {
+		late := 0
+		for _, l := range p.Schedule.Late {
+			if l {
+				late++
+			}
+		}
+		routes[i] = plannedOut{
+			Name: p.Route.Name, Vehicle: p.Crewing.Vehicle, Driver: p.Crewing.Driver, Stops: p.Stops,
+			DistanceKm: p.Schedule.DistanceKm, DurationMin: p.Schedule.DurationMin, Late: late,
+			Pieces: p.Load.Pieces, Weight: p.Load.Weight, Cube: p.Load.Cube,
+		}
+		if !dryRun {
+			routes[i].RouteID = &plan.Routes[i].Route.ID
+			created = append(created, routeOut(p.Route))
+		}
+	}
+	left := make([]leftOut, len(plan.Left))
+	for i, l := range plan.Left {
+		left[i] = leftOut(l)
+	}
+	return map[string]any{"routes": routes, "left": left, "created": created}
+}

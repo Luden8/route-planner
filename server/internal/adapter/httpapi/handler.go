@@ -33,7 +33,7 @@ func NewHandler(routes *usecase.Routes) (http.Handler, error) {
 	router.Use(
 		middleware.Recoverer,
 		middleware.Compress(5),
-		middleware.RequestSize(1<<20),
+		middleware.RequestSize(4<<20), // a plan carries hundreds of destinations
 		validator.OapiRequestValidatorWithOptions(spec, &validator.Options{
 			SilenceServersWarning: true,
 			ErrorHandler: func(w http.ResponseWriter, message string, status int) {

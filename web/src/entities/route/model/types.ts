@@ -82,6 +82,44 @@ export interface Place {
 }
 
 export const MAX_IMPORT = 200
+/** How many destinations one plan shares between drivers. */
+export const MAX_PLANNED = 500
+
+/** What a vehicle can carry; 0 means no limit. Revenue is what a run should bring in. */
+export interface Vehicle {
+  name: string
+  cube: number
+  pieces: number
+  weight: number
+  revenue: number
+}
+
+/** The names routes are assigned to. */
+export interface Directory {
+  drivers: string[]
+  vehicles: Vehicle[]
+  facilities: string[]
+  contracts: string[]
+  customers: string[]
+  crews: string[]
+}
+export type DirectoryKind = keyof Directory
+
+export interface PlannedRoute {
+  /** Null while only looking. */
+  routeId: string | null
+  name: string
+  vehicle: string
+  driver: string | null
+  /** Positions in the request, in driving order. */
+  stops: number[]
+  distanceKm: number
+  durationMin: number
+  late: number
+  pieces: number
+  weight: number
+  cube: number
+}
 
 export interface Insertion {
   routeId: string

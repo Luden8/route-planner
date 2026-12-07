@@ -1,5 +1,5 @@
 export { api } from './api/routeApi'
-export type { ImportStop, NewStop, RoutePatch, StopPatch, VisitTimes } from './api/routeApi'
+export type { ImportStop, Plan, PlanRequest, NewStop, RoutePatch, StopPatch, VisitTimes } from './api/routeApi'
 export * from './model/math'
 export * from './model/metrics'
 export * from './model/queries'

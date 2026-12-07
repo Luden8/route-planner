@@ -1,7 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { editBlocker, type Route, type RoutePatch, type RouteSettings } from '@/entities/route'
-import { DRIVERS, FACILITIES, VEHICLES } from '@/shared/config'
+import { editBlocker, useStore, type Route, type RoutePatch, type RouteSettings } from '@/entities/route'
 import { fromTimeInput, toTimeInput } from '@/shared/lib'
 import { Button, Select, Toggle, inputClass } from '@/shared/ui'
 
@@ -35,6 +34,7 @@ function Setting({ title, hint, children }: { title: string; hint: string; child
 
 export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClose: () => void; onSave: (patch: RoutePatch) => void }) {
   const [draft, setDraft] = useState(route)
+  const { directory } = useStore()
   const set = (patch: Partial<Route>) => setDraft((d) => ({ ...d, ...patch }))
   const setting = (patch: Partial<RouteSettings>) => set({ settings: { ...draft.settings, ...patch } })
   const choice = <K extends 'travelMode' | 'distanceUnit' | 'directionsBias' | 'uTurns' | 'leftTurns' | 'rightTurns'>(
@@ -114,11 +114,11 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
                 <input aria-label="Route Name" maxLength={200} className={inputClass} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
               </Setting>
               <Setting title="Assign User and Vehicle" hint="Who drives the route and in what.">
-                <Select label="User" required={!!route.dispatchedAt} value={draft.driver} options={DRIVERS} onChange={(v) => set({ driver: v })} empty="No user" />
-                <Select label="Vehicle" required={!!route.dispatchedAt} value={draft.vehicle} options={VEHICLES} onChange={(v) => set({ vehicle: v })} empty="No vehicle" />
+                <Select label="User" required={!!route.dispatchedAt} value={draft.driver} options={directory.drivers} onChange={(v) => set({ driver: v })} empty="No user" />
+                <Select label="Vehicle" required={!!route.dispatchedAt} value={draft.vehicle} options={directory.vehicles.map((v) => v.name)} onChange={(v) => set({ vehicle: v })} empty="No vehicle" />
               </Setting>
               <Setting title="Facility" hint="The route is associated with this facility.">
-                <Select label="Facility" value={draft.facility} options={FACILITIES} onChange={(v) => set({ facility: v })} empty="No facility" />
+                <Select label="Facility" value={draft.facility} options={directory.facilities} onChange={(v) => set({ facility: v })} empty="No facility" />
               </Setting>
             </section>
             <section id="settings-Schedule" className="py-4">
