@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,6 +22,8 @@ CREATE TABLE IF NOT EXISTS tracks (
 	route_id text NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
 	second int NOT NULL, lat float8 NOT NULL, lng float8 NOT NULL, speed float8 NOT NULL);
 CREATE INDEX IF NOT EXISTS tracks_route ON tracks (route_id, second);
+-- Null for the positions kept before this was recorded.
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS received timestamptz;
 CREATE TABLE IF NOT EXISTS directory (one boolean PRIMARY KEY DEFAULT true CHECK (one), doc jsonb NOT NULL);
 INSERT INTO directory (doc) VALUES ('{}') ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS users (
@@ -88,13 +91,56 @@ func (p *Repository) Track(ctx context.Context, id string) ([]domain.Fix, error)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[domain.Fix])
 }
 
-func (p *Repository) AddTrack(ctx context.Context, id string, fixes []domain.Fix) error {
-	_, err := p.pool.CopyFrom(ctx, pgx.Identifier{"tracks"}, []string{"route_id", "second", "lat", "lng", "speed"},
+func (p *Repository) AddTrack(ctx context.Context, id string, fixes []domain.Fix, received time.Time) error {
+	_, err := p.pool.CopyFrom(ctx, pgx.Identifier{"tracks"}, []string{"route_id", "second", "lat", "lng", "speed", "received"},
 		pgx.CopyFromSlice(len(fixes), func(i int) ([]any, error) {
 			f := fixes[i]
-			return []any{id, f.Second, f.Lat, f.Lng, f.SpeedKmh}, nil
+			return []any{id, f.Second, f.Lat, f.Lng, f.SpeedKmh, received}, nil
 		}))
 	return err
+}
+
+func (p *Repository) OnTheRoad(ctx context.Context, since string) ([]domain.Route, error) {
+	rows, err := p.pool.Query(ctx, `SELECT doc FROM routes WHERE doc->>'status' IN ($1, $2) AND doc->>'date' >= $3`,
+		domain.Started, domain.Paused, since)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := pgx.CollectRows(rows, pgx.RowTo[routeDoc])
+	if err != nil {
+		return nil, err
+	}
+	routes := make([]domain.Route, len(docs))
+	for i, d := range docs {
+		routes[i] = d.toDomain()
+	}
+	return routes, nil
+}
+
+func (p *Repository) LastPositions(ctx context.Context, ids []string) (map[string]domain.Position, error) {
+	// One look into the index for each route, however long its track.
+	rows, err := p.pool.Query(ctx, `
+		SELECT i.id, t.second, t.lat, t.lng, t.speed, t.received
+		FROM unnest($1::text[]) AS i (id)
+		CROSS JOIN LATERAL (
+			SELECT second, lat, lng, speed, received FROM tracks WHERE route_id = i.id
+			ORDER BY second DESC LIMIT 1) AS t`, ids)
+	if err != nil {
+		return nil, err
+	}
+	positions := map[string]domain.Position{}
+	var id string
+	var position domain.Position
+	var received *time.Time
+	_, err = pgx.ForEachRow(rows, []any{&id, &position.Second, &position.Lat, &position.Lng, &position.SpeedKmh, &received}, func() error {
+		position.Received = time.Time{}
+		if received != nil {
+			position.Received = *received
+		}
+		positions[id] = position
+		return nil
+	})
+	return positions, err
 }
 
 func scanDirectory(row pgx.Row) (domain.Directory, error) {

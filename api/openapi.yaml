@@ -248,6 +248,13 @@ paths:
       responses:
         '200': { description: What happened to the route, newest first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Event' } } } } }
         default: { $ref: '#/components/responses/Error' }
+  /live:
+    get:
+      operationId: getLive
+      description: Who is on the road, the routes started or paused since yesterday, by driver.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/LiveRoute' } } } } }
+        default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/tracking:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     get:
@@ -603,6 +610,26 @@ components:
         at: { type: string }
         kind: { type: string }
         text: { type: string }
+    LiveRoute:
+      type: object
+      required: [routeId, name, status, driver, destinations, reported, failed]
+      properties:
+        routeId: { type: string }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/RouteStatus' }
+        driver: { type: string, nullable: true }
+        destinations: { type: integer, description: Without the start. }
+        reported: { type: integer, description: Done, failed or skipped. }
+        failed: { type: integer }
+        position:
+          type: object
+          description: Where the driver was last; absent if nothing was ever reported.
+          required: [lat, lng, speedKmh]
+          properties:
+            lat: { type: number, format: double }
+            lng: { type: number, format: double }
+            speedKmh: { type: number, format: double }
+            ageSeconds: { type: integer, description: How long ago it came in; absent if not known. }
     Track:
       type: object
       additionalProperties: false

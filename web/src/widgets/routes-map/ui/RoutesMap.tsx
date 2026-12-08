@@ -1,6 +1,6 @@
 import { Maximize, Minimize, Minus, Plus, Settings, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { STOP_TYPE_LABELS, VISIT_LABELS, scheduleOf, useRouteLines, useTracks, type Route } from '@/entities/route'
+import { STOP_TYPE_LABELS, VISIT_LABELS, scheduleOf, useLive, useRouteLines, useTracks, type Route } from '@/entities/route'
 import { formatDuration, formatTime, routeHref } from '@/shared/lib'
 import { MapView, type MapHandle, type MapTrack } from '@/shared/map'
 import { Popover, cx } from '@/shared/ui'
@@ -27,12 +27,14 @@ export function RoutesMap({ routes }: { routes: { route: Route; color: string }[
   const shown = useMemo(() => routes.map((r) => r.route), [routes])
   const lines = useRouteLines(shown)
   const positions = useTracks(shown, options.vehicles)
+  // The routes being driven are followed; the others keep where their driver ended up.
+  const { routes: live } = useLive(options.vehicles)
   const tracks = useMemo<MapTrack[]>(
     () =>
       routes.map(({ route, color }, index) => {
         const stops = route.destinations
         const { arrivals } = scheduleOf(route)
-        const last = options.vehicles ? positions[route.id]?.at(-1) : undefined
+        const last = options.vehicles ? (live?.find((l) => l.routeId === route.id)?.position ?? positions[route.id]?.at(-1)) : undefined
         const path = straight ? [...stops, ...(route.settings.roundTrip ? [stops[0]] : [])] : lines[index]
         return {
           key: route.id,
@@ -52,7 +54,7 @@ export function RoutesMap({ routes }: { routes: { route: Route; color: string }[
           ],
         }
       }),
-    [routes, lines, positions, straight, options.lines, options.etas, options.notes, options.vehicles],
+    [routes, lines, positions, live, straight, options.lines, options.etas, options.notes, options.vehicles],
   )
   const areas = useMemo(
     () =>

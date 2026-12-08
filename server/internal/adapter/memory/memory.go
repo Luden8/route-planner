@@ -23,8 +23,10 @@ type state struct {
 	directory domain.Directory
 	routes    map[string]domain.Route
 	tracks    map[string][]domain.Fix
-	lastID    int
-	lastStop  int64
+	// received is when the last positions of a route came in.
+	received map[string]time.Time
+	lastID   int
+	lastStop int64
 }
 
 type Repository struct {
@@ -39,7 +41,7 @@ var _ usecase.Repository = (*Repository)(nil)
 
 func New() *Repository {
 	return &Repository{
-		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}},
+		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}},
 		users: map[string]domain.User{}, sessions: map[string]session{},
 	}
 }
@@ -95,13 +97,38 @@ func (m *Repository) Track(_ context.Context, id string) ([]domain.Fix, error) {
 	return append([]domain.Fix{}, m.state.tracks[id]...), nil
 }
 
-func (m *Repository) AddTrack(_ context.Context, id string, fixes []domain.Fix) error {
+func (m *Repository) AddTrack(_ context.Context, id string, fixes []domain.Fix, received time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	track := append(slices.Clone(m.state.tracks[id]), fixes...)
 	slices.SortStableFunc(track, func(a, b domain.Fix) int { return cmp.Compare(a.Second, b.Second) })
 	m.state.tracks[id] = track
+	m.state.received[id] = received
 	return nil
+}
+
+func (m *Repository) OnTheRoad(_ context.Context, since string) ([]domain.Route, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := []domain.Route{}
+	for _, r := range m.state.routes {
+		if (r.Status == domain.Started || r.Status == domain.Paused) && r.Date >= since {
+			list = append(list, clone(r))
+		}
+	}
+	return list, nil
+}
+
+func (m *Repository) LastPositions(_ context.Context, ids []string) (map[string]domain.Position, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	positions := map[string]domain.Position{}
+	for _, id := range ids {
+		if track := m.state.tracks[id]; len(track) > 0 {
+			positions[id] = domain.Position{Fix: track[len(track)-1], Received: m.state.received[id]}
+		}
+	}
+	return positions, nil
 }
 
 func (m *Repository) Directory(context.Context) (domain.Directory, error) {
@@ -117,6 +144,7 @@ func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error 
 	draft := m.state
 	draft.routes = maps.Clone(m.state.routes)
 	draft.tracks = maps.Clone(m.state.tracks)
+	draft.received = maps.Clone(m.state.received)
 	if err := fn(&tx{&draft}); err != nil {
 		return err
 	}
@@ -136,6 +164,7 @@ func (t *tx) Save(r domain.Route) error                 { return t.Insert(r) }
 func (t *tx) Delete(id string) error {
 	delete(t.routes, id)
 	delete(t.tracks, id)
+	delete(t.received, id)
 	return nil
 }
 func (t *tx) NewStopID() (int64, error) { t.lastStop++; return t.lastStop, nil }

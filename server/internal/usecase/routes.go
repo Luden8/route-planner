@@ -24,7 +24,11 @@ type Repository interface {
 	// Track gives the reported positions of a route, oldest first.
 	Track(ctx context.Context, id string) ([]domain.Fix, error)
 	// AddTrack keeps more positions of an existing route; they go when it is removed.
-	AddTrack(ctx context.Context, id string, fixes []domain.Fix) error
+	AddTrack(ctx context.Context, id string, fixes []domain.Fix, received time.Time) error
+	// OnTheRoad returns the started and paused routes dated since that day or later.
+	OnTheRoad(ctx context.Context, since string) ([]domain.Route, error)
+	// LastPositions gives the latest position of those of the routes that have any.
+	LastPositions(ctx context.Context, ids []string) (map[string]domain.Position, error)
 	// Directory gives the lists, empty ones if none were saved.
 	Directory(ctx context.Context) (domain.Directory, error)
 	// Atomic saves everything fn does, or nothing if it fails.

@@ -98,5 +98,5 @@ func (u *Routes) DriverTrack(ctx context.Context, driver, id string, fixes []dom
 	if _, err := u.Own(ctx, driver, id); err != nil {
 		return err
 	}
-	return u.repo.AddTrack(ctx, id, fixes)
+	return u.repo.AddTrack(ctx, id, fixes, u.now())
 }

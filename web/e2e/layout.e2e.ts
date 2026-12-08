@@ -162,6 +162,22 @@ test('UC-21.14 the Vehicles layer shows where each driver last was', async ({ pa
   await expect(vehicle).toBeVisible()
 })
 
+test('UC-48.5 on the Vehicles layer a driver on the road moves by themselves', async ({ page, request }) => {
+  const { route, open } = await one(page, request)
+  const driver = backdoor(request, route)
+  await driver.status('started')
+  await driver.track([{ second: 36000, lat: 29.78, lng: -95.36, speedKmh: 20 }])
+  await open()
+  await toggle(page, 'map')
+  await settings(page)
+  await page.getByRole('checkbox', { name: 'Vehicles' }).check()
+  const vehicle = mapOf(page).getByRole('button', { name: `${route.name}: vehicle` })
+  await expect(vehicle).toBeVisible()
+  const before = await vehicle.boundingBox()
+  await driver.track([{ second: 36060, lat: 29.8, lng: -95.39, speedKmh: 20 }])
+  await expect.poll(async () => (await vehicle.boundingBox())?.x).not.toBe(before!.x)
+})
+
 const timeline = (page: Page) => page.getByRole('region', { name: 'Timeline' })
 
 test('UC-21.15 a break is shown on the timeline where it is taken', async ({ page, request }) => {

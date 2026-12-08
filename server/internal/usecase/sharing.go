@@ -55,5 +55,5 @@ func (u *Routes) AddTrack(ctx context.Context, id string, fixes []domain.Fix) er
 	if _, err := u.repo.Get(ctx, id); err != nil {
 		return err
 	}
-	return u.repo.AddTrack(ctx, id, fixes)
+	return u.repo.AddTrack(ctx, id, fixes, u.now())
 }

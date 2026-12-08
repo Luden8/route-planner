@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -233,6 +234,17 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	}
 	c.do("GET", "/routes/nope/tracking", "", 404)
 	c.do("POST", "/routes/nope/tracking", `{"points":[]}`, 404)
+	// Once started it is on the road, at the position reported last.
+	c.do("PUT", id+"/status", `{"status":"started"}`, 200)
+	c.do("GET", "/live", "", 200)
+	live, err := routes.Live(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := slices.IndexFunc(live, func(l usecase.Live) bool { return "/routes/"+l.Route.ID == id })
+	if found < 0 || live[found].Position == nil || live[found].Position.Second != 36000 || live[found].Age == nil {
+		t.Fatalf("on the road: %+v", live)
+	}
 
 	// A public link works until it is removed.
 	token := c.do("POST", id+"/share", "", 200)["share"].(string)

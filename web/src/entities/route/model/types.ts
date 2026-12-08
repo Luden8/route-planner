@@ -67,6 +67,20 @@ export interface RouteEvent {
 }
 
 /** Where the driver was; `second` counts from midnight of the route date. */
+/** A route being driven, and where its driver was last. */
+export interface LiveRoute {
+  routeId: string
+  name: string
+  status: RouteStatus
+  driver: string | null
+  /** Without the start. */
+  destinations: number
+  reported: number
+  failed: number
+  /** Absent if nothing was ever reported; `ageSeconds` if it is not known when it came. */
+  position?: { lat: number; lng: number; speedKmh: number; ageSeconds?: number }
+}
+
 export interface Fix {
   second: number
   lat: number

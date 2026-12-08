@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Destination, Directory, DirectoryKind, Fix, Insertion, Place, PlannedRoute, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -45,6 +45,7 @@ const at = (id: string) => `/routes/${encodeURIComponent(id)}`
 
 export const api = {
   list: () => request<Route[]>('GET', '/routes'),
+  live: () => request<LiveRoute[]>('GET', '/live'),
   geometry: (id: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `${at(id)}/geometry`),
   // A driver's phone has its own endpoints, which give only the driver's routes.
   driver: {

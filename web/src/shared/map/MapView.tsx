@@ -33,6 +33,8 @@ export interface MapPin {
   badge?: boolean
   /** Drawn as a vehicle instead of a numbered stop. */
   vehicle?: boolean
+  /** A name written under the pin. */
+  caption?: string
   draggable?: boolean
 }
 
@@ -126,7 +128,7 @@ function arrowImage() {
 const NO_DOTS: MapDot[] = []
 const NO_AREAS: MapArea[] = []
 
-export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satellite = false, arrows = true, picking = false, refit = '', onPin, onPick, onDrag, onDrop }: {
+export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satellite = false, arrows = true, picking = false, refit = '', follow = false, onPin, onPick, onDrag, onDrop }: {
   ref?: Ref<MapHandle>
   tracks: MapTrack[]
   dots?: MapDot[]
@@ -137,6 +139,8 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
   picking?: boolean
   /** The view fits all pins again when this changes. */
   refit?: string
+  /** It also fits again when a vehicle gets out of sight, until the map is moved by hand. */
+  follow?: boolean
   onPin?: (key: string) => void
   onPick?: (point: { lat: number; lng: number }) => void
   /** A pin is being dragged; null when it is let go or the drag is cancelled with Escape. */
@@ -146,6 +150,7 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markers = useRef<Marker[]>([])
+  const byHand = useRef(false)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   // Latest props for listeners that are attached once.
@@ -156,6 +161,7 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
     const map = mapRef.current
     const pins = latest.current.tracks.flatMap((t) => t.pins)
     if (!map || pins.length === 0) return
+    byHand.current = false
     const bounds = new LngLatBounds()
     pins.forEach((p) => bounds.extend([p.lng, p.lat]))
     map.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: animate ? 500 : 0 })
@@ -188,6 +194,10 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
     map.on('error', () => {
       if (!map.isStyleLoaded()) setFailed(true)
     })
+    // Only what a person does carries the event that caused it.
+    map.on('movestart', (e) => {
+      if (e.originalEvent) byHand.current = true
+    })
     map.on('click', (e) => {
       if (latest.current.picking) latest.current.onPick?.({ lat: e.lngLat.lat, lng: e.lngLat.lng })
     })
@@ -216,7 +226,7 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
         pin.setAttribute('aria-label', p.label)
         pin.title = p.label
         pin.className = p.vehicle
-          ? 'grid size-7 cursor-pointer place-items-center rounded-full border-2 border-white shadow-md'
+          ? 'relative grid size-7 cursor-pointer place-items-center rounded-full border-2 border-white shadow-md'
           : 'relative grid h-6 min-w-7 cursor-pointer place-items-center rounded border border-white px-1 text-xs font-bold text-white shadow-md'
         if (p.raised) pin.classList.add('ring-2', 'ring-white')
         pin.style.backgroundColor = p.color
@@ -228,6 +238,12 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
           badge.dataset.badge = ''
           badge.className = 'absolute -top-1.5 -right-1.5 size-3 rounded-full border border-white bg-amber-400'
           pin.append(badge)
+        }
+        if (p.caption) {
+          const caption = document.createElement('span')
+          caption.className = 'absolute top-full left-1/2 mt-0.5 -translate-x-1/2 rounded bg-white px-1.5 text-xs font-semibold whitespace-nowrap text-slate-900 shadow'
+          caption.textContent = p.caption
+          pin.append(caption)
         }
         // The click that ends a drag must not count as one.
         let dragged = false
@@ -311,6 +327,19 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
   useEffect(() => {
     if (refit) fit()
   }, [refit])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!follow || byHand.current || !map) return
+    const { clientWidth: width, clientHeight: height } = map.getContainer()
+    // Before the edge itself: the name under a vehicle and the credits of the map need room.
+    // Fitting leaves more than this around every pin, so it cannot set itself off again.
+    const leaving = (p: MapPin) => {
+      const { x, y } = map.project([p.lng, p.lat])
+      return x < 40 || x > width - 40 || y < 30 || y > height - 50
+    }
+    if (tracks.some((t) => t.pins.some((p) => p.vehicle && leaving(p)))) fit()
+  }, [follow, tracks])
 
   useEffect(() => {
     const canvas = mapRef.current?.getCanvas()
