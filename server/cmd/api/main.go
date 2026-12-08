@@ -37,7 +37,8 @@ func run() error {
 	defer stop()
 
 	// Defaults are for a local run next to compose.yaml, on loopback. To be reached from
-	// elsewhere it needs TLS_CERT and TLS_KEY: passwords must not cross a network in the clear.
+	// elsewhere it needs TLS_CERT and TLS_KEY, or BEHIND_PROXY=1 when a proxy in front does the
+	// HTTPS (compose.prod.yaml): passwords must not cross a network in the clear.
 	databaseURL := cmp.Or(os.Getenv("DATABASE_URL"), "postgres://routes:routes@127.0.0.1:54329/routes?sslmode=disable")
 	addr := cmp.Or(os.Getenv("ADDR"), "127.0.0.1:8080")
 	seed, err := strconv.Atoi(cmp.Or(os.Getenv("SEED_ROUTES"), "1010"))
@@ -49,8 +50,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if ip := net.ParseIP(host); (ip == nil || !ip.IsLoopback()) && host != "localhost" && os.Getenv("TLS_CERT") == "" {
-		return errors.New("beyond this computer the API needs TLS_CERT and TLS_KEY: passwords would cross the network in the clear")
+	behindProxy := os.Getenv("BEHIND_PROXY") == "1"
+	if ip := net.ParseIP(host); (ip == nil || !ip.IsLoopback()) && host != "localhost" && os.Getenv("TLS_CERT") == "" && !behindProxy {
+		return errors.New("beyond this computer the API needs TLS_CERT and TLS_KEY, or BEHIND_PROXY=1 behind a proxy that does HTTPS: passwords would cross the network in the clear")
 	}
 
 	repo, err := postgres.Open(ctx, databaseURL)
@@ -104,7 +106,7 @@ func run() error {
 	if err := firstAccount(ctx, accounts); err != nil {
 		return err
 	}
-	handler, err := httpapi.NewHandler(routes, accounts, os.Getenv("WEB_DIR"))
+	handler, err := httpapi.NewHandler(routes, accounts, httpapi.Config{Web: os.Getenv("WEB_DIR"), BehindProxy: behindProxy})
 	if err != nil {
 		return err
 	}

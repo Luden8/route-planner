@@ -7,3 +7,7 @@
 
 # Road data, made by scripts/roads.sh.
 /data/
+
+# Written by scripts/server.sh on a server: the database password and its copies.
+/.env
+/backups/

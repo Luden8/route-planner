@@ -101,7 +101,7 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	if err := accounts.Save(context.Background(), domain.User{Login: admin, Role: domain.Dispatcher}, "dispatcher pass"); err != nil {
 		t.Fatal(err)
 	}
-	handler, err := httpapi.NewHandler(routes, accounts, "")
+	handler, err := httpapi.NewHandler(routes, accounts, httpapi.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

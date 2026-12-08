@@ -21,24 +21,33 @@ import (
 const basePath = "/api/v1"
 
 type handler struct {
-	routes   *usecase.Routes
-	accounts *usecase.Accounts
+	routes      *usecase.Routes
+	accounts    *usecase.Accounts
+	behindProxy bool
+}
+
+// Config is how the handler is reached.
+type Config struct {
+	// Web is the directory of the built interface; empty serves the API only.
+	Web string
+	// BehindProxy says that everyone comes through a proxy of ours that speaks HTTPS to them
+	// and puts their address at the end of X-Forwarded-For. Only then is that header believed.
+	BehindProxy bool
 }
 
 var _ ServerInterface = handler{}
 
-// NewHandler serves the API under /api/v1 and, when web is not empty, the built interface
-// from that directory.
-func NewHandler(routes *usecase.Routes, accounts *usecase.Accounts, web string) (http.Handler, error) {
+// NewHandler serves the API under /api/v1 and the built interface, if there is one.
+func NewHandler(routes *usecase.Routes, accounts *usecase.Accounts, config Config) (http.Handler, error) {
 	spec, err := GetSpec()
 	if err != nil {
 		return nil, err
 	}
-	h := handler{routes, accounts}
+	h := handler{routes, accounts, config.BehindProxy}
 	router := chi.NewRouter()
 	router.Use(middleware.Recoverer, middleware.Compress(5), secureHeaders)
-	if web != "" {
-		router.NotFound(static(web))
+	if config.Web != "" {
+		router.NotFound(static(config.Web))
 	}
 	router.Group(func(api chi.Router) {
 		api.Use(

@@ -72,11 +72,22 @@ func accountOut(u domain.User) Account {
 	return Account{Login: u.Login, Role: Role(u.Role), Driver: u.Driver}
 }
 
-func cookie(r *http.Request, value string, age int) *http.Cookie {
+func (h handler) cookie(r *http.Request, value string, age int) *http.Cookie {
 	return &http.Cookie{
 		Name: sessionCookie, Value: value, Path: "/api", MaxAge: age,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: h.behindProxy || r.TLS != nil,
 	}
+}
+
+// visitor is the address a request comes from, by which wrong passwords are counted.
+func (h handler) visitor(r *http.Request) string {
+	if forwarded := r.Header.Values("X-Forwarded-For"); h.behindProxy && len(forwarded) > 0 {
+		// What is before the last address is only what the visitor claims.
+		addresses := strings.Split(forwarded[len(forwarded)-1], ",")
+		return strings.TrimSpace(addresses[len(addresses)-1])
+	}
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return host
 }
 
 func (h handler) Login(w http.ResponseWriter, r *http.Request) {
@@ -84,13 +95,12 @@ func (h handler) Login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	from, _, _ := net.SplitHostPort(r.RemoteAddr)
-	secret, user, err := h.accounts.Login(r.Context(), body.Login, body.Password, from)
+	secret, user, err := h.accounts.Login(r.Context(), body.Login, body.Password, h.visitor(r))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	http.SetCookie(w, cookie(r, secret, 30*24*60*60))
+	http.SetCookie(w, h.cookie(r, secret, 30*24*60*60))
 	writeJSON(w, http.StatusOK, accountOut(user))
 }
 
@@ -99,7 +109,7 @@ func (h handler) Logout(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	http.SetCookie(w, cookie(r, "", -1))
+	http.SetCookie(w, h.cookie(r, "", -1))
 	w.WriteHeader(http.StatusNoContent)
 }
 

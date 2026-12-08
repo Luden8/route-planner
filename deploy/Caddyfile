@@ -1,0 +1,6 @@
+# Caddy gets the certificate for DOMAIN itself; the name has to point at this server and
+# ports 80 and 443 have to be open. It replaces any X-Forwarded-For a visitor sends.
+{$DOMAIN} {
+	header Strict-Transport-Security max-age=31536000
+	reverse_proxy app:8080
+}

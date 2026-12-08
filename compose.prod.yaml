@@ -1,0 +1,123 @@
+# The application on a server: scripts/server.sh sets it up, docs/SERVER.md tells how.
+# Only the web server is reachable from outside; everything else stays in the private network.
+# Its name differs from compose.yaml's, so that the two never share a database.
+name: routeplanner-server
+
+x-always: &always
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+
+services:
+  # HTTPS with a certificate it gets and renews itself.
+  web:
+    <<: *always
+    image: caddy:2.11-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?set in .env}
+    ports:
+      - '${BIND:-0.0.0.0}:${HTTP_PORT:-80}:80'
+      - '${BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app: { condition: service_healthy }
+
+  app:
+    <<: *always
+    build: .
+    environment:
+      ADDR: ':8080'
+      BEHIND_PROXY: '1'
+      # No demo routes.
+      SEED_ROUTES: '0'
+      TZ: ${APP_TZ:-America/Chicago}
+      DATABASE_URL: postgres://routes:${POSTGRES_PASSWORD:?set in .env}@db:5432/routes?sslmode=disable
+      ROUTER_URL: http://roads:5000
+      GEOCODER_URL: http://geocoder:8080
+      SOLVER_URL: http://solver:3000
+    volumes:
+      - state:/state
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/']
+      interval: 5s
+      retries: 30
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    <<: *always
+    image: postgres:17
+    environment:
+      POSTGRES_USER: routes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: routes
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while the database is first being made it answers on its socket only.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'routes']
+      interval: 2s
+      retries: 30
+
+  # A copy of the database every day, into ./backups.
+  backup:
+    <<: *always
+    image: postgres:17
+    init: true
+    environment:
+      PGHOST: db
+      PGUSER: routes
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      PGDATABASE: routes
+      TZ: ${APP_TZ:-America/Chicago}
+      KEEP_DAYS: ${KEEP_DAYS:-14}
+    entrypoint: ['/bin/sh', '/backup.sh']
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      app: { condition: service_healthy }
+
+  # Road distances; scripts/roads.sh prepares the data.
+  roads:
+    <<: *always
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    command: osrm-routed --algorithm ch --max-table-size 1000 /data/houston.osrm
+    volumes:
+      - ./data:/data:ro
+
+  # Address search; scripts/geocoder.sh prepares the data. The first start builds its database.
+  geocoder:
+    <<: *always
+    image: mediagis/nominatim:5.2
+    environment:
+      PBF_PATH: /data/houston.osm.pbf
+      IMPORT_TIGER_ADDRESSES: /data/tiger-houston.tar.gz
+      NOMINATIM_USE_US_TIGER_DATA: 'yes'
+      IMPORT_STYLE: address
+      FREEZE: 'true'
+      # Fewer than on a developer's computer: the first import has to fit a small server.
+      THREADS: ${GEOCODER_THREADS:-2}
+      GUNICORN_WORKERS: '2'
+    shm_size: 1gb
+    volumes:
+      - ./data:/data:ro
+      - geocoder:/var/lib/postgresql/16/main
+
+  # Splits destinations between vehicles.
+  solver:
+    <<: *always
+    image: ghcr.io/vroom-project/vroom-docker:v1.14.0
+    environment:
+      VROOM_ROUTER: osrm
+
+volumes:
+  db:
+  geocoder:
+  state:
+  caddy_data:
+  caddy_config:

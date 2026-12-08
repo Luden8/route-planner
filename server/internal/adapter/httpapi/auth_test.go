@@ -19,7 +19,7 @@ import (
 	"routeplanner/internal/usecase"
 )
 
-func newServer(t *testing.T, web string) (client, *usecase.Routes) {
+func newServer(t *testing.T, config httpapi.Config) (client, *usecase.Routes) {
 	t.Helper()
 	repo := memory.New()
 	now := func() time.Time { return time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) }
@@ -37,7 +37,7 @@ func newServer(t *testing.T, web string) (client, *usecase.Routes) {
 			t.Fatal(err)
 		}
 	}
-	handler, err := httpapi.NewHandler(routes, accounts, web)
+	handler, err := httpapi.NewHandler(routes, accounts, config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func status(c client, method, path string) int {
 // Every operation of the contract is tried: who is not let in must be told so, whatever
 // else is wrong with the request. A new endpoint is covered without touching this test.
 func TestNobodyGetsPastTheirRole(t *testing.T) {
-	anonymous, _ := newServer(t, "")
+	anonymous, _ := newServer(t, httpapi.Config{})
 	driver := anonymous.logIn("ann", "ann password")
 	boss := anonymous.logIn("boss", "boss password")
 	spec, err := httpapi.GetSpec()
@@ -112,7 +112,7 @@ func TestNobodyGetsPastTheirRole(t *testing.T) {
 
 // Operations that need a body are tried with a valid one.
 func TestRolesOfChanges(t *testing.T) {
-	anonymous, _ := newServer(t, "")
+	anonymous, _ := newServer(t, httpapi.Config{})
 	driver := anonymous.logIn("ann", "ann password")
 	for _, call := range [][3]string{
 		{"POST", "/routes", `{"name":"x","date":"2026-12-08","startMinutes":540}`},
@@ -128,7 +128,7 @@ func TestRolesOfChanges(t *testing.T) {
 }
 
 func TestADriverSeesAndReportsOnlyOwnRoutes(t *testing.T) {
-	anonymous, routes := newServer(t, "")
+	anonymous, routes := newServer(t, httpapi.Config{})
 	boss := anonymous.logIn("boss", "boss password")
 	driver := anonymous.logIn("ann", "ann password")
 	make := func(name, who string) (string, string) {
@@ -190,7 +190,7 @@ func TestADriverSeesAndReportsOnlyOwnRoutes(t *testing.T) {
 }
 
 func TestSessionsEnd(t *testing.T) {
-	anonymous, _ := newServer(t, "")
+	anonymous, _ := newServer(t, httpapi.Config{})
 	driver := anonymous.logIn("ann", "ann password")
 	boss := anonymous.logIn("boss", "boss password")
 	driver.do("GET", "/auth/me", "", 200)
@@ -210,13 +210,47 @@ func TestSessionsEnd(t *testing.T) {
 }
 
 func TestGuessingPasswordsIsSlowed(t *testing.T) {
-	anonymous, _ := newServer(t, "")
+	anonymous, _ := newServer(t, httpapi.Config{})
 	for range 5 {
 		anonymous.do("POST", "/auth/login", `{"login":"boss","password":"wrong one"}`, 409)
 	}
 	answer := anonymous.do("POST", "/auth/login", `{"login":"boss","password":"boss password"}`, 409)
 	if !strings.Contains(answer["error"].(string), "Too many") {
 		t.Fatal(answer)
+	}
+}
+
+func TestBehindAProxy(t *testing.T) {
+	logIn := func(c client, password, forwarded string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest("POST", "/api/v1/auth/login", strings.NewReader(`{"login":"boss","password":"`+password+`"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Forwarded-For", forwarded)
+		recorder := httptest.NewRecorder()
+		c.handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	for _, behind := range []bool{true, false} {
+		c, _ := newServer(t, httpapi.Config{BehindProxy: behind})
+		for range 5 {
+			logIn(c, "wrong one", "203.0.113.7")
+		}
+		// Another visitor is not made to wait, nor can the one who guesses pass for another by
+		// claiming an address: the proxy adds the true one after it.
+		want := map[string]int{"203.0.113.7": 409, "198.51.100.9": 200, "198.51.100.9, 203.0.113.7": 409}
+		if !behind {
+			// Without a proxy the header is anyone's word, and all of these are one visitor.
+			want = map[string]int{"203.0.113.7": 409, "198.51.100.9": 409}
+		}
+		for forwarded, status := range want {
+			if got := logIn(c, "boss password", forwarded).Code; got != status {
+				t.Errorf("behind=%v, from %s: %d, want %d", behind, forwarded, got, status)
+			}
+		}
+		c, _ = newServer(t, httpapi.Config{BehindProxy: behind})
+		cookies := logIn(c, "boss password", "203.0.113.7").Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Secure != behind {
+			t.Errorf("behind=%v: cookies %v", behind, cookies)
+		}
 	}
 }
 
@@ -231,7 +265,7 @@ func TestStaticFilesListNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "assets", "a.js"), []byte("1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := newServer(t, dir)
+	c, _ := newServer(t, httpapi.Config{Web: dir})
 	for path, want := range map[string]int{"/": 200, "/assets/a.js": 200, "/assets/": 404, "/assets": 404, "/nope": 404, "/../auth_test.go": 404} {
 		recorder := httptest.NewRecorder()
 		c.handler.ServeHTTP(recorder, httptest.NewRequest("GET", path, nil))
