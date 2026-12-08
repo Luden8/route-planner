@@ -5,6 +5,7 @@ import { session, type Account } from '@/entities/session'
 import { formatDate, formatTime, toISODate } from '@/shared/lib'
 import { Button, cx } from '@/shared/ui'
 import { withReports } from '../model/outbox'
+import { saved } from '../model/saved'
 import { useLocationSharing, type Sharing } from '../model/useLocationSharing'
 import { useOutbox } from '../model/useOutbox'
 import { StopCard } from './StopCard'
@@ -21,6 +22,11 @@ function minuteOn(date: string): number | null {
   return toISODate(now) === date ? now.getHours() * 60 + now.getMinutes() : null
 }
 
+function asOf(at: number) {
+  const then = new Date(at)
+  return `${formatDate(toISODate(then))}, ${formatTime(then.getHours() * 60 + then.getMinutes())}`
+}
+
 const arrivedKey = (route: Route, stop: number) => `arrived:${route.id}:${stop}`
 const readArrived = (route: Route, stop: number) => {
   const saved = Number(localStorage.getItem(arrivedKey(route, stop)) ?? NaN)
@@ -28,22 +34,35 @@ const readArrived = (route: Route, stop: number) => {
 }
 
 export function DriverPage({ account, onLogout }: { account: Account; onLogout: () => void }) {
-  const [routes, setRoutes] = useState<Route[] | null>(null)
+  // The routes as last loaded, so that the page has them before the server answers, or without it.
+  const [day, setDay] = useState(() => saved.day(account.login))
+  const routes = day?.routes ?? null
   const [offline, setOffline] = useState(false)
   const [chosen, setChosen] = useState<string | null>(null)
   const [opened, setOpened] = useState<number | null>(null)
   const [, setArrivals] = useState(0)
-  const replace = useCallback((route: Route) => setRoutes((all) => all?.map((r) => (r.id === route.id ? route : r)) ?? null), [])
+  const replace = useCallback((route: Route) => {
+    setDay((d) => d && { ...d, routes: d.routes.map((r) => (r.id === route.id ? route : r)) })
+    // Something got through.
+    setOffline(false)
+  }, [])
   const outbox = useOutbox(account.login, replace)
 
   const load = useCallback(() => {
     api.driver.routes().then(
       (list) => {
-        setRoutes(list)
+        setDay({ login: account.login, routes: list, at: Date.now() })
         setOffline(false)
       },
       () => setOffline(true),
     )
+  }, [account.login])
+  useEffect(() => {
+    if (day) saved.keepDay(day)
+  }, [day])
+  // From now on the page itself opens without a connection. Not while developing.
+  useEffect(() => {
+    if (import.meta.env.PROD) void navigator.serviceWorker?.register('/sw.js').catch(() => {})
   }, [])
   useEffect(() => {
     load()
@@ -96,6 +115,7 @@ export function DriverPage({ account, onLogout }: { account: Account; onLogout: 
         {(offline || outbox.waiting.length > 0) && (
           <p role="status" className="rounded-lg bg-amber-100 px-3 py-2 text-amber-900">
             {offline ? 'No connection.' : 'Sending…'}
+            {offline && day && ` Routes as of ${asOf(day.at)}.`}
             {outbox.waiting.length > 0 && ` ${outbox.waiting.length} reports are kept on the phone and will be sent.`}
           </p>
         )}

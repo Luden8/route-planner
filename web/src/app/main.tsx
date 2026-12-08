@@ -1,8 +1,8 @@
-import { StrictMode, Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react'
+import { StrictMode, Suspense, lazy, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { session, type Account } from '@/entities/session'
-import { DriverPage } from '@/pages/driver'
+import { DriverPage, saved } from '@/pages/driver'
 import { LoginPage } from '@/pages/login'
 import { ApiError, SESSION_ENDED } from '@/shared/api'
 
@@ -18,21 +18,29 @@ const waiting = <p className="grid min-h-dvh place-items-center text-sm text-sla
 
 /** The login form, the driver's page or the office, by who is asking. */
 function SignedIn({ hash }: { hash: string }) {
-  // Undefined until the server has said who this is; null when nobody.
-  const [account, setAccount] = useState<Account | null | undefined>(undefined)
+  // Undefined until the server has said who this is; null when nobody. A driver's phone
+  // remembers, and goes on with that until the server says otherwise.
+  const [account, setAccount] = useState<Account | null | undefined>(() => saved.account() ?? undefined)
   const [failed, setFailed] = useState(false)
 
+  const signIn = useCallback((who: Account) => {
+    saved.keepAccount(who)
+    setAccount(who)
+  }, [])
+  const signOut = useCallback(() => {
+    saved.forget()
+    setAccount(null)
+  }, [])
+
   useEffect(() => {
-    const ask = () =>
-      session.me().then(setAccount, (error) => {
-        if (error instanceof ApiError && error.status === 401) setAccount(null)
-        else setFailed(true)
-      })
-    void ask()
-    const ended = () => setAccount(null)
+    session.me().then(signIn, (error) => {
+      if (error instanceof ApiError && error.status === 401) signOut()
+      else setFailed(true)
+    })
+    const ended = () => signOut()
     window.addEventListener(SESSION_ENDED, ended)
     return () => window.removeEventListener(SESSION_ENDED, ended)
-  }, [])
+  }, [signIn, signOut])
 
   if (account === undefined) {
     return failed ? (
@@ -42,8 +50,8 @@ function SignedIn({ hash }: { hash: string }) {
       </div>
     ) : waiting
   }
-  if (!account) return <LoginPage onLogin={setAccount} />
-  if (account.role === 'driver') return <DriverPage account={account} onLogout={() => setAccount(null)} />
+  if (!account) return <LoginPage onLogin={signIn} />
+  if (account.role === 'driver') return <DriverPage key={account.login} account={account} onLogout={signOut} />
   return <Suspense fallback={waiting}><Dispatcher hash={hash} /></Suspense>
 }
 

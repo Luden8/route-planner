@@ -1,6 +1,8 @@
 // UC-30 and UC-47: logging in, what each role gets, and the driver's page on a phone.
-import type { APIRequestContext, Page } from '@playwright/test'
-import { PASSWORD } from './auth'
+import { createServer, request as forward } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { APIRequestContext, Browser, Page } from '@playwright/test'
+import { API, PASSWORD } from './auth'
 import { backdoor, expect, getRoute, inDays, makeRoute, newTag, test, today, visit, type Route } from './fixtures'
 
 const PHONE = { width: 390, height: 844 }
@@ -225,4 +227,107 @@ test('UC-47.7 a started route sends the position of the phone', async ({ page, r
   await expect
     .poll(async () => ((await (await request.get(`/api/v1/routes/${route.id}/tracking`)).json()) as { points: { lat: number }[] }).points.map((p) => p.lat))
     .toContain(29.77)
+})
+
+/**
+ * The built application behind a door that can be shut: then the phone reaches nothing at
+ * all, the page's own files included.
+ */
+async function door() {
+  let delay = 0
+  const server = createServer((request, response) => void setTimeout(() => {
+    const out = forward(new URL(request.url!, API), { method: request.method, headers: request.headers }, (answer) => {
+      response.writeHead(answer.statusCode!, answer.headers)
+      answer.pipe(response)
+    })
+    out.on('error', () => response.destroy())
+    request.pipe(out)
+  }, delay))
+  let port = 0
+  const open = () =>
+    new Promise<void>((done) =>
+      server.listen(port, '127.0.0.1', () => {
+        port = (server.address() as AddressInfo).port
+        done()
+      }),
+    )
+  const shut = () =>
+    new Promise<void>((done) => {
+      server.close(() => done())
+      server.closeAllConnections()
+    })
+  await open()
+  return { url: `http://127.0.0.1:${port}`, open, shut, slow: (ms: number) => (delay = ms) }
+}
+
+/** A phone of its own on the built page, logged in and with the page kept for offline. */
+async function builtPhone(browser: Browser, url: string, login: string) {
+  const context = await browser.newContext({ viewport: PHONE, storageState: { cookies: [], origins: [] } })
+  const page = await context.newPage()
+  const crashes: string[] = []
+  page.on('pageerror', (e) => crashes.push(e.message))
+  await page.goto(url)
+  await logIn(page, login, 'driver pass')
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible()
+  await expect.poll(() => page.evaluate(async () => !!(await (await caches.open('shell-v1')).match('/')))).toBe(true)
+  return { page, context, crashes }
+}
+
+const onThePhoneStored = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('driver:')))
+
+test('UC-47.8 without a connection the page opens again with the routes as last loaded', async ({ browser, request }) => {
+  const driver = await newDriver(request)
+  const route = await sentTo(request, driver.name)
+  const server = await door()
+  const { page, context, crashes } = await builtPhone(browser, server.url, driver.login)
+  try {
+    await expect(card(page, 'Stop A')).toBeVisible()
+    // A signal too weak to wait for: the kept page comes long before the answer would.
+    server.slow(20_000)
+    await page.reload({ timeout: 12_000 })
+    await expect(card(page, 'Stop A')).toBeVisible()
+    server.slow(0)
+    await server.shut()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: driver.name })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('No connection. Routes as of')
+    await card(page, 'Stop A').getByRole('button', { name: 'Done' }).click()
+    await expect(page.getByRole('status')).toContainText('1 reports are kept on the phone')
+    // The report is still there after another opening.
+    await page.reload()
+    await expect(summary(page)).toContainText('1 of 2 destinations reported')
+    await server.open()
+    await expect.poll(async () => (await getRoute(request, route.id)).destinations[1].visitStatus, { timeout: 20_000 }).toBe('done')
+    await expect(page.getByRole('status')).toHaveCount(0)
+    expect(crashes).toEqual([])
+  } finally {
+    await context.close()
+    await server.shut()
+  }
+})
+
+test('UC-47.9 logging out or an ended session leaves no routes on the phone', async ({ browser, request }) => {
+  const driver = await newDriver(request)
+  await sentTo(request, driver.name)
+  const server = await door()
+  const { page, context, crashes } = await builtPhone(browser, server.url, driver.login)
+  try {
+    await expect.poll(() => onThePhoneStored(page)).toEqual(['driver:account', 'driver:day'])
+    await page.getByRole('button', { name: 'Log out' }).click()
+    await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+    expect(await onThePhoneStored(page)).toEqual([])
+
+    await logIn(page, driver.login, 'driver pass')
+    await expect(card(page, 'Stop A')).toBeVisible()
+    // A new password given by the office ends the sessions.
+    const changed = await request.put(`/api/v1/users/${driver.login}`, { data: { role: 'driver', driver: driver.name, password: 'another pass' } })
+    expect(changed.status()).toBe(204)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+    expect(await onThePhoneStored(page)).toEqual([])
+    expect(crashes).toEqual([])
+  } finally {
+    await context.close()
+    await server.shut()
+  }
 })
