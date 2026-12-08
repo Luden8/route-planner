@@ -61,3 +61,23 @@ func TestSearchAsksAgainWithoutWhatTheMapDoesNotKnow(t *testing.T) {
 		t.Errorf("%+v", places)
 	}
 }
+
+func TestQueriesLeaveOutTheUnitAndShortenFarmRoads(t *testing.T) {
+	for address, want := range map[string][]string{
+		"5085 Westheimer Rd, Suite 4000, Houston": {
+			"5085 Westheimer Rd, Suite 4000, Houston", "5085 Westheimer Rd, Houston", "5085 Westheimer Rd"},
+		"2000 Bagby St Apt 6401, 77002": {"2000 Bagby St Apt 6401, 77002", "2000 Bagby St, 77002", "2000 Bagby St"},
+		"1600 Smith St #4700":           {"1600 Smith St #4700", "1600 Smith St"},
+		"12 Main St Unit B":             {"12 Main St Unit B", "12 Main St"},
+		"7001 FM 1960 Rd W, Houston, 77069": {
+			"7001 FM 1960 Rd W, Houston, 77069", "7001 FM 1960 Rd W, 77069", "7001 FM 1960 Rd W, Houston",
+			"7001 FM 1960, 77069", "7001 FM 1960, Houston", "7001 FM 1960"},
+		// Names, not units.
+		"100 Building Rd": {"100 Building Rd"},
+		"100 Hwy #6":      {"100 Hwy #6"},
+	} {
+		if got := read(address).queries(address); !slices.Equal(got, want) {
+			t.Errorf("%q: %q", address, got)
+		}
+	}
+}

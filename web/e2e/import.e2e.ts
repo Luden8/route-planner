@@ -169,3 +169,21 @@ test('UC-34.12 the exported file of a route is imported again', async ({ page, r
   expect(copy.destinations.slice(1).map((d) => d.alias).sort()).toEqual(['Stop A', 'Stop B'])
   expect(copy.destinations.find((d) => d.alias === 'Stop A')!.timeWindows).toEqual([{ from: 600, to: 660 }])
 })
+
+test('UC-34.13 what the search did not answer about is asked again', async ({ page, request }) => {
+  // The first time the search answers about the first address only.
+  await page.route('**/api/v1/geocode', (route) => route.fulfill({
+    json: { results: [[{ label: '50 Known St, Houston, TX', lat: 29.82, lng: -95.36, exact: true }], []], failed: [1] },
+  }), { times: 1 })
+  await openImport(page)
+  await upload(page, ['Name,Address', 'Quick,50 Known St', 'Slow,60 Known St'])
+  const status = importer(page).getByRole('status')
+  await expect(status).toHaveText('2 lines: 1 to import, 1 not searched')
+  await expect(line(page, 3)).toContainText('Search failed')
+  await importer(page).getByRole('button', { name: 'Search again' }).click()
+  await expect(status).toHaveText('2 lines: 2 to import')
+  await expect(importer(page).getByRole('button', { name: 'Search again' })).toHaveCount(0)
+  await create(page).click()
+  const route = await made(page, request)
+  expect(route.destinations.slice(1).map((d) => d.alias).sort()).toEqual(['Quick', 'Slow'])
+})

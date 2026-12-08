@@ -19,7 +19,7 @@ const errNoSearch = domain.UnavailableError("Address search is not running")
 
 // Find looks one address up.
 func (u *Routes) Find(ctx context.Context, address string) ([]domain.Place, error) {
-	found, err := u.Locate(ctx, []string{address})
+	found, _, err := u.Locate(ctx, []string{address})
 	if err != nil {
 		return nil, err
 	}
@@ -27,26 +27,29 @@ func (u *Routes) Find(ctx context.Context, address string) ([]domain.Place, erro
 }
 
 // Locate looks many addresses up, a few at a time; the answers are in the order of the questions.
-func (u *Routes) Locate(ctx context.Context, addresses []string) ([][]domain.Place, error) {
+// failed lists the addresses the search did not answer about: the others are still good. Only
+// when it answered about none is the search taken to be away.
+func (u *Routes) Locate(ctx context.Context, addresses []string) (found [][]domain.Place, failed []int, err error) {
 	if u.geocoder == nil {
-		return nil, errNoSearch
+		return nil, nil, errNoSearch
 	}
-	found := make([][]domain.Place, len(addresses))
+	found = make([][]domain.Place, len(addresses))
+	lost := make([]bool, len(addresses))
 	var wait sync.WaitGroup
-	var once sync.Once
-	var failed error
 	turns := make(chan struct{}, 4)
+	asked := 0
 	for i, address := range addresses {
 		found[i] = []domain.Place{}
 		if strings.TrimSpace(address) == "" {
 			continue
 		}
+		asked++
 		turns <- struct{}{}
 		wait.Go(func() {
 			defer func() { <-turns }()
 			places, err := u.geocoder.Search(ctx, address)
 			if err != nil {
-				once.Do(func() { failed = err })
+				lost[i] = true
 				return
 			}
 			if places != nil {
@@ -55,10 +58,16 @@ func (u *Routes) Locate(ctx context.Context, addresses []string) ([][]domain.Pla
 		})
 	}
 	wait.Wait()
-	if failed != nil {
-		return nil, errNoSearch
+	failed = []int{}
+	for i := range lost {
+		if lost[i] {
+			failed = append(failed, i)
+		}
 	}
-	return found, nil
+	if asked > 0 && len(failed) == asked {
+		return nil, nil, errNoSearch
+	}
+	return found, failed, nil
 }
 
 // arrive gives the new destinations ids of their own and adds them to the route.

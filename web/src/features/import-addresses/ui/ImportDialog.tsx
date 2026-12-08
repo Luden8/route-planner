@@ -19,7 +19,7 @@ interface Row {
   point: { lat: number; lng: number } | null
   address: string
   places: Place[]
-  state: 'file' | 'found' | 'check' | 'missing' | 'searching'
+  state: 'file' | 'found' | 'check' | 'missing' | 'failed' | 'searching'
 }
 
 const STATES = {
@@ -27,6 +27,7 @@ const STATES = {
   found: ['Found', 'text-go-600'],
   check: ['Approximate', 'text-amber-700'],
   missing: ['Not found', 'text-red-700'],
+  failed: ['Search failed', 'text-red-700'],
   searching: ['Searching…', 'text-slate-400'],
 } as const
 
@@ -44,8 +45,9 @@ export function ImportDialog({ route, onClose, onDone }: {
   const [date, setDate] = useState(store.today)
   const [time, setTime] = useState('09:00')
   const [optimize, setOptimize] = useState(true)
-  /** What the search answered, by what was asked. */
-  const [answers, setAnswers] = useState<Record<string, Place[]>>({})
+  /** What the search answered, by what was asked; null where it did not answer. */
+  const [answers, setAnswers] = useState<Record<string, Place[] | null>>({})
+  const [retries, setRetries] = useState(0)
   const [typed, setTyped] = useState<Record<number, string>>({})
   const [chosen, setChosen] = useState<Record<number, number>>({})
   const [excluded, setExcluded] = useState<Record<number, boolean>>({})
@@ -75,28 +77,36 @@ export function ImportDialog({ route, onClose, onDone }: {
     // The server takes this many addresses at a time.
     for (let from = 0; from < fresh.length; from += 200) {
       const part = fresh.slice(from, from + 200)
-      const answered = (results: Place[][]) => setAnswers((all) => ({ ...all, ...Object.fromEntries(part.map((q, i) => [q, results[i] ?? []])) }))
+      const answered = (of: (i: number) => Place[] | null) => setAnswers((all) => ({ ...all, ...Object.fromEntries(part.map((q, i) => [q, of(i)])) }))
       api.geocodeMany(part.map((q) => q.slice(0, 300))).then(
-        ({ results }) => {
+        ({ results, failed }) => {
           setSearchError(null)
-          answered(results)
+          answered((i) => (failed.includes(i) ? null : (results[i] ?? [])))
         },
         (e: Error) => {
-          // May be asked again once the search is back.
-          part.forEach((q) => asked.current.delete(q))
           setSearchError(e.message)
-          answered([])
+          answered(() => null)
         },
       )
     }
-  }, [wanted])
+  }, [wanted, retries])
+
+  /** Asks again about what got no answer. */
+  const searchAgain = () => {
+    const lost = Object.keys(answers).filter((q) => answers[q] === null)
+    lost.forEach((q) => asked.current.delete(q))
+    setAnswers(Object.fromEntries(Object.entries(answers).filter(([q]) => answers[q] !== null)))
+    setSearchError(null)
+    setRetries((n) => n + 1)
+  }
 
   const list: Row[] = drafts.map((draft) => {
     const query = typed[draft.row] ?? draft.query
     const base = { draft, query, places: [] as Place[] }
     if (draft.point) return { ...base, point: draft.point, address: draft.address, state: 'file' }
     const places = answers[query.trim()]
-    if (!places && query.trim().length >= 3) return { ...base, point: null, address: query, state: 'searching' }
+    if (places === undefined && query.trim().length >= 3) return { ...base, point: null, address: query, state: 'searching' }
+    if (places === null) return { ...base, point: null, address: query, state: 'failed' }
     const place = places?.[chosen[draft.row] ?? 0]
     if (!place) return { ...base, point: null, address: query, state: 'missing' }
     return { ...base, places, point: { lat: place.lat, lng: place.lng }, address: place.label, state: place.exact ? 'found' : 'check' }
@@ -259,8 +269,10 @@ export function ImportDialog({ route, onClose, onDone }: {
               {drafts.length} lines: {taken.length} to import
               {count('check') > 0 && <span className="text-amber-700">, {count('check')} approximate — check them</span>}
               {count('missing') > 0 && <span className="text-red-700">, {count('missing')} not found</span>}
+              {count('failed') > 0 && <span className="text-red-700">, {count('failed')} not searched</span>}
               {searching && ', searching…'}
             </p>
+            {count('failed') > 0 && !searching && <Button className="self-start" onClick={searchAgain}>Search again</Button>}
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-left">

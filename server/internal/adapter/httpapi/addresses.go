@@ -54,7 +54,7 @@ func (h handler) FindAddresses(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	found, err := h.routes.Locate(r.Context(), body.Addresses)
+	found, failed, err := h.routes.Locate(r.Context(), body.Addresses)
 	if err != nil {
 		fail(w, err)
 		return
@@ -63,5 +63,5 @@ func (h handler) FindAddresses(w http.ResponseWriter, r *http.Request) {
 	for i, places := range found {
 		results[i] = placesOut(places)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+	writeJSON(w, http.StatusOK, map[string]any{"results": results, "failed": failed})
 }

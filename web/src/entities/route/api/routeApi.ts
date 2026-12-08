@@ -69,7 +69,7 @@ export const api = {
     request<Route>('POST', '/routes', { name, date, startMinutes, ...extra }),
   addStops: (id: string, stops: ImportStop[]) => request<Route>('POST', `${at(id)}/stops/batch`, { stops }),
   geocode: (q: string) => request<Place[]>('GET', `/geocode?q=${encodeURIComponent(q)}`),
-  geocodeMany: (addresses: string[]) => request<{ results: Place[][] }>('POST', '/geocode', { addresses }),
+  geocodeMany: (addresses: string[]) => request<{ results: Place[][]; failed: number[] }>('POST', '/geocode', { addresses }),
   bulk: (action: BulkAction, ids: string[], patch?: RoutePatch) => request<BulkResult>('POST', '/routes/bulk', { action, ids, patch }),
   update: (id: string, patch: RoutePatch) => request<Route>('PATCH', at(id), patch),
   cancelDispatch: (id: string) => request<Route>('DELETE', `${at(id)}/dispatch`),

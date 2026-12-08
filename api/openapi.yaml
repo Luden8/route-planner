@@ -333,9 +333,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [results]
+                required: [results, failed]
                 properties:
                   results: { type: array, items: { type: array, items: { $ref: '#/components/schemas/Place' } } }
+                  failed: { type: array, items: { type: integer }, description: Which addresses (counting from 0) the search did not answer about; they may be asked again. }
         default: { $ref: '#/components/responses/Error' }
   /directory:
     get:

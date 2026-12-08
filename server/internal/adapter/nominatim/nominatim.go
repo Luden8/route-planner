@@ -89,16 +89,37 @@ func (r result) exact(address string) bool {
 	return r.PlaceRank >= 28
 }
 
+// A highway may be written "Hwy #6": that number is its name.
+var numberedRoad = regexp.MustCompile(`(?i)\b(highway|hwy|route|fm|rm)$`)
+
+func withoutUnit(part string) string {
+	part = strings.TrimSpace(part)
+	short := strings.TrimSpace(unit.ReplaceAllString(part, ""))
+	if numberedRoad.MatchString(short) {
+		return part
+	}
+	return short
+}
+
 // asked is what an address written with commas says besides the street.
 type asked struct{ street, city, zip string }
 
 var zipCode = regexp.MustCompile(`\b\d{5}(-\d{4})?\b`)
 
+// unit is the flat or office at the end of a street. The map knows buildings only. What follows
+// the word has a digit or is one letter, so that "Building Rd" stays a street.
+var unit = regexp.MustCompile(`(?i)(^|[\s,]+)((apt|apartment|suite|ste|unit|bldg|building|floor|room|rm)\b\.?\s*#?|#)\s*([a-z]?-?\d[\w-]*|[a-z]\b)\s*$`)
+
+// farmRoad is a Texas road known by its number. Written in full ("FM 1960 Rd W") the map may
+// not know it, and the number is then taken for a house.
+var farmRoad = regexp.MustCompile(`(?i)\b(fm|rm)\s*(\d+)(\s+(rd|road))?(\s+(n|s|e|w|north|south|east|west))?\s*$`)
+
 func read(address string) asked {
 	parts := strings.Split(address, ",")
-	a := asked{street: strings.TrimSpace(parts[0])}
+	a := asked{street: withoutUnit(parts[0])}
 	for _, part := range parts[1:] {
-		part = strings.TrimSpace(part)
+		// A unit written after a comma is not the city.
+		part = withoutUnit(part)
 		if zip := zipCode.FindString(part); zip != "" {
 			a.zip = zip[:5]
 		} else if a.city == "" && len(part) > 2 {
@@ -113,18 +134,25 @@ func read(address string) asked {
 func (a asked) queries(address string) []string {
 	out := []string{address}
 	add := func(q string) {
-		if !slices.Contains(out, q) {
+		if q != "" && !slices.Contains(out, q) {
 			out = append(out, q)
 		}
 	}
-	if a.zip != "" {
-		add(a.street + ", " + a.zip)
+	streets := []string{a.street}
+	if short := farmRoad.ReplaceAllString(a.street, "$1 $2"); short != a.street {
+		streets = append(streets, short)
 	}
-	if a.city != "" {
-		add(a.street + ", " + a.city)
-	}
-	if a.zip != "" || a.city != "" {
-		add(a.street)
+	for _, street := range streets {
+		if a.zip != "" {
+			add(street + ", " + a.zip)
+		}
+		if a.city != "" {
+			add(street + ", " + a.city)
+		}
+		// By itself only when nothing narrows it: a bare farm road number lands anywhere.
+		if street == streets[len(streets)-1] {
+			add(street)
+		}
 	}
 	return out
 }
