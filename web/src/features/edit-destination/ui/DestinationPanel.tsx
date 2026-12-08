@@ -3,10 +3,12 @@ import { useState, type InputHTMLAttributes } from 'react'
 import { STOP_TYPE_LABELS, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
 import { formatTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
 import { CustomFields, Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
+import { AddressField } from './AddressField'
 import { Notes } from './Notes'
+import { Proofs } from './Proofs'
 import { TimeWindows } from './TimeWindows'
 
-type TextKey = 'alias' | 'address' | 'trackingNumber' | 'orderNo' | 'invoiceNo' | 'referenceNo' | 'serviceType' | 'serviceCode' | 'customerName' | 'phone' | 'email'
+type TextKey = 'alias' | 'trackingNumber' | 'orderNo' | 'invoiceNo' | 'referenceNo' | 'serviceType' | 'serviceCode' | 'customerName' | 'phone' | 'email'
 type NumberKey = 'revenue' | 'cost' | 'cube' | 'pieces' | 'weight' | 'priority'
 
 /** The API takes no negative numbers, and priority is a whole one. */
@@ -38,7 +40,7 @@ function DraftInput({ value, onCommit, ...props }: Omit<InputHTMLAttributes<HTML
   )
 }
 
-export function DestinationPanel({ destination: d, visit, settings, readOnly, onChange, onStatus, onAddNote, onRemoveNote, onClose }: {
+export function DestinationPanel({ destination: d, visit, settings, readOnly, onChange, onStatus, onAddNote, onRemoveNote, pictureUrl, onRemoveProof, onClose }: {
   destination: Destination
   /** The plan for this stop: minutes from midnight and durations in minutes. */
   visit: { arrival: number; departure: number; wait: number; service: number; late: boolean }
@@ -49,6 +51,9 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
   onStatus: (status: VisitStatus, times?: VisitTimes) => void
   onAddNote: (text: string) => void
   onRemoveNote: (id: number) => void
+  /** Where the picture of a proof is. */
+  pictureUrl: (proofId: number) => string
+  onRemoveProof: (proofId: number) => void
   onClose: () => void
 }) {
   const [showAll, setShowAll] = useState(true)
@@ -94,7 +99,7 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
       <fieldset disabled={readOnly} className={locked}>
         <Section title="Address">
           {text('Alias', 'alias')}
-          {text('Address', 'address')}
+          <AddressField destination={d} onChange={onChange} />
           <Row label="Lat & Lng">
             <DraftInput
               readOnly={reported}
@@ -180,6 +185,11 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
               </span>
             </Row>
           )}
+        </Section>
+      )}
+      {d.proofs.length > 0 && (
+        <Section title={`Proof of Delivery (${d.proofs.length})`}>
+          <Proofs proofs={d.proofs} pictureUrl={pictureUrl} onRemove={onRemoveProof} />
         </Section>
       )}
       <Section title={`Notes (${d.notes.length})`}>

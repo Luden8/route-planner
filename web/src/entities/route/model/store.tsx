@@ -55,6 +55,7 @@ interface Store {
   unshare: (id: string) => void
   addNote: (id: string, stopId: number, text: string) => void
   removeNote: (id: string, stopId: number, noteId: number) => void
+  removeProof: (id: string, proofId: number) => void
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -208,6 +209,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       unshare: (id: string) => void send(() => api.unshare(id), (r) => replace([r])),
       addNote: (id: string, stopId: number, text: string) => void send(() => api.addNote(id, stopId, text), (r) => replace([r])),
       removeNote: (id: string, stopId: number, noteId: number) => void send(() => api.removeNote(id, stopId, noteId), (r) => replace([r])),
+      removeProof: (id: string, proofId: number) => void send(() => api.removeProof(id, proofId), (r) => replace([r])),
       removeStops: (id: string, stopIds: number[]) =>
         one(
           id,

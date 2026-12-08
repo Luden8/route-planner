@@ -24,9 +24,16 @@ type state struct {
 	routes    map[string]domain.Route
 	tracks    map[string][]domain.Fix
 	// received is when the last positions of a route came in.
-	received map[string]time.Time
-	lastID   int
-	lastStop int64
+	received    map[string]time.Time
+	pictures    map[int64]picture
+	lastID      int
+	lastStop    int64
+	lastPicture int64
+}
+
+type picture struct {
+	route string
+	domain.Picture
 }
 
 type Repository struct {
@@ -41,7 +48,7 @@ var _ usecase.Repository = (*Repository)(nil)
 
 func New() *Repository {
 	return &Repository{
-		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}},
+		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}, pictures: map[int64]picture{}},
 		users: map[string]domain.User{}, sessions: map[string]session{},
 	}
 }
@@ -137,6 +144,15 @@ func (m *Repository) Directory(context.Context) (domain.Directory, error) {
 	return m.state.directory, nil
 }
 
+func (m *Repository) Picture(_ context.Context, route string, id int64) (domain.Picture, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p, ok := m.state.pictures[id]; ok && p.route == route {
+		return p.Picture, nil
+	}
+	return domain.Picture{}, domain.ErrNoProof
+}
+
 // Atomic works on a copy of the state and keeps it only on success.
 func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error {
 	m.mu.Lock()
@@ -145,6 +161,7 @@ func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error 
 	draft.routes = maps.Clone(m.state.routes)
 	draft.tracks = maps.Clone(m.state.tracks)
 	draft.received = maps.Clone(m.state.received)
+	draft.pictures = maps.Clone(m.state.pictures)
 	if err := fn(&tx{&draft}); err != nil {
 		return err
 	}
@@ -165,10 +182,17 @@ func (t *tx) Delete(id string) error {
 	delete(t.routes, id)
 	delete(t.tracks, id)
 	delete(t.received, id)
+	maps.DeleteFunc(t.pictures, func(_ int64, p picture) bool { return p.route == id })
 	return nil
 }
-func (t *tx) NewStopID() (int64, error) { t.lastStop++; return t.lastStop, nil }
-func (t *tx) Empty() (bool, error)      { return len(t.routes) == 0, nil }
+func (t *tx) NewPictureID() (int64, error) { t.lastPicture++; return t.lastPicture, nil }
+func (t *tx) SavePicture(route string, id int64, p domain.Picture) error {
+	t.pictures[id] = picture{route, p}
+	return nil
+}
+func (t *tx) DeletePicture(id int64) error { delete(t.pictures, id); return nil }
+func (t *tx) NewStopID() (int64, error)    { t.lastStop++; return t.lastStop, nil }
+func (t *tx) Empty() (bool, error)         { return len(t.routes) == 0, nil }
 
 func (t *tx) NewRouteID() (string, error) {
 	t.lastID++

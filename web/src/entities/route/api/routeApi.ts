@@ -1,12 +1,12 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
 export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> & { after?: number }
-export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'visitStatus' | 'notes' | 'arrivedAt' | 'departedAt'>>
+export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'visitStatus' | 'notes' | 'proofs' | 'arrivedAt' | 'departedAt'>>
 /** Absent keeps a reported time, null clears it. */
 export type VisitTimes = Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>>
 /** A destination of a file, with whatever else the file knew about it. */
@@ -55,7 +55,13 @@ export const api = {
       request<Route>('PUT', `/driver${at(id)}/stops/${stopId}/visit`, { status, ...times }),
     note: (id: string, stopId: number, text: string) => request<Route>('POST', `/driver${at(id)}/stops/${stopId}/notes`, { text }),
     track: (id: string, points: Fix[]) => request<void>('POST', `/driver${at(id)}/tracking`, { points }),
+    /** data is the picture in base64. */
+    proof: (id: string, stopId: number, proof: { kind: ProofKind; by?: string; key: string; data: string }) =>
+      request<Route>('POST', `/driver${at(id)}/stops/${stopId}/proofs`, proof),
+    pictureUrl: (id: string, proofId: number) => `/api/v1/driver${at(id)}/proofs/${proofId}`,
   },
+  pictureUrl: (id: string, proofId: number) => `/api/v1${at(id)}/proofs/${proofId}`,
+  removeProof: (id: string, proofId: number) => request<Route>('DELETE', `${at(id)}/proofs/${proofId}`),
   sharedGeometry: (token: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `/shared/${encodeURIComponent(token)}/geometry`),
   get: (id: string) => request<Route>('GET', at(id)),
   directory: () => request<Directory>('GET', '/directory'),

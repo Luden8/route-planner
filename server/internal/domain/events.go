@@ -126,6 +126,24 @@ func changes(a, b Route) (out []Event) {
 		if len(d.Notes) < len(was.Notes) {
 			add("note", "Note removed from “%s”", d.Alias)
 		}
+		had := map[int64]bool{}
+		for _, p := range was.Proofs {
+			had[p.ID] = true
+		}
+		for _, p := range d.Proofs {
+			switch {
+			case had[p.ID]:
+			case p.Kind == Signature:
+				add("proof", "“%s” signed by %s", d.Alias, p.By)
+			default:
+				add("proof", "Photo added to “%s”", d.Alias)
+			}
+			delete(had, p.ID)
+		}
+		// A signature that gave way to a new one is not news of its own.
+		if len(had) > 0 && len(d.Proofs) < len(was.Proofs) {
+			add("proof", "Proof removed from “%s”", d.Alias)
+		}
 	}
 	for _, d := range a.Destinations {
 		if _, gone := old[d.ID]; gone {

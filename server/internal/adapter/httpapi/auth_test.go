@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,6 +45,15 @@ func newServer(t *testing.T, config httpapi.Config) (client, *usecase.Routes) {
 	return client{t: t, handler: handler}, routes
 }
 
+// fetch gets what is not JSON.
+func fetch(c client, path string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest("GET", "/api/v1"+path, nil)
+	request.AddCookie(&http.Cookie{Name: "session", Value: c.session})
+	recorder := httptest.NewRecorder()
+	c.handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
 func status(c client, method, path string) int {
 	body := ""
 	if method == "POST" || method == "PUT" || method == "PATCH" {
@@ -70,7 +80,7 @@ func TestNobodyGetsPastTheirRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A value that satisfies the schema of any path parameter.
-	parameter := strings.NewReplacer("{routeId}", "r1", "{stopId}", "1", "{noteId}", "1", "{kind}", "drivers", "{name}", "x", "{token}", "x", "{login}", "x")
+	parameter := strings.NewReplacer("{routeId}", "r1", "{stopId}", "1", "{noteId}", "1", "{proofId}", "1", "{kind}", "drivers", "{name}", "x", "{token}", "x", "{login}", "x")
 	filled := regexp.MustCompile(`\{\w+\}`)
 	checked := 0
 	for pattern, item := range spec.Paths.Map() {
@@ -169,6 +179,10 @@ func TestADriverSeesAndReportsOnlyOwnRoutes(t *testing.T) {
 	driver.do("PUT", at+"/stops/"+theirStop+"/visit", `{"status":"done"}`, 404)
 	driver.do("POST", at+"/stops/"+theirStop+"/notes", `{"text":"x"}`, 404)
 	driver.do("POST", at+"/tracking", `{"points":[]}`, 404)
+	signature := func(key, who string) string {
+		return `{"kind":"signature","by":"` + who + `","key":"` + key + `","data":"` + base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n"+who)) + `"}`
+	}
+	driver.do("POST", at+"/stops/"+theirStop+"/proofs", signature("key-theirs", "Eve"), 404)
 
 	own := "/driver/routes/" + mine
 	driver.do("PUT", own+"/status", `{"status":"completed"}`, 409)
@@ -187,6 +201,49 @@ func TestADriverSeesAndReportsOnlyOwnRoutes(t *testing.T) {
 	if err != nil || events[0].By != "ann" {
 		t.Fatalf("history: %v %+v", err, events)
 	}
+
+	// Proof of delivery: kept once, a new signature instead of the old, seen by this driver and
+	// the office, removed by the office only.
+	proofs := func(route map[string]any) []any {
+		return route["destinations"].([]any)[1].(map[string]any)["proofs"].([]any)
+	}
+	driver.do("POST", own+"/stops/"+stop+"/proofs", `{"kind":"photo","key":"key-script","data":"PHN2Zz4="}`, 409)
+	driver.do("POST", own+"/stops/"+stop+"/proofs", signature("key-first", "Ann"), 201)
+	if got := proofs(driver.do("POST", own+"/stops/"+stop+"/proofs", signature("key-first", "Ann"), 201)); len(got) != 1 {
+		t.Fatalf("sent twice: %v", got)
+	}
+	old := jsonNumber(proofs(boss.do("GET", "/routes/"+mine, "", 200))[0].(map[string]any)["id"])
+	signed := proofs(driver.do("POST", own+"/stops/"+stop+"/proofs", signature("key-again", "Bob"), 201))
+	if len(signed) != 1 || signed[0].(map[string]any)["by"] != "Bob" {
+		t.Fatalf("signed again: %v", signed)
+	}
+	proof := jsonNumber(signed[0].(map[string]any)["id"])
+	for _, seen := range []struct {
+		who  client
+		path string
+	}{{boss, "/routes/" + mine + "/proofs/"}, {driver, own + "/proofs/"}} {
+		who, path := seen.who, seen.path
+		got := fetch(who, path+proof)
+		if got.Code != 200 || got.Header().Get("Content-Type") != "image/png" || !strings.HasSuffix(got.Body.String(), "Bob") {
+			t.Fatalf("%s: %d %v", path, got.Code, got.Header())
+		}
+		if code := fetch(who, path+old).Code; code != 404 {
+			t.Fatalf("the replaced signature is still there: %d", code)
+		}
+	}
+	if code := fetch(driver, at+"/proofs/"+proof).Code; code != 404 {
+		t.Fatalf("through another's route: %d", code)
+	}
+	if code := fetch(boss, "/routes/"+theirs+"/proofs/"+proof).Code; code != 404 {
+		t.Fatalf("under another route: %d", code)
+	}
+	if got := proofs(boss.do("DELETE", "/routes/"+mine+"/proofs/"+proof, "", 200)); len(got) != 0 {
+		t.Fatalf("not removed: %v", got)
+	}
+	if code := fetch(boss, "/routes/"+mine+"/proofs/"+proof).Code; code != 404 {
+		t.Fatalf("removed but served: %d", code)
+	}
+
 }
 
 func TestSessionsEnd(t *testing.T) {

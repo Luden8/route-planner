@@ -20,6 +20,7 @@ type Destination struct {
 	VisitStatus    string
 	TimeWindows    []TimeWindow
 	Notes          []Note
+	Proofs         []Proof
 	ServiceSeconds int
 	Priority       int
 	TrackingNumber string

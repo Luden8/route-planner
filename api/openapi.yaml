@@ -507,6 +507,34 @@ paths:
       responses:
         '201': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
+  /driver/routes/{routeId}/stops/{stopId}/proofs:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }, { $ref: '#/components/parameters/StopId' }]
+    post:
+      operationId: driverProof
+      description: A photo or a signature of a delivery. The same key sent again adds nothing.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NewProof' } } } }
+      responses:
+        '201': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /driver/routes/{routeId}/proofs/{proofId}:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }, { $ref: '#/components/parameters/ProofId' }]
+    get:
+      operationId: driverPicture
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
+        default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/proofs/{proofId}:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }, { $ref: '#/components/parameters/ProofId' }]
+    get:
+      operationId: getPicture
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removeProof
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
   /driver/routes/{routeId}/tracking:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     post:
@@ -554,8 +582,14 @@ components:
   parameters:
     RouteId: { name: routeId, in: path, required: true, schema: { type: string } }
     StopId: { name: stopId, in: path, required: true, schema: { type: integer, format: int64 } }
+    ProofId: { name: proofId, in: path, required: true, schema: { type: integer, format: int64 } }
     Kind: { name: kind, in: path, required: true, schema: { type: string, enum: [drivers, vehicles, facilities, contracts, customers, crews] } }
   responses:
+    Picture:
+      description: The photo or the signature
+      content:
+        image/jpeg: { schema: { type: string, format: binary } }
+        image/png: { schema: { type: string, format: binary } }
     Route: { description: The route after the change, content: { application/json: { schema: { $ref: '#/components/schemas/Route' } } } }
     Directory: { description: All the lists, content: { application/json: { schema: { $ref: '#/components/schemas/Directory' } } } }
     Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -690,9 +724,28 @@ components:
         leftTurns: { type: string, enum: [allow, forbid] }
         rightTurns: { type: string, enum: [allow, forbid] }
         serviceOverrideSeconds: { type: integer, minimum: 0, maximum: 86400, description: 0 keeps each stop's own service time. }
+    Proof:
+      type: object
+      required: [id, kind, by, key, at]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { $ref: '#/components/schemas/ProofKind' }
+        by: { type: string, description: Who signed; empty for a photo. }
+        key: { type: string, description: What the phone called it. }
+        at: { type: string }
+    ProofKind: { type: string, enum: [photo, signature] }
+    NewProof:
+      type: object
+      additionalProperties: false
+      required: [kind, key, data]
+      properties:
+        kind: { $ref: '#/components/schemas/ProofKind' }
+        by: { type: string, maxLength: 200 }
+        key: { type: string, minLength: 8, maxLength: 64 }
+        data: { type: string, format: byte, maxLength: 2800000, description: A JPEG or PNG picture of at most 2 MB. }
     Destination:
       type: object
-      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, serviceSeconds, priority, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight, serviceType, serviceCode, customerName, phone, email, custom, arrivedAt, departedAt]
+      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, proofs, serviceSeconds, priority, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight, serviceType, serviceCode, customerName, phone, email, custom, arrivedAt, departedAt]
       properties:
         id: { type: integer, format: int64 }
         alias: { $ref: '#/components/schemas/Text' }
@@ -704,6 +757,7 @@ components:
         visitStatus: { $ref: '#/components/schemas/VisitStatus' }
         timeWindows: { $ref: '#/components/schemas/TimeWindows' }
         notes: { type: array, items: { $ref: '#/components/schemas/Note' } }
+        proofs: { type: array, items: { $ref: '#/components/schemas/Proof' } }
         serviceSeconds: { type: integer, minimum: 0 }
         priority: { type: integer, minimum: 0 }
         trackingNumber: { $ref: '#/components/schemas/Text' }

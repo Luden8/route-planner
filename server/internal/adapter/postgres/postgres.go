@@ -18,6 +18,11 @@ const schema = `
 CREATE TABLE IF NOT EXISTS routes (id text PRIMARY KEY, doc jsonb NOT NULL);
 CREATE SEQUENCE IF NOT EXISTS route_ids;
 CREATE SEQUENCE IF NOT EXISTS stop_ids;
+CREATE SEQUENCE IF NOT EXISTS picture_ids;
+CREATE TABLE IF NOT EXISTS pictures (
+	id bigint PRIMARY KEY, route_id text NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
+	type text NOT NULL, data bytea NOT NULL);
+CREATE INDEX IF NOT EXISTS pictures_route ON pictures (route_id);
 CREATE TABLE IF NOT EXISTS tracks (
 	route_id text NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
 	second int NOT NULL, lat float8 NOT NULL, lng float8 NOT NULL, speed float8 NOT NULL);
@@ -143,6 +148,14 @@ func (p *Repository) LastPositions(ctx context.Context, ids []string) (map[strin
 	return positions, err
 }
 
+func (p *Repository) Picture(ctx context.Context, routeID string, id int64) (picture domain.Picture, err error) {
+	err = p.pool.QueryRow(ctx, `SELECT type, data FROM pictures WHERE id = $1 AND route_id = $2`, id, routeID).Scan(&picture.Type, &picture.Data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Picture{}, domain.ErrNoProof
+	}
+	return picture, err
+}
+
 func scanDirectory(row pgx.Row) (domain.Directory, error) {
 	var doc directoryDoc
 	if err := row.Scan(&doc); err != nil {
@@ -201,7 +214,14 @@ func (t tx) NewRouteID() (string, error) {
 	return fmt.Sprintf("r%d", n), err
 }
 
-func (t tx) NewStopID() (int64, error) { return t.next("stop_ids") }
+func (t tx) NewStopID() (int64, error)    { return t.next("stop_ids") }
+func (t tx) NewPictureID() (int64, error) { return t.next("picture_ids") }
+
+func (t tx) SavePicture(routeID string, id int64, picture domain.Picture) error {
+	return t.exec(`INSERT INTO pictures (id, route_id, type, data) VALUES ($1, $2, $3, $4)`, id, routeID, picture.Type, picture.Data)
+}
+
+func (t tx) DeletePicture(id int64) error { return t.exec(`DELETE FROM pictures WHERE id = $1`, id) }
 
 func (t tx) Empty() (empty bool, err error) {
 	err = t.tx.QueryRow(t.ctx, `SELECT NOT EXISTS (SELECT 1 FROM routes)`).Scan(&empty)

@@ -71,7 +71,7 @@ func destinationOut(d domain.Destination) Destination {
 		notes[i] = Note{Id: n.ID, Text: n.Text, CreatedAt: n.CreatedAt}
 	}
 	return Destination{
-		VisitStatus: VisitStatus(d.VisitStatus), TimeWindows: windows, Notes: notes,
+		VisitStatus: VisitStatus(d.VisitStatus), TimeWindows: windows, Notes: notes, Proofs: proofsOut(d.Proofs),
 		Id: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
 		StopType: StopType(d.StopType), ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,

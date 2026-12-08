@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { scheduleOf, useStore, type Route } from '@/entities/route'
+import { api, scheduleOf, useStore, type Route } from '@/entities/route'
 import { InsertDestinationDialog } from '@/features/add-destination'
 import { MetricColumnsDrawer, useMetricLayout } from '@/features/choose-metrics'
 import { useDestinationActions } from '@/features/destination-actions'
@@ -128,6 +128,8 @@ function Editor({ route }: { route: Route }) {
             onStatus={(status, times) => store.setVisitStatus(route.id, selected.id, status, times)}
             onAddNote={(text) => store.addNote(route.id, selected.id, text)}
             onRemoveNote={(noteId) => store.removeNote(route.id, selected.id, noteId)}
+            pictureUrl={(proofId) => api.pictureUrl(route.id, proofId)}
+            onRemoveProof={(proofId) => store.removeProof(route.id, proofId)}
           />
         )}
         {panel?.kind === 'properties' && <RoutePropertiesPanel route={route} onClose={() => setPanel(null)} onDialog={setDialog} />}

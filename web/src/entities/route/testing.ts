@@ -41,6 +41,7 @@ export function createDestination(id: number, alias: string, address: string, la
     visitStatus: 'pending',
     timeWindows: [],
     notes: [],
+    proofs: [],
     serviceSeconds: 300,
     priority: 1,
     trackingNumber: `TRK${id}`,

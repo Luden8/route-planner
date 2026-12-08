@@ -1,9 +1,9 @@
-// UC-30 and UC-47: logging in, what each role gets, and the driver's page on a phone.
+// UC-30, UC-47 and UC-50: logging in, what each role gets, and the driver's page on a phone.
 import { createServer, request as forward } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { API, PASSWORD } from './auth'
-import { backdoor, expect, getRoute, inDays, makeRoute, newTag, test, today, visit, type Route } from './fixtures'
+import { backdoor, dialog, expect, getRoute, inDays, makeRoute, newTag, openEditor, openStop, stopRow, test, today, visit, type Route } from './fixtures'
 
 const PHONE = { width: 390, height: 844 }
 
@@ -192,7 +192,7 @@ test('UC-47.5 without a connection reports are kept on the phone and sent later'
   await onThePhone(page, driver.login, errors)
   await context.setOffline(true)
   await card(page, 'Stop A').getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByRole('status')).toContainText('1 reports are kept on the phone')
+  await expect(page.getByRole('status')).toContainText('1 report is kept on the phone')
   await expect(summary(page)).toContainText('1 of 2 destinations reported')
   await expect(page.getByRole('button', { name: 'Log out' })).toBeDisabled()
   expect((await getRoute(request, route.id)).destinations[1].visitStatus).toBe('pending')
@@ -292,7 +292,7 @@ test('UC-47.8 without a connection the page opens again with the routes as last 
     await expect(page.getByRole('heading', { name: driver.name })).toBeVisible()
     await expect(page.getByRole('status')).toContainText('No connection. Routes as of')
     await card(page, 'Stop A').getByRole('button', { name: 'Done' }).click()
-    await expect(page.getByRole('status')).toContainText('1 reports are kept on the phone')
+    await expect(page.getByRole('status')).toContainText('1 report is kept on the phone')
     // The report is still there after another opening.
     await page.reload()
     await expect(summary(page)).toContainText('1 of 2 destinations reported')
@@ -329,5 +329,152 @@ test('UC-47.9 logging out or an ended session leaves no routes on the phone', as
   } finally {
     await context.close()
     await server.shut()
+  }
+})
+
+// UC-50: photos and signatures.
+
+const photograph = async (phone: Page, alias: string) => {
+  const png = await phone.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 3000
+    canvas.height = 2000
+    canvas.getContext('2d')!.fillRect(100, 100, 900, 900)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await card(phone, alias).locator('input[type=file]').setInputFiles({ name: 'door.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+}
+
+const sign = async (phone: Page, alias: string, who: string) => {
+  await card(phone, alias).getByRole('button', { name: 'Signature' }).click()
+  const pad = phone.getByRole('group', { name: 'Signature' })
+  const save = pad.getByRole('button', { name: 'Save' })
+  await pad.getByLabel('Received by').fill(who)
+  await expect(save).toBeDisabled()
+  await pad.getByLabel('Sign here').scrollIntoViewIfNeeded()
+  const box = (await pad.getByLabel('Sign here').boundingBox())!
+  await phone.mouse.move(box.x + 20, box.y + 40)
+  await phone.mouse.down()
+  await phone.mouse.move(box.x + 150, box.y + 100, { steps: 5 })
+  await phone.mouse.up()
+  await pad.getByLabel('Received by').fill('')
+  await expect(save).toBeDisabled()
+  await pad.getByLabel('Received by').fill(who)
+  await save.click()
+}
+
+const taken = (phone: Page, alias: string) => card(phone, alias).getByRole('list', { name: 'Proof of delivery' }).getByRole('listitem')
+const proofsOf = (request: APIRequestContext, id: string) => async () => (await getRoute(request, id)).destinations[1].proofs
+
+/** A route sent to a new driver, and their phone on the built page. */
+async function delivering(browser: Browser, request: APIRequestContext, url = API) {
+  const driver = await newDriver(request)
+  const route = await sentTo(request, driver.name)
+  return { route, ...(await builtPhone(browser, url, driver.login)) }
+}
+
+test('UC-50.1 a photo is made smaller, sent, and seen by the office', async ({ page, request, browser }) => {
+  const { route, page: phone, context } = await delivering(browser, request)
+  try {
+    await photograph(phone, 'Stop A')
+    await expect(taken(phone, 'Stop A')).toContainText('Sent')
+    await openEditor(page, route)
+    const panel = await openStop(page, 'Stop A')
+    const picture = panel.getByRole('img', { name: 'Photo' })
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1280, 853])
+  } finally {
+    await context.close()
+  }
+})
+
+test('UC-50.2 a signature needs a stroke and a name, and a new one replaces the old', async ({ request, browser }) => {
+  const { route, page: phone, context } = await delivering(browser, request)
+  try {
+    await sign(phone, 'Stop A', 'Ann Lee')
+    await expect(taken(phone, 'Stop A')).toContainText('Signed by Ann Lee')
+    await expect.poll(proofsOf(request, route.id)).toMatchObject([{ kind: 'signature', by: 'Ann Lee' }])
+    await sign(phone, 'Stop A', 'Bob Ray')
+    await expect(taken(phone, 'Stop A')).toHaveCount(1)
+    await expect.poll(proofsOf(request, route.id)).toMatchObject([{ kind: 'signature', by: 'Bob Ray' }])
+  } finally {
+    await context.close()
+  }
+})
+
+test('UC-50.3 without a connection photos and signatures wait on the phone', async ({ request, browser }) => {
+  const server = await door()
+  const { route, page: phone, context, crashes } = await delivering(browser, request, server.url)
+  try {
+    await expect(card(phone, 'Stop A')).toBeVisible()
+    await server.shut()
+    await photograph(phone, 'Stop A')
+    await sign(phone, 'Stop A', 'Ann Lee')
+    await expect(phone.getByRole('status')).toContainText('2 reports are kept on the phone')
+    // They are still there, pictures and all, after the page is opened again.
+    await phone.reload()
+    await expect(taken(phone, 'Stop A')).toHaveText([/Photo\s*Waiting to be sent/, /Signed by Ann Lee\s*Waiting to be sent/])
+    for (const image of await taken(phone, 'Stop A').getByRole('img').all()) {
+      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    }
+    expect(await proofsOf(request, route.id)()).toEqual([])
+    await server.open()
+    await expect.poll(proofsOf(request, route.id), { timeout: 20_000 }).toHaveLength(2)
+    await expect(taken(phone, 'Stop A').getByText('Sent')).toHaveCount(2)
+    // Nothing is left behind on the phone.
+    await expect.poll(() => phone.evaluate(() => new Promise<number>((done) => {
+      const opening = indexedDB.open('driver')
+      opening.onsuccess = () => {
+        const count = opening.result.transaction('pictures').objectStore('pictures').count()
+        count.onsuccess = () => done(count.result)
+      }
+    }))).toBe(0)
+    expect(crashes).toEqual([])
+  } finally {
+    await context.close()
+    await server.shut()
+  }
+})
+
+test('UC-50.4 the office removes a proof after a confirmation, and the history says so', async ({ page, request, browser }) => {
+  const { route, page: phone, context } = await delivering(browser, request)
+  try {
+    await sign(phone, 'Stop A', 'Ann Lee')
+    await expect.poll(proofsOf(request, route.id)).toHaveLength(1)
+  } finally {
+    await context.close()
+  }
+  await openEditor(page, route)
+  const panel = await openStop(page, 'Stop A')
+  await panel.getByRole('button', { name: 'Delete Signed by Ann Lee' }).click()
+  await dialog(page, 'Delete Proof').getByRole('button', { name: 'Delete' }).click()
+  await expect(panel.getByRole('list', { name: 'Proof of delivery' })).toHaveCount(0)
+  await expect.poll(proofsOf(request, route.id)).toEqual([])
+  const events = (await (await request.get(`/api/v1/routes/${route.id}/events`)).json()) as { text: string }[]
+  expect(events.slice(0, 2).map((e) => e.text)).toEqual(['Proof removed from “Stop A”', '“Stop A” signed by Ann Lee'])
+})
+
+test('UC-50.5 a destination with a proof stays on the route, and a public link does not show it', async ({ page, request, browser }) => {
+  const { route, page: phone, context } = await delivering(browser, request)
+  try {
+    await photograph(phone, 'Stop A')
+    await expect.poll(proofsOf(request, route.id)).toHaveLength(1)
+  } finally {
+    await context.close()
+  }
+  await openEditor(page, route)
+  await stopRow(page, 'Stop A').click({ button: 'right' })
+  const remove = page.getByRole('menu').getByRole('button', { name: 'Delete Destination' })
+  await expect(remove).toBeDisabled()
+  await expect(remove).toHaveAttribute('title', 'Remove the photos and the signature of the destination first')
+
+  const shared = (await (await request.post(`/api/v1/routes/${route.id}/share`)).json()) as { share: string }
+  const stranger = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  try {
+    const seen = (await (await stranger.request.get(`${API}/api/v1/shared/${shared.share}`)).json()) as Route
+    expect(seen.destinations.map((d) => d.proofs)).toEqual([[], [], []])
+    const [{ id }] = await proofsOf(request, route.id)()
+    expect((await stranger.request.get(`${API}/api/v1/routes/${route.id}/proofs/${id}`)).status()).toBe(401)
+  } finally {
+    await stranger.close()
   }
 })

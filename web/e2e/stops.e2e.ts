@@ -426,3 +426,54 @@ test('UC-15.4 one destination is removed from its menu', async ({ page, request 
   await confirm(page, 'Remove Destinations', 'Remove')
   await order(request, route.id, ['Stop B'])
 })
+
+const typeAddress = async (page: Page, address: string) => {
+  await page.getByLabel('Address').fill(address)
+  await page.getByLabel('Address').press('Enter')
+  return page.getByRole('status', { name: 'Point on the map' })
+}
+
+test('UC-14.11 a new address moves the point, and it can be moved back', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 1 })
+  const before = await stop(request, route.id)()
+  await openEditor(page, route)
+  await openStop(page, 'Stop A')
+  const said = await typeAddress(page, '80 Known St')
+  await expect(said).toContainText('Point moved to 80 Known St, Houston, TX.')
+  await expect(page.getByLabel('Lat & Lng')).toHaveValue('29.850000, -95.360000')
+  await expect.poll(stop(request, route.id)).toMatchObject({ address: '80 Known St', lat: expect.closeTo(29.85, 5), lng: -95.36 })
+  await said.getByRole('button', { name: 'Move back' }).click()
+  await expect.poll(stop(request, route.id)).toMatchObject({ address: '80 Known St', lat: before.lat, lng: before.lng })
+})
+
+test('UC-14.12 in doubt the point stays until a place is chosen', async ({ page, request, errors }) => {
+  const route = await makeRoute(request, { stops: 1 })
+  const { lat, lng } = await stop(request, route.id)()
+  await openEditor(page, route)
+  await openStop(page, 'Stop A')
+  let said = await typeAddress(page, '5 Vague Rd')
+  await expect(said).toContainText('The point has not moved.')
+  await expect(said.getByRole('listitem')).toContainText('approximate')
+  said = await typeAddress(page, '1 Nowhere Ln')
+  await expect(said).toContainText('Address not found: the point has not moved.')
+  said = await typeAddress(page, '12 Twin Ave')
+  await expect(said.getByRole('listitem')).toHaveCount(2)
+  await expect.poll(stop(request, route.id)).toMatchObject({ address: '12 Twin Ave', lat, lng })
+  await said.getByRole('button', { name: '12 Twin Ave, Pasadena, TX' }).click()
+  await expect.poll(stop(request, route.id)).toMatchObject({ lng: -95.21 })
+
+  await page.route('**/api/v1/geocode?*', (r) => r.fulfill({ status: 503, json: { error: 'Address search is not running' } }))
+  said = await typeAddress(page, '13 Twin Ave')
+  await expect(said).toContainText('Address search is not running: the point has not moved.')
+  errors.length = 0
+})
+
+test('UC-14.13 a reported destination keeps its point under a new address', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 1 })
+  const { lat, lng } = await stop(request, route.id)()
+  await backdoor(request, route).visit('Stop A', 'done')
+  await openEditor(page, route)
+  await openStop(page, 'Stop A')
+  await expect(await typeAddress(page, '80 Known St')).toContainText('A reported destination keeps its point.')
+  await expect.poll(stop(request, route.id)).toMatchObject({ address: '80 Known St', lat, lng })
+})

@@ -29,6 +29,8 @@ type Repository interface {
 	OnTheRoad(ctx context.Context, since string) ([]domain.Route, error)
 	// LastPositions gives the latest position of those of the routes that have any.
 	LastPositions(ctx context.Context, ids []string) (map[string]domain.Position, error)
+	// Picture gives the content of a proof of that route, or domain.ErrNoProof.
+	Picture(ctx context.Context, routeID string, id int64) (domain.Picture, error)
 	// Directory gives the lists, empty ones if none were saved.
 	Directory(ctx context.Context) (domain.Directory, error)
 	// Atomic saves everything fn does, or nothing if it fails.
@@ -43,6 +45,10 @@ type Tx interface {
 	Delete(id string) error
 	NewRouteID() (string, error)
 	NewStopID() (int64, error)
+	NewPictureID() (int64, error)
+	// SavePicture keeps a picture of an existing route; it goes when the route is removed.
+	SavePicture(routeID string, id int64, picture domain.Picture) error
+	DeletePicture(id int64) error
 	Empty() (bool, error)
 	DirectoryForUpdate() (domain.Directory, error)
 	SaveDirectory(domain.Directory) error

@@ -146,5 +146,6 @@ export function mergeFields(current: CustomField[], changes: CustomField[]): Cus
 export function removeStopBlocker(route: Route, stop: Destination): string | null {
   if (route.locked) return LOCKED
   if (stop.isDepot) return 'The start cannot be removed'
-  return isReported(stop) ? REPORTED_STOP : null
+  if (isReported(stop)) return REPORTED_STOP
+  return stop.proofs.length ? 'Remove the photos and the signature of the destination first' : null
 }

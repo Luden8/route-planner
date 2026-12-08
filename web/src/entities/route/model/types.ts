@@ -35,6 +35,19 @@ export interface Note {
 }
 export const MAX_NOTE_LENGTH = 2000
 
+export type ProofKind = 'photo' | 'signature'
+/** A photo of a delivery or the signature of who took it. */
+export interface Proof {
+  id: number
+  kind: ProofKind
+  /** Who signed; empty for a photo. */
+  by: string
+  /** What the phone called it. */
+  key: string
+  at: string
+}
+export const MAX_PHOTOS = 5
+
 /** A value the user names themselves. */
 export interface CustomField {
   name: string
@@ -168,6 +181,7 @@ export interface Destination {
   /** At most two, in order and without overlapping. */
   timeWindows: TimeWindow[]
   notes: Note[]
+  proofs: Proof[]
   /** Service time at the stop. */
   serviceSeconds: number
   /** 0 is the highest priority. */

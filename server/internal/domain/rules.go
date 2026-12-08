@@ -159,7 +159,7 @@ func (r Route) CheckUnlocked() error {
 	return nil
 }
 
-// Copy is an unlocked, not dispatched duplicate without visit reports and notes.
+// Copy is an unlocked, not dispatched duplicate without visit reports, notes and proofs.
 func (r Route) Copy(id, createdAt string) Route {
 	r.ID = id
 	r.Name += " (Duplicate)"
@@ -173,6 +173,7 @@ func (r Route) Copy(id, createdAt string) Route {
 	r.SetStatus(Planned)
 	for i := range r.Destinations {
 		r.Destinations[i].Notes = []Note{}
+		r.Destinations[i].Proofs = []Proof{}
 	}
 	return r
 }
@@ -188,7 +189,7 @@ func (r Route) Public() Route {
 		out.Destinations = append(out.Destinations, Destination{
 			ID: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
 			StopType: d.StopType, VisitStatus: d.VisitStatus, TimeWindows: d.TimeWindows,
-			ServiceSeconds: d.ServiceSeconds, Notes: []Note{}, Custom: []Field{},
+			ServiceSeconds: d.ServiceSeconds, Notes: []Note{}, Custom: []Field{}, Proofs: []Proof{},
 		})
 	}
 	return out
@@ -299,6 +300,8 @@ func (r *Route) RemoveStops(ids []int64) error {
 			return RuleError("The start cannot be removed")
 		case r.Destinations[i].Reported():
 			return ErrVisited
+		case len(r.Destinations[i].Proofs) > 0:
+			return ErrProven
 		}
 	}
 	r.Destinations = slices.DeleteFunc(r.Destinations, func(d Destination) bool { return slices.Contains(ids, d.ID) })
@@ -377,7 +380,7 @@ func (r *Route) DuplicateStop(id, newID int64) error {
 	}
 	copied := r.Destinations[i]
 	copied.ID, copied.VisitStatus, copied.Notes = newID, Pending, append([]Note{}, copied.Notes...)
-	copied.ArrivedAt, copied.DepartedAt = nil, nil
+	copied.ArrivedAt, copied.DepartedAt, copied.Proofs = nil, nil, []Proof{}
 	at := min(max(i+1, firstMovable(r.Destinations)), movableEnd(r.Destinations, r.Settings.LockLast))
 	r.Destinations = slices.Insert(slices.Clone(r.Destinations), at, copied)
 	r.reopen()

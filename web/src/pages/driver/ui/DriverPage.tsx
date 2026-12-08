@@ -5,6 +5,7 @@ import { session, type Account } from '@/entities/session'
 import { formatDate, formatTime, toISODate } from '@/shared/lib'
 import { Button, cx } from '@/shared/ui'
 import { withReports } from '../model/outbox'
+import { pictures } from '../model/pictures'
 import { saved } from '../model/saved'
 import { useLocationSharing, type Sharing } from '../model/useLocationSharing'
 import { useOutbox } from '../model/useOutbox'
@@ -116,7 +117,7 @@ export function DriverPage({ account, onLogout }: { account: Account; onLogout: 
           <p role="status" className="rounded-lg bg-amber-100 px-3 py-2 text-amber-900">
             {offline ? 'No connection.' : 'Sending…'}
             {offline && day && ` Routes as of ${asOf(day.at)}.`}
-            {outbox.waiting.length > 0 && ` ${outbox.waiting.length} reports are kept on the phone and will be sent.`}
+            {outbox.waiting.length > 0 && ` ${outbox.waiting.length === 1 ? '1 report is' : `${outbox.waiting.length} reports are`} kept on the phone and will be sent.`}
           </p>
         )}
         {outbox.refused && (
@@ -200,6 +201,13 @@ export function DriverPage({ account, onLogout }: { account: Account; onLogout: 
                     }}
                     onVisit={(status) => visit(d.id, status)}
                     onNote={(text) => outbox.add({ kind: 'note', routeId: route.id, stopId: d.id, text })}
+                    pictureUrl={(proofId) => api.driver.pictureUrl(route.id, proofId)}
+                    onProof={(proof, picture, by) => {
+                      // Not crypto.randomUUID: it is missing without https, as on a test address.
+                      const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+                      // The picture first, so that its report never goes without it.
+                      void pictures.keep(key, picture).then(() => outbox.add({ kind: 'proof', routeId: route.id, stopId: d.id, proof, by, key }))
+                    }}
                   />
                 ),
               )}

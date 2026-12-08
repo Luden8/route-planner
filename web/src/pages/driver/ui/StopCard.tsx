@@ -1,8 +1,9 @@
 import { Check, ChevronDown, ChevronUp, MapPin, Navigation, Phone, SkipForward, X } from 'lucide-react'
 import { useState } from 'react'
-import { STOP_TYPE_LABELS, VisitBadge, formatWindows, type Destination, type VisitStatus } from '@/entities/route'
+import { STOP_TYPE_LABELS, VisitBadge, formatWindows, type Destination, type ProofKind, type VisitStatus } from '@/entities/route'
 import { formatTime } from '@/shared/lib'
 import { cx, inputClass } from '@/shared/ui'
+import { Delivery } from './Delivery'
 
 /** Directions in the phone's own maps. This is the one place a position leaves for another service. */
 const directions = (d: Destination) =>
@@ -12,7 +13,7 @@ const directions = (d: Destination) =>
 
 const big = 'flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg border text-base font-medium'
 
-export function StopCard({ stop, number, arrival, open, today, arrivedAt, onToggle, onArrived, onVisit, onNote }: {
+export function StopCard({ stop, number, arrival, open, today, arrivedAt, onToggle, onArrived, onVisit, onNote, pictureUrl, onProof }: {
   stop: Destination
   number: number
   /** Planned, minutes from midnight. */
@@ -25,6 +26,8 @@ export function StopCard({ stop, number, arrival, open, today, arrivedAt, onTogg
   onArrived: () => void
   onVisit: (status: VisitStatus) => void
   onNote: (text: string) => void
+  pictureUrl: (proofId: number) => string
+  onProof: (kind: ProofKind, picture: Blob, by: string) => void
 }) {
   const [note, setNote] = useState('')
   const reported = stop.visitStatus !== 'pending'
@@ -76,6 +79,8 @@ export function StopCard({ stop, number, arrival, open, today, arrivedAt, onTogg
             <input aria-label="Note" placeholder="Add a note" maxLength={2000} className={`${inputClass} text-base`} value={note} onChange={(e) => setNote(e.target.value)} />
             <button type="submit" disabled={!note.trim()} className="rounded-lg border border-slate-300 px-3 disabled:opacity-40">Add</button>
           </form>
+
+          <Delivery stop={stop} pictureUrl={pictureUrl} onProof={onProof} />
 
           {reported ? (
             <button type="button" onClick={() => onVisit('pending')} className={cx(big, 'w-full border-slate-300')}>Back to pending</button>
