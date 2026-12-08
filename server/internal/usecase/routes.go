@@ -53,7 +53,7 @@ type Tx interface {
 type Routes struct {
 	repo Repository
 	now  func() time.Time
-	// depot is the start of every new route.
+	// depot is the start of new routes until the team chooses its own.
 	depot domain.Destination
 	// router may be nil: distances are then estimated.
 	router Router
@@ -102,25 +102,29 @@ type NewRoute struct {
 }
 
 // blank is a route with nothing but its start, which still needs ids and a name.
-func (u *Routes) blank(date string, startMinutes int) domain.Route {
+func (u *Routes) blank(start domain.Destination, date string, startMinutes int) domain.Route {
 	return domain.Route{
 		Date: date, StartMinutes: startMinutes, CreatedAt: u.timestamp(), Status: domain.Planned,
-		Settings: domain.DefaultSettings(), Destinations: []domain.Destination{u.depot},
+		Settings: domain.DefaultSettings(), Destinations: []domain.Destination{start},
 		Equipment: []string{}, Custom: []domain.Field{}, Breaks: []domain.Break{},
 	}
 }
 
 func (u *Routes) Create(ctx context.Context, in NewRoute) (route domain.Route, err error) {
+	directory, err := u.repo.Directory(ctx)
+	if err != nil {
+		return route, err
+	}
 	err = u.repo.Atomic(ctx, func(tx Tx) error {
 		id, err := tx.NewRouteID()
 		if err != nil {
 			return err
 		}
-		depot := u.depot
+		depot := u.start(directory)
 		if depot.ID, err = tx.NewStopID(); err != nil {
 			return err
 		}
-		route = u.blank(in.Date, in.StartMinutes)
+		route = u.blank(depot, in.Date, in.StartMinutes)
 		route.ID, route.Name, route.Destinations[0] = id, strings.TrimSpace(in.Name), depot
 		route.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: "Route created"}}
 		route.Settings.AutoOptimize = !in.KeepOrder

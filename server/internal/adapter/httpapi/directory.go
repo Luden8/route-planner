@@ -26,9 +26,22 @@ func directoryOut(d domain.Directory) Directory {
 		vehicles[i] = Vehicle{Name: v.Name, Cube: &v.Cube, Pieces: &v.Pieces, Weight: &v.Weight, Revenue: &v.Revenue}
 	}
 	return Directory{
+		Depot:   (*Depot)(d.Depot),
 		Drivers: names(d.Drivers), Facilities: names(d.Facilities), Contracts: names(d.Contracts),
 		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles,
 	}
+}
+
+func (h handler) SetDepot(w http.ResponseWriter, r *http.Request) {
+	if body, ok := decode[Depot](w, r); ok {
+		d, err := h.routes.SetDepot(r.Context(), domain.Depot{Address: body.Address, Lat: body.Lat, Lng: body.Lng})
+		respondDirectory(w, http.StatusOK, d, err)
+	}
+}
+
+func (h handler) ClearDepot(w http.ResponseWriter, r *http.Request) {
+	d, err := h.routes.ClearDepot(r.Context())
+	respondDirectory(w, http.StatusOK, d, err)
 }
 
 func respondDirectory(w http.ResponseWriter, status int, d domain.Directory, err error) {

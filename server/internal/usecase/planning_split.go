@@ -99,7 +99,7 @@ func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.D
 		}
 		p.Carts = append(p.Carts, cart)
 	}
-	depot := u.depot
+	depot := u.start(directory)
 	depot.ID = -1
 	world := domain.Route{Settings: domain.DefaultSettings(), Destinations: append([]domain.Destination{depot}, stops...)}
 	u.survey(ctx, &world)
@@ -162,7 +162,7 @@ func (u *Routes) Plan(ctx context.Context, in PlanRequest) (plan Plan, err error
 				continue
 			}
 			planned := PlannedRoute{Crewing: in.Crewings[i], Stops: jobs}
-			r := u.blank(in.Date, in.StartMin)
+			r := u.blank(u.start(directory), in.Date, in.StartMin)
 			r.Name = fmt.Sprintf("%s · %s", in.Name, crewName(planned.Crewing))
 			r.Driver, r.Vehicle = planned.Crewing.Driver, &planned.Crewing.Vehicle
 			r.Settings.RoundTrip = in.RoundTrip

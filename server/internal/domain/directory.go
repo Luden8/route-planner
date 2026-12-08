@@ -14,10 +14,27 @@ type Vehicle struct {
 	Revenue              float64 // what one run should bring in, not a limit
 }
 
-// Directory holds the names that routes are assigned to.
+// Directory holds what a team sets once: the names that routes are assigned to and where
+// they start.
 type Directory struct {
 	Drivers, Facilities, Contracts, Customers, Crews []string
 	Vehicles                                         []Vehicle
+	// Depot is where new routes start; nil until one is chosen.
+	Depot *Depot
+}
+
+type Depot struct {
+	Address  string
+	Lat, Lng float64
+}
+
+func (d *Directory) SetDepot(depot Depot) error {
+	depot.Address = strings.TrimSpace(depot.Address)
+	if depot.Address == "" {
+		return RuleError("An address is needed")
+	}
+	d.Depot = &depot
+	return nil
 }
 
 const (

@@ -33,6 +33,28 @@ func (u *Routes) SetCapacity(ctx context.Context, entry domain.Vehicle) (domain.
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetCapacity(entry) })
 }
 
+func (u *Routes) SetDepot(ctx context.Context, depot domain.Depot) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetDepot(depot) })
+}
+
+func (u *Routes) ClearDepot(ctx context.Context) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error {
+		d.Depot = nil
+		return nil
+	})
+}
+
+// start is where a new route begins: the depot of the team, or the one the application
+// came with while none was chosen.
+func (u *Routes) start(d domain.Directory) domain.Destination {
+	if d.Depot == nil {
+		return u.depot
+	}
+	depot := domain.NewDestination(0, "Start", d.Depot.Address, d.Depot.Lat, d.Depot.Lng)
+	depot.IsDepot = true
+	return depot
+}
+
 // RemoveEntry keeps a name that an unfinished route is assigned to.
 func (u *Routes) RemoveEntry(ctx context.Context, kind, name string) (domain.Directory, error) {
 	routes, err := u.repo.List(ctx)
@@ -57,7 +79,9 @@ func (u *Routes) RemoveEntry(ctx context.Context, kind, name string) (domain.Dir
 func (u *Routes) SeedDirectory(ctx context.Context, directory domain.Directory) error {
 	_, err := u.changeDirectory(ctx, func(d *domain.Directory) error {
 		if len(d.Drivers)+len(d.Vehicles)+len(d.Facilities)+len(d.Contracts)+len(d.Customers)+len(d.Crews) == 0 {
+			depot := d.Depot
 			*d = directory
+			d.Depot = depot
 		}
 		return nil
 	})

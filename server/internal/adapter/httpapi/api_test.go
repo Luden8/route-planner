@@ -323,6 +323,32 @@ func scenario(t *testing.T, repo usecase.Repository) {
 
 	c.do("DELETE", id, "", 204)
 	c.do("GET", id, "", 404)
+
+	// The start of new routes: the one that came with the application until the team has its own.
+	startOf := func() map[string]any {
+		made := c.do("POST", "/routes", `{"name":"S","date":"2026-12-09","startMinutes":540}`, 201)
+		return made["destinations"].([]any)[0].(map[string]any)
+	}
+	before := startOf()
+	c.do("PUT", "/directory/depot", `{"address":"  ","lat":30,"lng":-95}`, 400)
+	c.do("PUT", "/directory/depot", `{"address":"Yard","lat":91,"lng":-95}`, 400)
+	c.do("PUT", "/directory/depot", `{"address":" Our yard ","lat":30,"lng":-95}`, 200)
+	if start := startOf(); start["address"] != "Our yard" || start["lat"] != 30.0 || start["isDepot"] != true || start["id"] == before["id"] {
+		t.Fatalf("start: %v", start)
+	}
+	// The demo lists put in at a start must not take it away.
+	if err := routes.SeedDirectory(context.Background(), demo.Directory()); err != nil {
+		t.Fatal(err)
+	}
+	if kept := c.do("GET", "/directory", "", 200); kept["depot"].(map[string]any)["address"] != "Our yard" {
+		t.Fatalf("depot: %v", kept["depot"])
+	}
+	if cleared := c.do("DELETE", "/directory/depot", "", 200); cleared["depot"] != nil {
+		t.Fatalf("cleared: %v", cleared["depot"])
+	}
+	if start := startOf(); start["address"] != before["address"] {
+		t.Fatalf("start after clearing: %v", start)
+	}
 }
 
 func jsonNumber(v any) string {

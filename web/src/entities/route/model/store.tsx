@@ -4,12 +4,14 @@ import { Button } from '@/shared/ui'
 import { api, type ImportStop, type NewStop, type Plan, type PlanRequest, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
 import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
-import type { Directory, DirectoryKind, Route, RouteStatus, Vehicle, VisitStatus } from './types'
+import type { Depot, Directory, DirectoryKind, Route, RouteStatus, Vehicle, VisitStatus } from './types'
 
 interface Store {
   today: string
   routes: Route[]
   directory: Directory
+  setDepot: (depot: Depot) => void
+  clearDepot: () => void
   addEntry: (kind: DirectoryKind, name: string) => void
   setCapacity: (vehicle: Vehicle) => void
   removeEntry: (kind: DirectoryKind, name: string) => void
@@ -165,6 +167,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       duplicateStop: (id: string, stopId: number) => void send(() => api.duplicateStop(id, stopId), (r) => replace([r])),
       makeStart: (id: string, stopId: number) => void send(() => api.makeStart(id, stopId), (r) => replace([r])),
       moveStopToRoute: (id: string, stopId: number, routeId: string, after?: number) => void send(() => api.moveStop(id, stopId, routeId, after), replace),
+      setDepot: (depot: Depot) => void send(() => api.setDepot(depot), setDirectory),
+      clearDepot: () => void send(() => api.clearDepot(), setDirectory),
       addEntry: (kind: DirectoryKind, name: string) => void send(() => api.addEntry(kind, { name }), setDirectory),
       setCapacity: (vehicle: Vehicle) => void send(() => api.setCapacity(vehicle), setDirectory),
       removeEntry: (kind: DirectoryKind, name: string) => void send(() => api.removeEntry(kind, name), setDirectory),

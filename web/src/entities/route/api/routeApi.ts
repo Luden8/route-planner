@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -59,6 +59,8 @@ export const api = {
   sharedGeometry: (token: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `/shared/${encodeURIComponent(token)}/geometry`),
   get: (id: string) => request<Route>('GET', at(id)),
   directory: () => request<Directory>('GET', '/directory'),
+  setDepot: (depot: Depot) => request<Directory>('PUT', '/directory/depot', depot),
+  clearDepot: () => request<Directory>('DELETE', '/directory/depot'),
   addEntry: (kind: DirectoryKind, entry: { name: string }) => request<Directory>('POST', `/directory/${kind}`, entry),
   setCapacity: (vehicle: Vehicle) => request<Directory>('PUT', `/directory/vehicles/${encodeURIComponent(vehicle.name)}`, vehicle),
   removeEntry: (kind: DirectoryKind, name: string) => request<Directory>('DELETE', `/directory/${kind}/${encodeURIComponent(name)}`),

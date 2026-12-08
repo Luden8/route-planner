@@ -343,6 +343,20 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Directory' }
         default: { $ref: '#/components/responses/Error' }
+  /directory/depot:
+    put:
+      operationId: setDepot
+      description: Where new routes start. Routes already made keep their own start.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Depot' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: clearDepot
+      description: Back to the demonstration point.
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
   /directory/{kind}:
     parameters: [{ $ref: '#/components/parameters/Kind' }]
     post:
@@ -784,6 +798,16 @@ components:
         contracts: { type: array, items: { type: string } }
         customers: { type: array, items: { type: string } }
         crews: { type: array, items: { type: string } }
+        depot: { $ref: '#/components/schemas/Depot' }
+    Depot:
+      type: object
+      description: Where new routes start.
+      additionalProperties: false
+      required: [address, lat, lng]
+      properties:
+        address: { type: string, minLength: 1, maxLength: 500, pattern: '\S' }
+        lat: { type: number, format: double, minimum: -90, maximum: 90 }
+        lng: { type: number, format: double, minimum: -180, maximum: 180 }
     PlanRequest:
       type: object
       additionalProperties: false

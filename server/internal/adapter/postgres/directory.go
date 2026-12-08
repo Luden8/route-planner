@@ -17,10 +17,18 @@ type directoryDoc struct {
 	Customers  []string     `json:"customers,omitempty"`
 	Crews      []string     `json:"crews,omitempty"`
 	Vehicles   []vehicleDoc `json:"vehicles,omitempty"`
+	Depot      *depotDoc    `json:"depot,omitempty"`
+}
+
+type depotDoc struct {
+	Address string  `json:"address"`
+	Lat     float64 `json:"lat"`
+	Lng     float64 `json:"lng"`
 }
 
 func directoryToDoc(d domain.Directory) directoryDoc {
 	return directoryDoc{
+		Depot:   (*depotDoc)(d.Depot),
 		Drivers: d.Drivers, Facilities: d.Facilities, Contracts: d.Contracts, Customers: d.Customers, Crews: d.Crews,
 		Vehicles: each(d.Vehicles, func(v domain.Vehicle) vehicleDoc { return vehicleDoc(v) }),
 	}
@@ -28,6 +36,7 @@ func directoryToDoc(d domain.Directory) directoryDoc {
 
 func (d directoryDoc) toDomain() domain.Directory {
 	return domain.Directory{
+		Depot:   (*domain.Depot)(d.Depot),
 		Drivers: d.Drivers, Facilities: d.Facilities, Contracts: d.Contracts, Customers: d.Customers, Crews: d.Crews,
 		Vehicles: each(d.Vehicles, func(v vehicleDoc) domain.Vehicle { return domain.Vehicle(v) }),
 	}

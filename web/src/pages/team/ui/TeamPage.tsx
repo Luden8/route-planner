@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useStore, type DirectoryKind, type Vehicle } from '@/entities/route'
 import { Button, cx, inputClass } from '@/shared/ui'
 import { Accounts } from './Accounts'
+import { Depot } from './Depot'
 
 const LISTS = { drivers: 'Drivers', facilities: 'Facilities', contracts: 'Contracts', customers: 'Customers', crews: 'Crews' } as const
 const CAPACITIES = [['pieces', 'Pieces'], ['weight', 'Weight'], ['cube', 'Cube'], ['revenue', 'Revenue, $']] as const
@@ -48,6 +49,8 @@ export function TeamPage() {
         <a href="#/routes" aria-label="Back to routes" className="rounded p-1.5 hover:bg-white"><ArrowLeft className="size-5" /></a>
         <h1 className="text-2xl font-semibold text-slate-900">Team and Vehicles</h1>
       </header>
+
+      <Depot className={card} />
 
       <section aria-label="Vehicles" className={cx(card, 'mb-4')}>
         <h2 className="mb-2 font-semibold text-slate-900">Vehicles</h2>

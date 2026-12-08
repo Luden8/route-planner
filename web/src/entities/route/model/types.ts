@@ -110,8 +110,17 @@ export interface Vehicle {
   revenue: number
 }
 
-/** The names routes are assigned to. */
+/** Where new routes start. */
+export interface Depot {
+  address: string
+  lat: number
+  lng: number
+}
+
+/** What a team sets once: the names routes are assigned to and where they start. */
 export interface Directory {
+  /** Absent until chosen: new routes then start at a demonstration point. */
+  depot?: Depot
   drivers: string[]
   vehicles: Vehicle[]
   facilities: string[]
@@ -119,7 +128,7 @@ export interface Directory {
   customers: string[]
   crews: string[]
 }
-export type DirectoryKind = keyof Directory
+export type DirectoryKind = Exclude<keyof Directory, 'depot'>
 
 export interface PlannedRoute {
   /** Null while only looking. */
