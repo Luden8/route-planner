@@ -255,7 +255,14 @@ func (h handler) OptimizeRoute(w http.ResponseWriter, r *http.Request, id RouteI
 
 func (h handler) AddStop(w http.ResponseWriter, r *http.Request, id RouteId) {
 	if body, ok := decode[NewStop](w, r); ok {
-		route, err := h.routes.AddStop(r.Context(), id, usecase.NewStop{Alias: body.Alias, Address: body.Address, Lat: body.Lat, Lng: body.Lng, After: body.After})
+		stop := usecase.NewStop{Alias: body.Alias, Address: body.Address, Lat: body.Lat, Lng: body.Lng, After: body.After}
+		if body.ContactId != nil {
+			stop.ContactID = *body.ContactId
+		}
+		if body.Details != nil {
+			stop.Details = stopEditIn(*body.Details)
+		}
+		route, err := h.routes.AddStop(r.Context(), id, stop)
 		respond(w, http.StatusCreated, route, err)
 	}
 }

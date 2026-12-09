@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AddressSearch, useStore, type Route } from '@/entities/route'
+import { AddressSearch, ContactPicker, stopOf, useStore, type Contact, type Route } from '@/entities/route'
 import { parsePoint } from '@/shared/lib'
 import { Field, Modal, inputClass } from '@/shared/ui'
 
@@ -10,6 +10,8 @@ export function AddAddressDialog({ route, onClose }: { route: Route; onClose: ()
   const [address, setAddress] = useState('')
   const [coords, setCoords] = useState('')
   const point = parsePoint(coords)
+  /** The contact the fields were filled from. */
+  const [contact, setContact] = useState<Contact | null>(null)
   return (
     <Modal
       title="Insert Address"
@@ -18,13 +20,24 @@ export function AddAddressDialog({ route, onClose }: { route: Route; onClose: ()
       onClose={onClose}
       onSubmit={() => {
         if (!point) return
-        void store.addStop(route.id, { alias: alias.trim() || 'Destination', address: address.trim() || coords.trim(), ...point })
+        const typed = { alias: alias.trim() || 'Destination', address: address.trim() || coords.trim(), ...point }
+        void store.addStop(route.id, contact ? { ...stopOf(contact), ...typed } : typed)
         onClose()
       }}
     >
       <p className="text-slate-500">{route.name}</p>
+      <ContactPicker
+        onPick={(picked) => {
+          setContact(picked)
+          setAlias(picked.alias)
+          setAddress(picked.address)
+          setCoords(`${picked.lat.toFixed(6)}, ${picked.lng.toFixed(6)}`)
+        }}
+      />
       <AddressSearch
         onPick={(place) => {
+          // Another address is not the client's any more.
+          setContact(null)
           setAddress(place.label)
           setCoords(`${place.lat.toFixed(6)}, ${place.lng.toFixed(6)}`)
         }}

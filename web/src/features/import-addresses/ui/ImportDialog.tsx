@@ -1,6 +1,6 @@
 import { Download, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MAX_IMPORT, MAX_PLANNED, api, useStore, type ImportStop, type Place, type Plan, type PlanRequest, type Route } from '@/entities/route'
+import { BLANK_CONTACT, MAX_CONTACTS, MAX_IMPORT, MAX_PLANNED, api, useStore, type ImportStop, type NewContact, type Place, type Plan, type PlanRequest, type Route } from '@/entities/route'
 import { downloadCsv, fromTimeInput, parseCsv } from '@/shared/lib'
 import { Button, Drawer, Field, cx, inputClass } from '@/shared/ui'
 import { FIELDS, FIELD_NAMES, guessMapping, toDrafts, type Draft, type Mapping } from '../model/parse'
@@ -31,12 +31,31 @@ const STATES = {
   searching: ['Searching…', 'text-slate-400'],
 } as const
 
-/** Destinations from a CSV file, into a new route or into the given one. */
-export function ImportDialog({ route, onClose, onDone }: {
+/** What an address book keeps of a line. */
+function contactOf({ draft, point, address }: Row): NewContact {
+  const { stopType, serviceSeconds, priority, pieces, weight, cube, revenue, timeWindows, phone, email, customerName } = draft.details
+  const said = { stopType, serviceSeconds, priority, pieces, weight, cube, revenue, timeWindows, phone, email }
+  const named = draft.person.firstName || draft.person.lastName
+  return {
+    ...BLANK_CONTACT,
+    ...Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)),
+    ...(named ? draft.person : { firstName: customerName ?? '', lastName: '' }),
+    alias: draft.name,
+    address: (address || `${point!.lat.toFixed(6)}, ${point!.lng.toFixed(6)}`).slice(0, 200),
+    ...point!,
+    group: draft.group,
+    custom: draft.note ? [{ name: 'Notes', value: draft.note.slice(0, 500) }] : [],
+  }
+}
+
+/** Destinations from a CSV file, into a new route or into the given one; or clients into the address book. */
+export function ImportDialog({ route, book, onClose, onDone }: {
   route?: Route
+  /** Saves them as contacts; resolves to whether they were saved. */
+  book?: (contacts: NewContact[]) => Promise<boolean>
   onClose: () => void
   /** The route that received them. */
-  onDone: (id: string) => void
+  onDone?: (id: string) => void
 }) {
   const store = useStore()
   const [rows, setRows] = useState<string[][]>([])
@@ -64,7 +83,7 @@ export function ImportDialog({ route, onClose, onDone }: {
   const asked = useRef(new Set<string>())
 
   const drafts = useMemo(() => toDrafts(rows, mapping), [rows, mapping])
-  const limit = split ? MAX_PLANNED : MAX_IMPORT - (route ? route.destinations.length - 1 : 0)
+  const limit = book ? MAX_CONTACTS : split ? MAX_PLANNED : MAX_IMPORT - (route ? route.destinations.length - 1 : 0)
   const tooMany = drafts.length > limit
   const wanted = useMemo(
     () => (tooMany ? [] : [...new Set(drafts.flatMap((d) => (d.point ? [] : [(typed[d.row] ?? d.query).trim()])).filter((q) => q.length >= 3))]),
@@ -164,6 +183,14 @@ export function ImportDialog({ route, onClose, onDone }: {
   }
 
   const submit = () => {
+    if (book) {
+      setSaving(true)
+      void book(taken.map(contactOf)).then((ok) => {
+        setSaving(false)
+        if (ok) onClose()
+      })
+      return
+    }
     if (split) return makePlan()
     const stops = chosenStops()
     setSaving(true)
@@ -174,14 +201,14 @@ export function ImportDialog({ route, onClose, onDone }: {
     void done.then((id) => {
       setSaving(false)
       if (!id) return
-      onDone(id)
+      onDone?.(id)
       onClose()
     })
   }
 
   return (
     <Drawer
-      title={route ? 'Import Destinations' : 'Import Route'}
+      title={book ? 'Upload Addresses' : route ? 'Import Destinations' : 'Import Route'}
       width="max-w-5xl"
       onClose={onClose}
       footer={
@@ -189,7 +216,8 @@ export function ImportDialog({ route, onClose, onDone }: {
           {saving && <span role="status" className="mr-auto text-slate-500">Working… many destinations take a few seconds.</span>}
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={!taken.length || searching || saving || tooMany || (split && (!crewings.length || (preview !== null && !preview.plan.routes.length)))} onClick={submit}>
-            {route ? `Add ${taken.length} destinations`
+            {book ? `Add ${taken.length} contacts`
+              : route ? `Add ${taken.length} destinations`
               : !split ? `Create route with ${taken.length} destinations`
               : preview ? `Create ${preview.plan.routes.length} routes`
               : `Plan ${taken.length} destinations`}
@@ -229,7 +257,7 @@ export function ImportDialog({ route, onClose, onDone }: {
           </details>
         )}
 
-        {!route && drafts.length > 0 && (
+        {!route && !book && drafts.length > 0 && (
           <div className="grid gap-x-3 gap-y-2 md:grid-cols-[1fr_auto_auto]">
             <div role="radiogroup" aria-label="How many routes" className="flex gap-4 md:col-span-3">
               {([[false, 'One route'], [true, 'Split between drivers']] as const).map(([value, label]) => (
@@ -258,8 +286,8 @@ export function ImportDialog({ route, onClose, onDone }: {
         {preview && <PlanPreview plan={preview.plan} nameOf={(i) => preview.names[i]} />}
         {tooMany && (
           <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-700">
-            {split ? `A plan takes at most ${MAX_PLANNED} destinations` : `A route takes at most ${MAX_IMPORT} destinations`}, and the file has {drafts.length}.{' '}
-            {!split && !route && drafts.length <= MAX_PLANNED ? 'Split it between drivers, or split the file.' : 'Split the file.'}
+            {book ? `A file takes at most ${MAX_CONTACTS} contacts` : split ? `A plan takes at most ${MAX_PLANNED} destinations` : `A route takes at most ${MAX_IMPORT} destinations`}, and the file has {drafts.length}.{' '}
+            {!split && !route && !book && drafts.length <= MAX_PLANNED ? 'Split it between drivers, or split the file.' : 'Split the file.'}
           </p>
         )}
 

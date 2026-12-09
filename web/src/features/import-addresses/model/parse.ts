@@ -17,6 +17,9 @@ export const FIELDS = {
   windowFrom: ['Window From', 'window from', 'window start', 'time window start'],
   windowTo: ['Window To', 'window to', 'window end', 'time window end'],
   customerName: ['Customer', 'customer', 'customer name', 'contact'],
+  firstName: ['First Name', 'first name'],
+  lastName: ['Last Name', 'last name'],
+  group: ['Group', 'group', 'group id', 'address group'],
   phone: ['Phone', 'phone', 'phone number'],
   email: ['Email', 'email', 'e-mail'],
   orderNo: ['Order ID', 'order id', 'order', 'order no', 'order number'],
@@ -73,6 +76,10 @@ export interface Draft {
   /** Line of the file, the heading being the first. */
   row: number
   alias: string
+  /** The name the file gives, empty when it gives none. */
+  name: string
+  person: { firstName: string; lastName: string }
+  group: string
   address: string
   /** What to search for when the file has no coordinates. */
   query: string
@@ -135,7 +142,14 @@ export function toDrafts(rows: string[][], mapping: Mapping): Draft[] {
       if (get(field)) details[field] = get(field).slice(0, 500)
     }
 
+    const person = { firstName: get('firstName').slice(0, 500), lastName: get('lastName').slice(0, 500) }
+    const full = [person.firstName, person.lastName].filter(Boolean).join(' ')
+    if (full && !details.customerName) details.customerName = full.slice(0, 500)
+
     return [{
+      name: get('alias').slice(0, 200),
+      person,
+      group: get('group').slice(0, 500),
       row: i + 2,
       alias: (get('alias') || `Destination ${i + 1}`).slice(0, 200),
       address: query,

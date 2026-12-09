@@ -1,8 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { MAX_WINDOWS, windowsBlocker, type TimeWindow } from '@/entities/route'
 import { fromTimeInput, toTimeInput } from '@/shared/lib'
 import { Button, inputClass } from '@/shared/ui'
+import { windowsBlocker } from '../model/rules'
+import { MAX_WINDOWS, type TimeWindow } from '../model/types'
 
 const LAST_MINUTE = 24 * 60 - 1
 
@@ -14,10 +15,15 @@ function suggestion(windows: TimeWindow[]): TimeWindow {
   return { from, to: Math.min(from + 60, LAST_MINUTE) }
 }
 
-/** Edited as a draft: half-typed times must not reach the route. */
-export function TimeWindows({ value, onSave }: { value: TimeWindow[]; onSave: (windows: TimeWindow[]) => void }) {
-  const [draft, setDraft] = useState(value)
-  const dirty = JSON.stringify(draft) !== JSON.stringify(value)
+/**
+ * Edited as a draft: half-typed times must not reach the route. `live` is for a form that is
+ * a draft itself: every change is given at once, and the form checks it.
+ */
+export function TimeWindows({ value, onSave, live }: { value: TimeWindow[]; onSave: (windows: TimeWindow[]) => void; live?: boolean }) {
+  const [own, setOwn] = useState(value)
+  const draft = live ? value : own
+  const setDraft = live ? onSave : setOwn
+  const dirty = !live && JSON.stringify(draft) !== JSON.stringify(value)
   const blocker = windowsBlocker(draft)
   const change = (index: number, side: keyof TimeWindow, text: string) =>
     text && setDraft(draft.map((w, i) => (i === index ? { ...w, [side]: fromTimeInput(text) } : w)))

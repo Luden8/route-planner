@@ -41,6 +41,8 @@ type Destination struct {
 	// ArrivedAt and DepartedAt are what was reported, minutes from midnight of the route date.
 	ArrivedAt  *int
 	DepartedAt *int
+	// ContactID is the address book contact it was made from, 0 for none.
+	ContactID int64
 }
 
 // NewDestination is a stop that has no order data yet.

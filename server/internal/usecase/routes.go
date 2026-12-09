@@ -31,6 +31,8 @@ type Repository interface {
 	LastPositions(ctx context.Context, ids []string) (map[string]domain.Position, error)
 	// Picture gives the content of a proof of that route, or domain.ErrNoProof.
 	Picture(ctx context.Context, routeID string, id int64) (domain.Picture, error)
+	// Contacts is the address book, oldest first.
+	Contacts(ctx context.Context) ([]domain.Contact, error)
 	// Directory gives the lists, empty ones if none were saved.
 	Directory(ctx context.Context) (domain.Directory, error)
 	// Atomic saves everything fn does, or nothing if it fails.
@@ -49,6 +51,12 @@ type Tx interface {
 	// SavePicture keeps a picture of an existing route; it goes when the route is removed.
 	SavePicture(routeID string, id int64, picture domain.Picture) error
 	DeletePicture(id int64) error
+	NewContactID() (int64, error)
+	AddContact(domain.Contact) error
+	// UpdateContact returns domain.ErrNoContact for an unknown id.
+	UpdateContact(domain.Contact) error
+	// RemoveContacts ignores ids that are not there.
+	RemoveContacts(ids []int64) error
 	Empty() (bool, error)
 	DirectoryForUpdate() (domain.Directory, error)
 	SaveDirectory(domain.Directory) error
@@ -214,17 +222,32 @@ type NewStop struct {
 	Lng     float64
 	// After puts the stop right after this one and leaves the order alone.
 	After *int64
+	// ContactID and Details are of a stop made from an address book contact.
+	ContactID int64
+	Details   domain.StopEdit
 }
 
 func (u *Routes) AddStop(ctx context.Context, id string, in NewStop) (domain.Route, error) {
 	return u.change(ctx, id, func(tx Tx, r *domain.Route) error {
+		stop := domain.NewDestination(0, strings.TrimSpace(in.Alias), strings.TrimSpace(in.Address), in.Lat, in.Lng)
+		stop.ContactID = in.ContactID
+		// A time window has to be there before the order is worked out.
+		if in.ContactID != 0 && in.After == nil {
+			return u.arrive(ctx, tx, r, []domain.Arrival{{Stop: stop, Details: in.Details}})
+		}
 		stopID, err := tx.NewStopID()
 		if err != nil {
 			return err
 		}
-		stop := domain.NewDestination(stopID, strings.TrimSpace(in.Alias), strings.TrimSpace(in.Address), in.Lat, in.Lng)
+		stop.ID = stopID
 		if in.After != nil {
-			return r.InsertStop(stop, *in.After)
+			if err := r.InsertStop(stop, *in.After); err != nil {
+				return err
+			}
+			// The point comes with the stop; editing it here would count as relocating.
+			details := in.Details
+			details.Alias, details.Address, details.Lat, details.Lng = nil, nil, nil, nil
+			return r.EditStop(stopID, details)
 		}
 		if r.Settings.AutoOptimize {
 			u.survey(ctx, r, stop)

@@ -45,8 +45,23 @@ func (c client) logIn(login, password string) client {
 	return c
 }
 
+// doList is do for an answer that is a list.
+func (c client) doList(method, path, body string, wantStatus int) []map[string]any {
+	c.t.Helper()
+	var out []map[string]any
+	_ = json.Unmarshal(c.send(method, path, body, wantStatus), &out)
+	return out
+}
+
 // do sends a request and checks that the response matches the contract.
 func (c client) do(method, path, body string, wantStatus int) map[string]any {
+	c.t.Helper()
+	var out map[string]any
+	_ = json.Unmarshal(c.send(method, path, body, wantStatus), &out)
+	return out
+}
+
+func (c client) send(method, path, body string, wantStatus int) []byte {
 	c.t.Helper()
 	request := httptest.NewRequest(method, "/api/v1"+path, bytes.NewBufferString(body))
 	if body != "" {
@@ -83,9 +98,7 @@ func (c client) do(method, path, body string, wantStatus int) map[string]any {
 	if err != nil {
 		c.t.Fatalf("%s %s breaks the contract: %.600s", method, path, err)
 	}
-	var out map[string]any
-	_ = json.Unmarshal(response, &out)
-	return out
+	return response
 }
 
 func scenario(t *testing.T, repo usecase.Repository) {
@@ -324,6 +337,8 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	c.do("DELETE", id, "", 204)
 	c.do("GET", id, "", 404)
 
+	addressBook(t, c)
+
 	// The start of new routes: the one that came with the application until the team has its own.
 	startOf := func() map[string]any {
 		made := c.do("POST", "/routes", `{"name":"S","date":"2026-12-09","startMinutes":540}`, 201)
@@ -349,6 +364,61 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	if start := startOf(); start["address"] != before["address"] {
 		t.Fatalf("start after clearing: %v", start)
 	}
+}
+
+// addressBook goes through the life of a contact, and of a destination made from one.
+func addressBook(t *testing.T, c client) {
+	added := c.doList("POST", "/contacts", `{"contacts":[
+		{"alias":" Cafe ","address":" 1 Main St ","lat":29.8,"lng":-95.4,"group":"North","firstName":"Ann","phone":"555",
+		 "timeWindows":[{"from":600,"to":720}],"serviceSeconds":900,"custom":[{"name":"Gate","value":"12"},{"name":"Empty","value":""}]},
+		{"alias":"","address":"2 Oak St","lat":29.9,"lng":-95.3}]}`, 201)
+	cafe, oak := added[0], added[1]
+	if cafe["alias"] != "Cafe" || cafe["address"] != "1 Main St" || len(cafe["custom"].([]any)) != 1 {
+		t.Fatalf("added: %v", cafe)
+	}
+	// What was not said is what a new destination has; a nameless contact goes by its address.
+	if oak["alias"] != "2 Oak St" || oak["stopType"] != "DELIVERY" || oak["serviceSeconds"] != 300.0 || oak["priority"] != 1.0 {
+		t.Fatalf("defaults: %v", oak)
+	}
+	c.do("POST", "/contacts", `{"contacts":[{"alias":"x","address":"  ","lat":29,"lng":-95}]}`, 400)
+	// One refused contact keeps the whole batch out.
+	c.do("POST", "/contacts", `{"contacts":[{"alias":"ok","address":"a","lat":29,"lng":-95},
+		{"alias":"bad","address":"b","lat":29,"lng":-95,"timeWindows":[{"from":700,"to":600}]}]}`, 409)
+
+	path := "/contacts/" + jsonNumber(cafe["id"])
+	if edited := c.do("PUT", path, `{"alias":"Bistro","address":"1 Main St","lat":29.8,"lng":-95.4}`, 200); edited["alias"] != "Bistro" || edited["group"] != "" || edited["id"] != cafe["id"] {
+		t.Fatalf("an edit replaces the contact: %v", edited)
+	}
+	c.do("PUT", "/contacts/999999", `{"alias":"x","address":"y","lat":29,"lng":-95}`, 404)
+	if list := c.doList("GET", "/contacts", "", 200); len(list) != 2 {
+		t.Fatalf("list: %v", list)
+	}
+
+	// A destination remembers which contact it was made from, however it was added.
+	stop := `"alias":"Cafe","address":"1 Main St","lat":29.8,"lng":-95.4,"contactId":` + jsonNumber(cafe["id"]) + `,"details":{"phone":"555","timeWindows":[{"from":600,"to":720}]}`
+	made := c.do("POST", "/routes", `{"name":"From the book","date":"2026-12-10","startMinutes":540,"stops":[{`+stop+`}]}`, 201)
+	check := func(route map[string]any, at int) {
+		t.Helper()
+		d := route["destinations"].([]any)[at].(map[string]any)
+		if d["contactId"] != cafe["id"] || d["phone"] != "555" || len(d["timeWindows"].([]any)) != 1 {
+			t.Fatalf("from the book: %v", d)
+		}
+	}
+	check(made, 1)
+	route := "/routes/" + made["id"].(string)
+	depot := made["destinations"].([]any)[0].(map[string]any)
+	check(c.do("POST", route+"/stops", `{`+stop+`,"after":`+jsonNumber(depot["id"])+`}`, 201), 1)
+	if again := c.do("POST", route+"/stops", `{`+stop+`}`, 201); len(again["destinations"].([]any)) != 4 {
+		t.Fatalf("added at the end: %v", again)
+	}
+
+	c.do("POST", "/contacts/remove", `{"ids":[`+jsonNumber(cafe["id"])+`,`+jsonNumber(oak["id"])+`]}`, 204)
+	if list := c.doList("GET", "/contacts", "", 200); len(list) != 0 {
+		t.Fatalf("removed: %v", list)
+	}
+	// Routes keep their own copy.
+	check(c.do("GET", route, "", 200), 1)
+	c.do("DELETE", route, "", 204)
 }
 
 func jsonNumber(v any) string {

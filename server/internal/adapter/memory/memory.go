@@ -29,6 +29,8 @@ type state struct {
 	lastID      int
 	lastStop    int64
 	lastPicture int64
+	contacts    map[int64]domain.Contact
+	lastContact int64
 }
 
 type picture struct {
@@ -48,7 +50,7 @@ var _ usecase.Repository = (*Repository)(nil)
 
 func New() *Repository {
 	return &Repository{
-		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}, pictures: map[int64]picture{}},
+		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}, pictures: map[int64]picture{}, contacts: map[int64]domain.Contact{}},
 		users: map[string]domain.User{}, sessions: map[string]session{},
 	}
 }
@@ -153,6 +155,12 @@ func (m *Repository) Picture(_ context.Context, route string, id int64) (domain.
 	return domain.Picture{}, domain.ErrNoProof
 }
 
+func (m *Repository) Contacts(context.Context) ([]domain.Contact, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.SortedFunc(maps.Values(m.state.contacts), func(a, b domain.Contact) int { return cmp.Compare(a.ID, b.ID) }), nil
+}
+
 // Atomic works on a copy of the state and keeps it only on success.
 func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error {
 	m.mu.Lock()
@@ -162,6 +170,7 @@ func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error 
 	draft.tracks = maps.Clone(m.state.tracks)
 	draft.received = maps.Clone(m.state.received)
 	draft.pictures = maps.Clone(m.state.pictures)
+	draft.contacts = maps.Clone(m.state.contacts)
 	if err := fn(&tx{&draft}); err != nil {
 		return err
 	}
@@ -191,8 +200,25 @@ func (t *tx) SavePicture(route string, id int64, p domain.Picture) error {
 	return nil
 }
 func (t *tx) DeletePicture(id int64) error { delete(t.pictures, id); return nil }
-func (t *tx) NewStopID() (int64, error)    { t.lastStop++; return t.lastStop, nil }
-func (t *tx) Empty() (bool, error)         { return len(t.routes) == 0, nil }
+func (t *tx) NewContactID() (int64, error) { t.lastContact++; return t.lastContact, nil }
+func (t *tx) AddContact(c domain.Contact) error {
+	t.contacts[c.ID] = c
+	return nil
+}
+func (t *tx) UpdateContact(c domain.Contact) error {
+	if _, ok := t.contacts[c.ID]; !ok {
+		return domain.ErrNoContact
+	}
+	return t.AddContact(c)
+}
+func (t *tx) RemoveContacts(ids []int64) error {
+	for _, id := range ids {
+		delete(t.contacts, id)
+	}
+	return nil
+}
+func (t *tx) NewStopID() (int64, error) { t.lastStop++; return t.lastStop, nil }
+func (t *tx) Empty() (bool, error)      { return len(t.routes) == 0, nil }
 
 func (t *tx) NewRouteID() (string, error) {
 	t.lastID++

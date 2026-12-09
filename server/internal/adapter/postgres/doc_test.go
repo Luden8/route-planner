@@ -64,3 +64,21 @@ func TestReadsRoutesStoredBeforeVisitStatus(t *testing.T) {
 		t.Errorf("%+v", stops)
 	}
 }
+
+func TestEveryFieldOfAContactIsStored(t *testing.T) {
+	var contact domain.Contact
+	n := 0
+	fill(reflect.ValueOf(&contact).Elem(), &n)
+
+	raw, err := json.Marshal(contactToDoc(contact))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored contactDoc
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.toDomain(); !reflect.DeepEqual(got, contact) {
+		t.Errorf("lost on the way:\n got %+v\nwant %+v", got, contact)
+	}
+}

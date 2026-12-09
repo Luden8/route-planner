@@ -1,12 +1,11 @@
 import { MapPin } from 'lucide-react'
 import { useState, type InputHTMLAttributes } from 'react'
-import { STOP_TYPE_LABELS, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
+import { STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
 import { formatTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
 import { CustomFields, Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
 import { AddressField } from './AddressField'
 import { Notes } from './Notes'
 import { Proofs } from './Proofs'
-import { TimeWindows } from './TimeWindows'
 
 type TextKey = 'alias' | 'trackingNumber' | 'orderNo' | 'invoiceNo' | 'referenceNo' | 'serviceType' | 'serviceCode' | 'customerName' | 'phone' | 'email'
 type NumberKey = 'revenue' | 'cost' | 'cube' | 'pieces' | 'weight' | 'priority'

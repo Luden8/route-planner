@@ -80,7 +80,7 @@ func TestNobodyGetsPastTheirRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A value that satisfies the schema of any path parameter.
-	parameter := strings.NewReplacer("{routeId}", "r1", "{stopId}", "1", "{noteId}", "1", "{proofId}", "1", "{kind}", "drivers", "{name}", "x", "{token}", "x", "{login}", "x")
+	parameter := strings.NewReplacer("{routeId}", "r1", "{stopId}", "1", "{noteId}", "1", "{proofId}", "1", "{contactId}", "1", "{kind}", "drivers", "{name}", "x", "{token}", "x", "{login}", "x")
 	filled := regexp.MustCompile(`\{\w+\}`)
 	checked := 0
 	for pattern, item := range spec.Paths.Map() {

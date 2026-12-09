@@ -1,16 +1,16 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Contact, NewContact, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
-export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> & { after?: number }
-export type StopPatch = Partial<Omit<Destination, 'id' | 'isDepot' | 'visitStatus' | 'notes' | 'proofs' | 'arrivedAt' | 'departedAt'>>
+export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng' | 'contactId'> & { after?: number; details?: StopPatch }
+export type StopPatch = Partial<Omit<Destination, 'id' | 'contactId' | 'isDepot' | 'visitStatus' | 'notes' | 'proofs' | 'arrivedAt' | 'departedAt'>>
 /** Absent keeps a reported time, null clears it. */
 export type VisitTimes = Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>>
 /** A destination of a file, with whatever else the file knew about it. */
-export interface ImportStop extends Pick<Destination, 'alias' | 'address' | 'lat' | 'lng'> {
+export interface ImportStop extends Pick<Destination, 'alias' | 'address' | 'lat' | 'lng' | 'contactId'> {
   details?: StopPatch
   note?: string
 }
@@ -64,6 +64,10 @@ export const api = {
   removeProof: (id: string, proofId: number) => request<Route>('DELETE', `${at(id)}/proofs/${proofId}`),
   sharedGeometry: (token: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `/shared/${encodeURIComponent(token)}/geometry`),
   get: (id: string) => request<Route>('GET', at(id)),
+  contacts: () => request<Contact[]>('GET', '/contacts'),
+  addContacts: (contacts: NewContact[]) => request<Contact[]>('POST', '/contacts', { contacts }),
+  editContact: (id: number, contact: NewContact) => request<Contact>('PUT', `/contacts/${id}`, contact),
+  removeContacts: (ids: number[]) => request<void>('POST', '/contacts/remove', { ids }),
   directory: () => request<Directory>('GET', '/directory'),
   setDepot: (depot: Depot) => request<Directory>('PUT', '/directory/depot', depot),
   clearDepot: () => request<Directory>('DELETE', '/directory/depot'),

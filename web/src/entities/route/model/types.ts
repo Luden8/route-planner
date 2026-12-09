@@ -169,7 +169,36 @@ export interface Insertion {
   late: number
 }
 
+/** A saved client of the address book. */
+export interface Contact {
+  id: number
+  alias: string
+  address: string
+  lat: number
+  lng: number
+  group: string
+  firstName: string
+  lastName: string
+  phone: string
+  email: string
+  referenceNo: string
+  stopType: StopType
+  serviceSeconds: number
+  priority: number
+  pieces: number
+  weight: number
+  cube: number
+  revenue: number
+  timeWindows: TimeWindow[]
+  custom: { name: string; value: string }[]
+}
+export type NewContact = Omit<Contact, 'id'>
+/** How many contacts the server takes at a time. */
+export const MAX_CONTACTS = 500
+
 export interface Destination {
+  /** The address book contact it was made from. */
+  contactId?: number
   id: number
   alias: string
   address: string
