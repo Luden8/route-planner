@@ -39,6 +39,7 @@ type destinationDoc struct {
 	DepartedAt   *int       `json:"departedAt,omitempty"`
 	Proofs       []proofDoc `json:"proofs,omitempty"`
 	ContactID    int64      `json:"contactId,omitempty"`
+	OrderID      int64      `json:"orderId,omitempty"`
 }
 
 type proofDoc struct {
@@ -107,7 +108,7 @@ func destinationToDoc(d domain.Destination) destinationDoc {
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
 		Custom: each(d.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt,
-		Proofs: each(d.Proofs, func(p domain.Proof) proofDoc { return proofDoc(p) }), ContactID: d.ContactID,
+		Proofs: each(d.Proofs, func(p domain.Proof) proofDoc { return proofDoc(p) }), ContactID: d.ContactID, OrderID: d.OrderID,
 	}
 }
 
@@ -136,7 +137,7 @@ func (d destinationDoc) toDomain() domain.Destination {
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
 		Custom: each(d.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt,
-		Proofs: each(d.Proofs, func(p proofDoc) domain.Proof { return domain.Proof(p) }), ContactID: d.ContactID,
+		Proofs: each(d.Proofs, func(p proofDoc) domain.Proof { return domain.Proof(p) }), ContactID: d.ContactID, OrderID: d.OrderID,
 	}
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCsv } from '@/shared/lib'
-import { guessMapping, parseTime, parseWindows, toDrafts } from './parse'
+import { guessMapping, parseDay, parseTime, parseWindows, toDrafts } from './parse'
 
 describe('reading a file', () => {
   it('takes quotes, separators of any kind and a byte order mark', () => {
@@ -40,5 +40,17 @@ describe('reading a file', () => {
   it('does not take the start of our own export for a destination', () => {
     const rows = parseCsv('#,Alias,Address,Lat,Lng\n0,Start,Depot,29.7,-95.3\n1,Stop A,x,29.8,-95.4')
     expect(toDrafts(rows, guessMapping(rows[0])).map((d) => d.alias)).toEqual(['Stop A'])
+  })
+
+  it('reads the day of an order as people write it, and not a day that is not there', () => {
+    expect(parseDay('2026-12-20')).toBe('2026-12-20')
+    expect(parseDay('12/20/2026')).toBe('2026-12-20')
+    expect(parseDay('2026-2-3')).toBe('2026-02-03')
+    expect(parseDay('2026-02-30')).toBeNull()
+    expect(parseDay('20.12.2026')).toBeNull()
+    const rows = [['Address', 'Scheduled For'], ['1 Main St', '12/20/2026'], ['2 Oak St', 'soon'], ['3 Elm St', '']]
+    const drafts = toDrafts(rows, guessMapping(rows[0]))
+    expect(drafts.map((d) => d.scheduledFor)).toEqual(['2026-12-20', '', ''])
+    expect(drafts.map((d) => d.problems)).toEqual([[], ['scheduled date'], []])
   })
 })

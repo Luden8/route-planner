@@ -1,5 +1,9 @@
-import { useState } from 'react'
-import { AddressSearch, BLANK_CONTACT, STOP_TYPE_LABELS, TimeWindows, windowsBlocker, type Contact, type NewContact, type StopType } from '@/entities/route'
+import { useState, type ReactNode } from 'react'
+import { BLANK_CONTACT } from '../model/contacts'
+import { windowsBlocker } from '../model/rules'
+import { STOP_TYPE_LABELS, type Contact, type NewContact, type StopType } from '../model/types'
+import { AddressSearch } from './AddressSearch'
+import { TimeWindows } from './TimeWindows'
 import { parsePoint } from '@/shared/lib'
 import { Button, CustomFields, Drawer, Field, inputClass } from '@/shared/ui'
 
@@ -9,22 +13,28 @@ const grid = 'grid gap-3 sm:grid-cols-2'
 const heading = 'pt-2 text-base font-semibold text-slate-900'
 
 /** A new contact, or the changes of one. Nothing is kept until Save. */
-export function ContactDrawer({ contact, onSave, onClose }: {
-  contact: Contact | null
+export function ContactDrawer({ contact, title, extra, blocked, onSave, onClose }: {
+  /** What is edited, without its id; null starts from a blank one. */
+  contact: NewContact | null
+  title?: string
+  /** More to fill in, shown after the address. */
+  extra?: ReactNode
+  /** Why it cannot be saved yet, if it cannot, apart from what the drawer itself sees wrong. */
+  blocked?: boolean
   /** Resolves to whether it was saved. */
   onSave: (contact: NewContact) => Promise<boolean>
   onClose: () => void
 }) {
   const [draft, setDraft] = useState<NewContact>(() => {
     if (!contact) return BLANK_CONTACT
-    const { id: _, ...rest } = contact
+    const { id: _, ...rest } = contact as Contact
     return rest
   })
   const [coords, setCoords] = useState(contact ? `${contact.lat}, ${contact.lng}` : '')
   const [saving, setSaving] = useState(false)
   const set = (change: Partial<NewContact>) => setDraft((d) => ({ ...d, ...change }))
   const point = parsePoint(coords)
-  const ready = draft.address.trim() !== '' && point !== null && !windowsBlocker(draft.timeWindows) && !saving
+  const ready = draft.address.trim() !== '' && point !== null && !windowsBlocker(draft.timeWindows) && !saving && !blocked
 
   const save = () => {
     if (!point) return
@@ -37,7 +47,7 @@ export function ContactDrawer({ contact, onSave, onClose }: {
 
   return (
     <Drawer
-      title={contact ? 'Edit Address' : 'Add Address'}
+      title={title ?? (contact ? 'Edit Address' : 'Add Address')}
       width="max-w-xl"
       onClose={onClose}
       footer={
@@ -57,6 +67,8 @@ export function ContactDrawer({ contact, onSave, onClose }: {
         <Field label="Alias"><input maxLength={200} placeholder="Takes the address when empty" className={inputClass} value={draft.alias} onChange={(e) => set({ alias: e.target.value })} /></Field>
         <Field label="Address"><input maxLength={200} className={inputClass} value={draft.address} onChange={(e) => set({ address: e.target.value })} /></Field>
         <Field label="Lat & Lng"><input placeholder="29.7648, -95.3604" className={inputClass} value={coords} onChange={(e) => setCoords(e.target.value)} /></Field>
+
+        {extra}
 
         <h3 className={heading}>Contact</h3>
         <div className={grid}>

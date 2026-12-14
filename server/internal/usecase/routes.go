@@ -33,6 +33,8 @@ type Repository interface {
 	Picture(ctx context.Context, routeID string, id int64) (domain.Picture, error)
 	// Contacts is the address book, oldest first.
 	Contacts(ctx context.Context) ([]domain.Contact, error)
+	// Orders is every order, oldest first.
+	Orders(ctx context.Context) ([]domain.Order, error)
 	// Directory gives the lists, empty ones if none were saved.
 	Directory(ctx context.Context) (domain.Directory, error)
 	// Atomic saves everything fn does, or nothing if it fails.
@@ -57,6 +59,14 @@ type Tx interface {
 	UpdateContact(domain.Contact) error
 	// RemoveContacts ignores ids that are not there.
 	RemoveContacts(ids []int64) error
+	NewOrderID() (int64, error)
+	AddOrder(domain.Order) error
+	// OrderForUpdate returns domain.ErrNoOrder for an unknown id.
+	OrderForUpdate(id int64) (domain.Order, error)
+	// UpdateOrder returns domain.ErrNoOrder for an unknown id.
+	UpdateOrder(domain.Order) error
+	// RemoveOrders ignores ids that are not there.
+	RemoveOrders(ids []int64) error
 	Empty() (bool, error)
 	DirectoryForUpdate() (domain.Directory, error)
 	SaveDirectory(domain.Directory) error
@@ -225,14 +235,16 @@ type NewStop struct {
 	// ContactID and Details are of a stop made from an address book contact.
 	ContactID int64
 	Details   domain.StopEdit
+	// OrderID is of a stop made from an order, which brings its details too.
+	OrderID int64
 }
 
 func (u *Routes) AddStop(ctx context.Context, id string, in NewStop) (domain.Route, error) {
 	return u.change(ctx, id, func(tx Tx, r *domain.Route) error {
 		stop := domain.NewDestination(0, strings.TrimSpace(in.Alias), strings.TrimSpace(in.Address), in.Lat, in.Lng)
-		stop.ContactID = in.ContactID
+		stop.ContactID, stop.OrderID = in.ContactID, in.OrderID
 		// A time window has to be there before the order is worked out.
-		if in.ContactID != 0 && in.After == nil {
+		if (in.ContactID != 0 || in.OrderID != 0) && in.After == nil {
 			return u.arrive(ctx, tx, r, []domain.Arrival{{Stop: stop, Details: in.Details}})
 		}
 		stopID, err := tx.NewStopID()

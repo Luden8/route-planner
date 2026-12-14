@@ -1,16 +1,16 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Contact, NewContact, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Contact, NewContact, NewOrder, Order, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
-export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng' | 'contactId'> & { after?: number; details?: StopPatch }
-export type StopPatch = Partial<Omit<Destination, 'id' | 'contactId' | 'isDepot' | 'visitStatus' | 'notes' | 'proofs' | 'arrivedAt' | 'departedAt'>>
+export type NewStop = Pick<Destination, 'alias' | 'address' | 'lat' | 'lng' | 'contactId' | 'orderId'> & { after?: number; details?: StopPatch }
+export type StopPatch = Partial<Omit<Destination, 'id' | 'contactId' | 'orderId' | 'isDepot' | 'visitStatus' | 'notes' | 'proofs' | 'arrivedAt' | 'departedAt'>>
 /** Absent keeps a reported time, null clears it. */
 export type VisitTimes = Partial<Pick<Destination, 'arrivedAt' | 'departedAt'>>
 /** A destination of a file, with whatever else the file knew about it. */
-export interface ImportStop extends Pick<Destination, 'alias' | 'address' | 'lat' | 'lng' | 'contactId'> {
+export interface ImportStop extends Pick<Destination, 'alias' | 'address' | 'lat' | 'lng' | 'contactId' | 'orderId'> {
   details?: StopPatch
   note?: string
 }
@@ -68,6 +68,11 @@ export const api = {
   addContacts: (contacts: NewContact[]) => request<Contact[]>('POST', '/contacts', { contacts }),
   editContact: (id: number, contact: NewContact) => request<Contact>('PUT', `/contacts/${id}`, contact),
   removeContacts: (ids: number[]) => request<void>('POST', '/contacts/remove', { ids }),
+  orders: () => request<Order[]>('GET', '/orders'),
+  addOrders: (orders: NewOrder[]) => request<Order[]>('POST', '/orders', { orders }),
+  editOrder: (id: number, order: NewOrder) => request<Order>('PUT', `/orders/${id}`, order),
+  removeOrders: (ids: number[]) => request<void>('POST', '/orders/remove', { ids }),
+  changeOrders: (ids: number[], action: 'reschedule' | 'cancel' | 'restore', scheduledFor?: string) => request<Order[]>('POST', '/orders/bulk', { ids, action, scheduledFor }),
   directory: () => request<Directory>('GET', '/directory'),
   setDepot: (depot: Depot) => request<Directory>('PUT', '/directory/depot', depot),
   clearDepot: () => request<Directory>('DELETE', '/directory/depot'),

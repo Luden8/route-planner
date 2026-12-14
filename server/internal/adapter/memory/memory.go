@@ -31,6 +31,8 @@ type state struct {
 	lastPicture int64
 	contacts    map[int64]domain.Contact
 	lastContact int64
+	orders      map[int64]domain.Order
+	lastOrder   int64
 }
 
 type picture struct {
@@ -50,7 +52,7 @@ var _ usecase.Repository = (*Repository)(nil)
 
 func New() *Repository {
 	return &Repository{
-		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}, pictures: map[int64]picture{}, contacts: map[int64]domain.Contact{}},
+		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}, pictures: map[int64]picture{}, contacts: map[int64]domain.Contact{}, orders: map[int64]domain.Order{}},
 		users: map[string]domain.User{}, sessions: map[string]session{},
 	}
 }
@@ -161,6 +163,12 @@ func (m *Repository) Contacts(context.Context) ([]domain.Contact, error) {
 	return slices.SortedFunc(maps.Values(m.state.contacts), func(a, b domain.Contact) int { return cmp.Compare(a.ID, b.ID) }), nil
 }
 
+func (m *Repository) Orders(context.Context) ([]domain.Order, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.SortedFunc(maps.Values(m.state.orders), func(a, b domain.Order) int { return cmp.Compare(a.ID, b.ID) }), nil
+}
+
 // Atomic works on a copy of the state and keeps it only on success.
 func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error {
 	m.mu.Lock()
@@ -171,6 +179,7 @@ func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error 
 	draft.received = maps.Clone(m.state.received)
 	draft.pictures = maps.Clone(m.state.pictures)
 	draft.contacts = maps.Clone(m.state.contacts)
+	draft.orders = maps.Clone(m.state.orders)
 	if err := fn(&tx{&draft}); err != nil {
 		return err
 	}
@@ -214,6 +223,30 @@ func (t *tx) UpdateContact(c domain.Contact) error {
 func (t *tx) RemoveContacts(ids []int64) error {
 	for _, id := range ids {
 		delete(t.contacts, id)
+	}
+	return nil
+}
+func (t *tx) NewOrderID() (int64, error) { t.lastOrder++; return t.lastOrder, nil }
+func (t *tx) AddOrder(o domain.Order) error {
+	t.orders[o.ID] = o
+	return nil
+}
+func (t *tx) OrderForUpdate(id int64) (domain.Order, error) {
+	o, ok := t.orders[id]
+	if !ok {
+		return o, domain.ErrNoOrder
+	}
+	return o, nil
+}
+func (t *tx) UpdateOrder(o domain.Order) error {
+	if _, ok := t.orders[o.ID]; !ok {
+		return domain.ErrNoOrder
+	}
+	return t.AddOrder(o)
+}
+func (t *tx) RemoveOrders(ids []int64) error {
+	for _, id := range ids {
+		delete(t.orders, id)
 	}
 	return nil
 }

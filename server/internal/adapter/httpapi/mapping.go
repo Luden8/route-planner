@@ -70,12 +70,15 @@ func destinationOut(d domain.Destination) Destination {
 	for i, n := range d.Notes {
 		notes[i] = Note{Id: n.ID, Text: n.Text, CreatedAt: n.CreatedAt}
 	}
-	var contact *int64
+	var contact, order *int64
 	if d.ContactID != 0 {
 		contact = &d.ContactID
 	}
+	if d.OrderID != 0 {
+		order = &d.OrderID
+	}
 	return Destination{
-		ContactId:   contact,
+		ContactId: contact, OrderId: order,
 		VisitStatus: VisitStatus(d.VisitStatus), TimeWindows: windows, Notes: notes, Proofs: proofsOut(d.Proofs),
 		Id: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
 		StopType: StopType(d.StopType), ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,

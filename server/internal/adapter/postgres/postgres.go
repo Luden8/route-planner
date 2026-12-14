@@ -31,6 +31,8 @@ CREATE INDEX IF NOT EXISTS tracks_route ON tracks (route_id, second);
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS received timestamptz;
 CREATE SEQUENCE IF NOT EXISTS contact_ids;
 CREATE TABLE IF NOT EXISTS contacts (id bigint PRIMARY KEY, doc jsonb NOT NULL);
+CREATE SEQUENCE IF NOT EXISTS order_ids;
+CREATE TABLE IF NOT EXISTS orders (id bigint PRIMARY KEY, doc jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS directory (one boolean PRIMARY KEY DEFAULT true CHECK (one), doc jsonb NOT NULL);
 INSERT INTO directory (doc) VALUES ('{}') ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS users (

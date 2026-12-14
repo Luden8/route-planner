@@ -20,6 +20,9 @@ func arrivalsIn(stops *[]ImportStop) []domain.Arrival {
 		if s.ContactId != nil {
 			a.Stop.ContactID = *s.ContactId
 		}
+		if s.OrderId != nil {
+			a.Stop.OrderID = *s.OrderId
+		}
 		if s.Note != nil {
 			a.Note = *s.Note
 		}

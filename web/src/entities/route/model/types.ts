@@ -196,9 +196,34 @@ export type NewContact = Omit<Contact, 'id'>
 /** How many contacts the server takes at a time. */
 export const MAX_CONTACTS = 500
 
+export type OrderStatus = 'new' | 'scheduled' | 'routed' | 'closed' | 'failed' | 'canceled'
+/** Something to deliver, on a day, and where it stands in the routes. */
+export interface Order {
+  id: number
+  /** What it says; its id is the order's. */
+  contact: Contact
+  /** Year-month-day, empty while it is not planned for any. */
+  scheduledFor: string
+  canceled: boolean
+  createdAt: string
+  status: OrderStatus
+  /** The latest route it is in, empty for none. */
+  routeId: string
+  routeName: string
+  routes: number
+}
+export interface NewOrder {
+  contact: NewContact
+  scheduledFor: string
+}
+/** How many orders the server takes at a time. */
+export const MAX_ORDERS = 500
+
 export interface Destination {
   /** The address book contact it was made from. */
   contactId?: number
+  /** The order it was made from. */
+  orderId?: number
   id: number
   alias: string
   address: string

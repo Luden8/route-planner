@@ -82,3 +82,21 @@ func TestEveryFieldOfAContactIsStored(t *testing.T) {
 		t.Errorf("lost on the way:\n got %+v\nwant %+v", got, contact)
 	}
 }
+
+func TestEveryFieldOfAnOrderIsStored(t *testing.T) {
+	var order domain.Order
+	n := 0
+	fill(reflect.ValueOf(&order).Elem(), &n)
+
+	raw, err := json.Marshal(orderToDoc(order))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored orderDoc
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.toDomain(); !reflect.DeepEqual(got, order) {
+		t.Errorf("lost on the way:\n got %+v\nwant %+v", got, order)
+	}
+}

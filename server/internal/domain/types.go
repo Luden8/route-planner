@@ -43,6 +43,8 @@ type Destination struct {
 	DepartedAt *int
 	// ContactID is the address book contact it was made from, 0 for none.
 	ContactID int64
+	// OrderID is the order it was made from, 0 for none.
+	OrderID int64
 }
 
 // NewDestination is a stop that has no order data yet.

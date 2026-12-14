@@ -1,6 +1,7 @@
 // Everything of the office, loaded only for a dispatcher: a driver's phone does not need it.
 import { StoreProvider } from '@/entities/route'
 import { AddressBookPage } from '@/pages/address-book'
+import { OrdersPage } from '@/pages/orders'
 import { LivePage } from '@/pages/live'
 import { ManifestPage } from '@/pages/manifest'
 import { RouteEditorPage } from '@/pages/route-editor'
@@ -15,6 +16,7 @@ export default function Dispatcher({ hash }: { hash: string }) {
     if (id) return <RouteEditorPage key={id} id={id} />
     if (hash === '#/live') return <LivePage />
     if (hash === '#/contacts') return <AddressBookPage />
+    if (hash === '#/orders') return <OrdersPage />
     return hash === '#/team' ? <TeamPage /> : <RoutesListPage />
   }
   return <StoreProvider>{page()}</StoreProvider>

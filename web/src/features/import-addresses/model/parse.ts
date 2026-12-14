@@ -29,6 +29,7 @@ export const FIELDS = {
   revenue: ['Revenue', 'revenue'],
   cost: ['Cost', 'cost'],
   priority: ['Priority', 'priority'],
+  scheduled: ['Scheduled For', 'scheduled for', 'scheduled', 'scheduled date', 'schedule', 'date', 'delivery date'],
   note: ['Notes', 'notes', 'note', 'instructions', 'comment'],
 } as const
 export type Field = keyof typeof FIELDS
@@ -72,6 +73,17 @@ export function parseWindows(text: string): TimeWindow[] | null {
   return windows.every((w) => w !== null) && windows.length <= MAX_WINDOWS ? windows : null
 }
 
+/** "2026-12-20" or "12/20/2026" as year-month-day, or null when it is no day. */
+export function parseDay(text: string): string | null {
+  const found = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text.trim()) ?? /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim())
+  if (!found) return null
+  const iso = found[1].length === 4
+  const [year, month, day] = iso ? [found[1], found[2], found[3]] : [found[3], found[1], found[2]]
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+  const valid = date.getUTCFullYear() === Number(year) && date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day)
+  return valid ? `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` : null
+}
+
 export interface Draft {
   /** Line of the file, the heading being the first. */
   row: number
@@ -85,6 +97,8 @@ export interface Draft {
   query: string
   point: { lat: number; lng: number } | null
   details: StopPatch
+  /** The day an order is for, empty when the file gives none. */
+  scheduledFor: string
   note: string
   /** What the file says that could not be understood and is left out. */
   problems: string[]
@@ -142,6 +156,13 @@ export function toDrafts(rows: string[][], mapping: Mapping): Draft[] {
       if (get(field)) details[field] = get(field).slice(0, 500)
     }
 
+    let scheduledFor = ''
+    if (get('scheduled')) {
+      const day = parseDay(get('scheduled'))
+      if (day) scheduledFor = day
+      else problems.push('scheduled date')
+    }
+
     const person = { firstName: get('firstName').slice(0, 500), lastName: get('lastName').slice(0, 500) }
     const full = [person.firstName, person.lastName].filter(Boolean).join(' ')
     if (full && !details.customerName) details.customerName = full.slice(0, 500)
@@ -156,6 +177,7 @@ export function toDrafts(rows: string[][], mapping: Mapping): Draft[] {
       query,
       point,
       details,
+      scheduledFor,
       note: get('note').slice(0, 2000),
       problems,
     }]

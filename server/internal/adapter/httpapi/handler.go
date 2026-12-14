@@ -259,6 +259,9 @@ func (h handler) AddStop(w http.ResponseWriter, r *http.Request, id RouteId) {
 		if body.ContactId != nil {
 			stop.ContactID = *body.ContactId
 		}
+		if body.OrderId != nil {
+			stop.OrderID = *body.OrderId
+		}
 		if body.Details != nil {
 			stop.Details = stopEditIn(*body.Details)
 		}

@@ -338,6 +338,7 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	c.do("GET", id, "", 404)
 
 	addressBook(t, c)
+	orders(t, c)
 
 	// The start of new routes: the one that came with the application until the team has its own.
 	startOf := func() map[string]any {
@@ -419,6 +420,84 @@ func addressBook(t *testing.T, c client) {
 	// Routes keep their own copy.
 	check(c.do("GET", route, "", 200), 1)
 	c.do("DELETE", route, "", 204)
+}
+
+// orders goes through the life of an order: planned on a day, put in a route, visited.
+func orders(t *testing.T, c client) {
+	added := c.doList("POST", "/orders", `{"orders":[
+		{"contact":{"alias":" Parcel ","address":" 1 Main St ","lat":29.8,"lng":-95.4,"weight":3,"timeWindows":[{"from":600,"to":720}]},"scheduledFor":"2026-12-20"},
+		{"contact":{"alias":"","address":"2 Oak St","lat":29.9,"lng":-95.3}}]}`, 201)
+	parcel, loose := added[0], added[1]
+	contact := func(o map[string]any) map[string]any { return o["contact"].(map[string]any) }
+	if contact(parcel)["alias"] != "Parcel" || parcel["status"] != "scheduled" || loose["status"] != "new" || loose["scheduledFor"] != "" || parcel["canceled"] != false {
+		t.Fatalf("added: %v %v", parcel, loose)
+	}
+	c.do("POST", "/orders", `{"orders":[{"contact":{"alias":"x","address":"  ","lat":29,"lng":-95}}]}`, 400)
+	c.do("POST", "/orders", `{"orders":[{"contact":{"alias":"x","address":"a","lat":29,"lng":-95},"scheduledFor":"20/12/2026"}]}`, 409)
+
+	id := jsonNumber(parcel["id"])
+	edited := c.do("PUT", "/orders/"+id, `{"contact":{"alias":"Box","address":"1 Main St","lat":29.8,"lng":-95.4},"scheduledFor":"2026-12-21"}`, 200)
+	if contact(edited)["alias"] != "Box" || edited["scheduledFor"] != "2026-12-21" || edited["createdAt"] != parcel["createdAt"] {
+		t.Fatalf("an edit replaces what the order says: %v", edited)
+	}
+	c.do("PUT", "/orders/999999", `{"contact":{"alias":"x","address":"y","lat":29,"lng":-95}}`, 404)
+
+	// Cancel, bring back and reschedule are done to all of them or none.
+	both := `[` + id + `,` + jsonNumber(loose["id"]) + `]`
+	for _, o := range c.doList("POST", "/orders/bulk", `{"ids":`+both+`,"action":"cancel"}`, 200) {
+		if o["status"] != "canceled" {
+			t.Fatalf("canceled: %v", o)
+		}
+	}
+	c.do("POST", "/orders/bulk", `{"ids":[`+id+`,999999],"action":"restore"}`, 404)
+	if list := c.doList("GET", "/orders", "", 200); list[0]["status"] != "canceled" {
+		t.Fatalf("one unknown id keeps the rest as they were: %v", list)
+	}
+	for _, o := range c.doList("POST", "/orders/bulk", `{"ids":`+both+`,"action":"reschedule","scheduledFor":"2026-12-22"}`, 200) {
+		if o["status"] != "scheduled" || o["scheduledFor"] != "2026-12-22" || o["canceled"] != false {
+			t.Fatalf("a new day brings an order back: %v", o)
+		}
+	}
+	c.do("POST", "/orders/bulk", `{"ids":`+both+`,"action":"reschedule","scheduledFor":"soon"}`, 409)
+	c.do("POST", "/orders/bulk", `{"ids":`+both+`,"action":"reschedule"}`, 409)
+
+	// A destination remembers its order, and the order follows it.
+	stop := `"alias":"Box","address":"1 Main St","lat":29.8,"lng":-95.4,"orderId":` + id + `,"details":{"weight":3,"timeWindows":[{"from":600,"to":720}]}`
+	made := c.do("POST", "/routes", `{"name":"Deliveries","date":"2026-12-22","startMinutes":540,"stops":[{`+stop+`}]}`, 201)
+	route := "/routes/" + made["id"].(string)
+	d := made["destinations"].([]any)[1].(map[string]any)
+	if d["orderId"] != parcel["id"] || d["weight"] != 3.0 || len(d["timeWindows"].([]any)) != 1 {
+		t.Fatalf("from the order: %v", d)
+	}
+	status := func() map[string]any {
+		t.Helper()
+		for _, o := range c.doList("GET", "/orders", "", 200) {
+			if jsonNumber(o["id"]) == id {
+				return o
+			}
+		}
+		t.Fatal("the order is gone")
+		return nil
+	}
+	if o := status(); o["status"] != "routed" || o["routeId"] != made["id"] || o["routeName"] != "Deliveries" || o["routes"] != 1.0 {
+		t.Fatalf("routed: %v", o)
+	}
+	c.do("PUT", route+"/status", `{"status":"started"}`, 200)
+	c.do("PUT", route+"/stops/"+jsonNumber(d["id"])+"/visit", `{"status":"done"}`, 200)
+	if o := status(); o["status"] != "closed" {
+		t.Fatalf("delivered: %v", o)
+	}
+	// What is done is done: it cannot be canceled or moved to another day.
+	c.do("POST", "/orders/bulk", `{"ids":[`+id+`],"action":"cancel"}`, 409)
+	c.do("POST", "/orders/bulk", `{"ids":[`+id+`],"action":"reschedule","scheduledFor":"2026-12-30"}`, 409)
+	c.do("DELETE", route, "", 204)
+	if o := status(); o["status"] != "scheduled" || o["routeId"] != "" || o["routes"] != 0.0 {
+		t.Fatalf("the route is gone and the order is to be planned again: %v", o)
+	}
+	c.do("POST", "/orders/remove", `{"ids":`+both+`}`, 204)
+	if list := c.doList("GET", "/orders", "", 200); len(list) != 0 {
+		t.Fatalf("removed: %v", list)
+	}
 }
 
 func jsonNumber(v any) string {

@@ -1,13 +1,11 @@
 import { ArrowLeft, Plus, Route as RouteIcon, Trash2, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { matchesContact, useContacts, useStore, visitsOf, type Contact } from '@/entities/route'
+import { ContactDrawer, matchesContact, stopOf, useContacts, useStore, visitsOf, type Contact } from '@/entities/route'
 import { ImportDialog } from '@/features/import-addresses'
+import { InsertStopDialog, PlanDialog } from '@/features/plan-stops'
 import { Button, Modal, cx, inputClass } from '@/shared/ui'
-import { ContactDrawer } from './ContactDrawer'
 import { ContactsMap } from './ContactsMap'
 import { ContactsTable } from './ContactsTable'
-import { InsertContactDialog } from './InsertContactDialog'
-import { PlanDialog } from './PlanDialog'
 
 type Open =
   | { kind: 'edit'; contact: Contact | null }
@@ -88,8 +86,8 @@ export function AddressBookPage() {
         <ContactDrawer contact={open.contact} onClose={close} onSave={(c) => (open.contact ? book.edit(open.contact.id, c) : book.add([c]))} />
       )}
       {open?.kind === 'upload' && <ImportDialog book={book.add} onClose={close} />}
-      {open?.kind === 'plan' && <PlanDialog contacts={open.contacts} onClose={close} />}
-      {open?.kind === 'insert' && <InsertContactDialog contact={open.contact} onClose={close} />}
+      {open?.kind === 'plan' && <PlanDialog stops={open.contacts.map(stopOf)} name="Route from Address Book" onClose={close} />}
+      {open?.kind === 'insert' && <InsertStopDialog stop={stopOf(open.contact)} onClose={close} />}
       {open?.kind === 'remove' && (
         <Modal
           title="Remove Contacts"
