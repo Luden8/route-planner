@@ -79,7 +79,8 @@ export type DateField = keyof typeof DATE_FIELDS
 
 const dateOf: Record<DateField, (r: Route) => string | null> = {
   start: (r) => r.date,
-  created: (r) => r.createdAt.slice(0, 10),
+  // The server's time carries a zone; the day is the one on the dispatcher's clock, like "Today".
+  created: (r) => toISODate(new Date(r.createdAt)),
   dispatched: (r) => r.dispatchedAt,
 }
 

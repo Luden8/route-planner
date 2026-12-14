@@ -63,4 +63,4 @@
 
 - L14: слои Weather, Locations, Orders, Avoidance Zones, Territories. Под них нужны разделы, которых нет, или внешний источник погоды.
 - L21: Unlink Routes from Optimization. Нужен раздел Optimizations.
-- Из справки, не со снимков: Reverse Entire Route; приоритет остановки не влияет на оптимизацию.
+- Из справки, не со снимков: Reverse Entire Route.

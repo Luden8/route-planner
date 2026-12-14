@@ -1,4 +1,4 @@
-import { BookUser, CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, LogOut, Map as MapIcon, MapPinned, PackageCheck, PanelRight, Radio, Search, Settings, Upload, Users, X } from 'lucide-react'
+import { BookUser, CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Hexagon, LogOut, Map as MapIcon, MapPinned, PackageCheck, PanelRight, Radio, Search, Settings, Upload, Users, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { MetricsTable, sumMetrics, useStore } from '@/entities/route'
 import { session } from '@/entities/session'
@@ -139,6 +139,7 @@ export function RoutesListPage() {
           <a href="#/live" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Radio className="size-4" />Live</a>
           <a href="#/contacts" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><BookUser className="size-4" />Address Book</a>
           <a href="#/orders" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><PackageCheck className="size-4" />Orders</a>
+          <a href="#/territories" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Hexagon className="size-4" />Territories</a>
           <a href="#/team" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Users className="size-4" />Team</a>
           <Button className="px-4 py-2" onClick={() => setImporting(true)}><Upload className="size-4" />Import</Button>
           <Button variant="primary" className="px-4 py-2" onClick={() => setDialog({ kind: 'create', ids: [] })}>

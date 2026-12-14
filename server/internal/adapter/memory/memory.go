@@ -33,6 +33,8 @@ type state struct {
 	lastContact int64
 	orders      map[int64]domain.Order
 	lastOrder   int64
+	territories map[int64]domain.Territory
+	lastTerr    int64
 }
 
 type picture struct {
@@ -52,7 +54,7 @@ var _ usecase.Repository = (*Repository)(nil)
 
 func New() *Repository {
 	return &Repository{
-		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}, pictures: map[int64]picture{}, contacts: map[int64]domain.Contact{}, orders: map[int64]domain.Order{}},
+		state: state{routes: map[string]domain.Route{}, tracks: map[string][]domain.Fix{}, received: map[string]time.Time{}, pictures: map[int64]picture{}, contacts: map[int64]domain.Contact{}, orders: map[int64]domain.Order{}, territories: map[int64]domain.Territory{}},
 		users: map[string]domain.User{}, sessions: map[string]session{},
 	}
 }
@@ -169,6 +171,12 @@ func (m *Repository) Orders(context.Context) ([]domain.Order, error) {
 	return slices.SortedFunc(maps.Values(m.state.orders), func(a, b domain.Order) int { return cmp.Compare(a.ID, b.ID) }), nil
 }
 
+func (m *Repository) Territories(context.Context) ([]domain.Territory, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.SortedFunc(maps.Values(m.state.territories), func(a, b domain.Territory) int { return cmp.Compare(a.ID, b.ID) }), nil
+}
+
 // Atomic works on a copy of the state and keeps it only on success.
 func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error {
 	m.mu.Lock()
@@ -180,6 +188,7 @@ func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error 
 	draft.pictures = maps.Clone(m.state.pictures)
 	draft.contacts = maps.Clone(m.state.contacts)
 	draft.orders = maps.Clone(m.state.orders)
+	draft.territories = maps.Clone(m.state.territories)
 	if err := fn(&tx{&draft}); err != nil {
 		return err
 	}
@@ -247,6 +256,26 @@ func (t *tx) UpdateOrder(o domain.Order) error {
 func (t *tx) RemoveOrders(ids []int64) error {
 	for _, id := range ids {
 		delete(t.orders, id)
+	}
+	return nil
+}
+func (t *tx) Territories() ([]domain.Territory, error) {
+	return slices.SortedFunc(maps.Values(t.territories), func(a, b domain.Territory) int { return cmp.Compare(a.ID, b.ID) }), nil
+}
+func (t *tx) NewTerritoryID() (int64, error) { t.lastTerr++; return t.lastTerr, nil }
+func (t *tx) AddTerritory(v domain.Territory) error {
+	t.territories[v.ID] = v
+	return nil
+}
+func (t *tx) UpdateTerritory(v domain.Territory) error {
+	if _, ok := t.territories[v.ID]; !ok {
+		return domain.ErrNoTerritory
+	}
+	return t.AddTerritory(v)
+}
+func (t *tx) RemoveTerritories(ids []int64) error {
+	for _, id := range ids {
+		delete(t.territories, id)
 	}
 	return nil
 }

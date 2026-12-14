@@ -245,6 +245,23 @@ test('UC-12.8 a stop that opens late goes to the end', async ({ page, request })
   expect((await getSchedule(request, route.id)).durationMin).toBeLessThan(before)
 })
 
+test('UC-12.10 a stop with a lower priority number comes first, a window still wins', async ({ page, request }) => {
+  const { route, api } = await oneWay(request)
+  await openEditor(page, route)
+  await openStop(page, 'Stop D')
+  await commit(page, 'Priority (0 = top)', '0')
+  await expect.poll(async () => (await stop(request, route.id, 4)()).priority).toBe(0)
+  await choose(page, 'Route', 'Re-Optimize')
+  await expect.poll(async () => (await listed(page)).slice(1, 3)).toEqual(['Stop D', 'Stop C'])
+  await expect(stopRow(page, 'Stop D')).toBeVisible()
+  expect(await listed(page)).toEqual(['Start', 'Stop D', 'Stop C', 'Stop B', 'Stop A'])
+
+  await api.windows('Stop A', [540, 541])
+  await choose(page, 'Route', 'Re-Optimize')
+  await expect.poll(async () => (await listed(page))[1]).toBe('Stop A')
+  expect((await listed(page))[2]).toBe('Stop D')
+})
+
 test('UC-13.7 automatic optimization keeps to time windows', async ({ page, request }) => {
   const { route, api } = await oneWay(request)
   await api.settings({ autoOptimize: true })

@@ -1,6 +1,6 @@
 import { ArrowLeft, Ban, CalendarClock, Plus, RotateCcw, Route as RouteIcon, Trash2, Upload, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { ORDER_VIEWS, canPlan, isOpen, matchesOrder, orderStop, useOrders, useStore, type NewOrder, type Order } from '@/entities/route'
+import { ORDER_VIEWS, TerritoryFilter, canPlan, contains, isOpen, matchesOrder, orderStop, useOrders, useStore, useTerritories, type NewOrder, type Order } from '@/entities/route'
 import { ImportDialog } from '@/features/import-addresses'
 import { InsertStopDialog, PlanDialog } from '@/features/plan-stops'
 import { Button, Field, Modal, cx, inputClass } from '@/shared/ui'
@@ -22,6 +22,8 @@ const some = (orders: Order[]) => (orders.length === 1 ? `“${orders[0].contact
 export function OrdersPage() {
   const store = useStore()
   const book = useOrders()
+  const places = useTerritories()
+  const [territory, setTerritory] = useState(0)
   const [query, setQuery] = useState('')
   const [view, setView] = useState('open')
   const [day, setDay] = useState('')
@@ -30,7 +32,11 @@ export function OrdersPage() {
   const [newDay, setNewDay] = useState(store.today)
   const current = ORDER_VIEWS.find((v) => v.key === view)!
   // The lists are counted for the day and the search, so that each says what it would show.
-  const found = useMemo(() => (book.orders ?? []).filter((o) => (!day || o.scheduledFor === day) && matchesOrder(o, query)), [book.orders, day, query])
+  const area = places.territories?.find((t) => t.id === territory)
+  const found = useMemo(
+    () => (book.orders ?? []).filter((o) => (!day || o.scheduledFor === day) && (!area || contains(area.shape, o.contact)) && matchesOrder(o, query)),
+    [book.orders, day, area, query],
+  )
   const counts = useMemo(() => Object.fromEntries(ORDER_VIEWS.map((v) => [v.key, found.filter((o) => v.has.includes(o.status)).length])), [found])
   const shown = useMemo(() => found.filter((o) => current.has.includes(o.status)), [found, current])
   // Only what is in view is acted on: a hidden tick must not change anything.
@@ -66,6 +72,7 @@ export function OrdersPage() {
           <input type="date" aria-label="Scheduled For Date" className={cx(inputClass, 'w-40')} value={day} onChange={(e) => setDay(e.target.value)} />
           {day && <button type="button" aria-label="Any day" title="Any day" onClick={() => setDay('')} className="rounded p-1.5 hover:bg-white"><X className="size-4" /></button>}
         </div>
+        <TerritoryFilter territories={places.territories ?? []} value={area ? territory : 0} onChange={setTerritory} />
         <div role="group" aria-label="Orders to show" className="flex flex-wrap rounded-md border border-slate-300 bg-white p-0.5">
           {ORDER_VIEWS.map((v) => (
             <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)} className={cx('rounded px-3 py-1', view === v.key && 'bg-brand-800 text-white')}>

@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Contact, NewContact, NewOrder, Order, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -73,6 +73,10 @@ export const api = {
   editOrder: (id: number, order: NewOrder) => request<Order>('PUT', `/orders/${id}`, order),
   removeOrders: (ids: number[]) => request<void>('POST', '/orders/remove', { ids }),
   changeOrders: (ids: number[], action: 'reschedule' | 'cancel' | 'restore', scheduledFor?: string) => request<Order[]>('POST', '/orders/bulk', { ids, action, scheduledFor }),
+  territories: () => request<Territory[]>('GET', '/territories'),
+  addTerritories: (territories: NewTerritory[]) => request<Territory[]>('POST', '/territories', { territories }),
+  editTerritory: (id: number, territory: NewTerritory) => request<Territory>('PUT', `/territories/${id}`, territory),
+  removeTerritories: (ids: number[]) => request<void>('POST', '/territories/remove', { ids }),
   directory: () => request<Directory>('GET', '/directory'),
   setDepot: (depot: Depot) => request<Directory>('PUT', '/directory/depot', depot),
   clearDepot: () => request<Directory>('DELETE', '/directory/depot'),

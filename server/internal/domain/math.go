@@ -181,6 +181,8 @@ func Optimize(stops []Destination, roundTrip, lockLast bool) []Destination {
 }
 
 // shortest is nearest neighbour followed by 2-opt over the stops that are not fixed yet.
+// Stops with a lower priority number come before those with a higher one; within one number the
+// path is the shortest.
 func shortest(stops []Destination, roundTrip, lockLast bool, cost costFunc) []Destination {
 	low := firstMovable(stops)
 	high := movableEnd(stops, lockLast)
@@ -189,7 +191,7 @@ func shortest(stops []Destination, roundTrip, lockLast bool, cost costFunc) []De
 	}
 	fixed := stops[:low]
 	tail := stops[high:]
-	rest := slices.Clone(stops[low:high])
+	rest := stops[low:high]
 
 	var end *Destination
 	if len(tail) > 0 {
@@ -198,6 +200,41 @@ func shortest(stops []Destination, roundTrip, lockLast bool, cost costFunc) []De
 		end = &stops[0]
 	}
 	path := []Destination{fixed[len(fixed)-1]}
+	tiers := priorities(rest)
+	for k, tier := range tiers {
+		var group []Destination
+		for _, d := range rest {
+			if d.Priority == tier {
+				group = append(group, d)
+			}
+		}
+		// Only the last tier knows where the route ends.
+		var to *Destination
+		if k == len(tiers)-1 {
+			to = end
+		}
+		path = shortestPath(path, group, to, cost)
+	}
+	return slices.Concat(fixed, path[1:], tail)
+}
+
+// priorities are the distinct priority numbers of the stops, the most important first.
+func priorities(stops []Destination) []int {
+	var out []int
+	for _, d := range stops {
+		if !slices.Contains(out, d.Priority) {
+			out = append(out, d.Priority)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// shortestPath continues path through all of rest, ending towards end when there is one.
+func shortestPath(path, rest []Destination, end *Destination, cost costFunc) []Destination {
+	first := len(path) - 1
+	rest = slices.Clone(rest)
+	path = slices.Clone(path)
 	for len(rest) > 0 {
 		from := path[len(path)-1]
 		best := 0
@@ -210,18 +247,19 @@ func shortest(stops []Destination, roundTrip, lockLast bool, cost costFunc) []De
 		rest = slices.Delete(rest, best, best+1)
 	}
 
+	// Only what was added is turned around; the part before it is already settled.
 	for improved := true; improved; {
 		improved = false
-		for i := 1; i < len(path)-1; i++ {
+		for i := first + 1; i < len(path)-1; i++ {
 			for j := i + 1; j < len(path); j++ {
 				candidate := slices.Clone(path)
 				slices.Reverse(candidate[i : j+1])
-				if pathCost(candidate, end, cost)+1e-9 < pathCost(path, end, cost) {
+				if pathCost(candidate[first:], end, cost)+1e-9 < pathCost(path[first:], end, cost) {
 					path = candidate
 					improved = true
 				}
 			}
 		}
 	}
-	return slices.Concat(fixed, path[1:], tail)
+	return path
 }

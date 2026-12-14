@@ -1,6 +1,6 @@
 import { ArrowLeft, Plus, Route as RouteIcon, Trash2, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { ContactDrawer, matchesContact, stopOf, useContacts, useStore, visitsOf, type Contact } from '@/entities/route'
+import { ContactDrawer, TerritoryFilter, contains, matchesContact, stopOf, useContacts, useStore, useTerritories, visitsOf, type Contact } from '@/entities/route'
 import { ImportDialog } from '@/features/import-addresses'
 import { InsertStopDialog, PlanDialog } from '@/features/plan-stops'
 import { Button, Modal, cx, inputClass } from '@/shared/ui'
@@ -18,12 +18,15 @@ type Open =
 export function AddressBookPage() {
   const { routes } = useStore()
   const book = useContacts()
+  const places = useTerritories()
+  const [territory, setTerritory] = useState(0)
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'list' | 'map'>('list')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [open, setOpen] = useState<Open | null>(null)
   const visits = useMemo(() => visitsOf(routes), [routes])
-  const shown = useMemo(() => (book.contacts ?? []).filter((c) => matchesContact(c, query)), [book.contacts, query])
+  const area = places.territories?.find((t) => t.id === territory)
+  const shown = useMemo(() => (book.contacts ?? []).filter((c) => (!area || contains(area.shape, c)) && matchesContact(c, query)), [book.contacts, area, query])
   // Only what is in view is acted on: a hidden tick must not remove anything.
   const chosen = shown.filter((c) => selected.has(c.id))
   const close = () => setOpen(null)
@@ -39,7 +42,7 @@ export function AddressBookPage() {
       <header className="flex flex-wrap items-center gap-3">
         <a href="#/routes" aria-label="Back to routes" className="rounded p-1.5 hover:bg-white"><ArrowLeft className="size-5" /></a>
         <h1 className="text-2xl font-semibold text-slate-900">Address Book</h1>
-        {book.contacts && <span className="text-slate-500">{query.trim() ? `${shown.length} of ${book.contacts.length}` : shown.length} contacts</span>}
+        {book.contacts && <span className="text-slate-500">{query.trim() || area ? `${shown.length} of ${book.contacts.length}` : shown.length} contacts</span>}
         <div className="ml-auto flex gap-2">
           <Button onClick={() => setOpen({ kind: 'upload' })}><Upload className="size-4" />Upload Addresses</Button>
           <Button variant="primary" onClick={() => setOpen({ kind: 'edit', contact: null })}><Plus className="size-4" />Add Address</Button>
@@ -50,6 +53,7 @@ export function AddressBookPage() {
         <div className="w-72">
           <input aria-label="Search contacts" placeholder="Name, address, phone, group…" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        <TerritoryFilter territories={places.territories ?? []} value={area ? territory : 0} onChange={setTerritory} />
         <div className="flex rounded-md border border-slate-300 bg-white p-0.5">
           {(['list', 'map'] as const).map((key) => (
             <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={cx('rounded px-3 py-1', view === key && 'bg-brand-800 text-white')}>

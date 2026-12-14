@@ -453,6 +453,54 @@ paths:
       responses:
         '200': { description: The order, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
         default: { $ref: '#/components/responses/Error' }
+  /territories:
+    get:
+      operationId: listTerritories
+      summary: Every territory
+      responses:
+        '200': { description: All territories, oldest first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Territory' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: addTerritories
+      summary: Add territories, all of them or none; names are told apart regardless of case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [territories]
+              properties: { territories: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/NewTerritory' } } }
+      responses:
+        '201': { description: The added ones in the order given, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Territory' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /territories/remove:
+    post:
+      operationId: removeTerritories
+      summary: Remove territories; the orders and contacts inside are not touched
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties: { ids: { type: array, minItems: 1, items: { type: integer, format: int64 } } }
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Error' }
+  /territories/{territoryId}:
+    parameters:
+      - { name: territoryId, in: path, required: true, schema: { type: integer, format: int64 } }
+    put:
+      operationId: editTerritory
+      summary: Replace name, color and shape of a territory
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NewTerritory' } } } }
+      responses:
+        '200': { description: The territory, content: { application/json: { schema: { $ref: '#/components/schemas/Territory' } } } }
+        default: { $ref: '#/components/responses/Error' }
   /directory:
     get:
       operationId: getDirectory
@@ -1101,6 +1149,41 @@ components:
         routeId: { type: string, description: The latest route it is in, empty for none. }
         routeName: { type: string }
         routes: { type: integer, description: How many routes it is in. }
+    Shape:
+      type: object
+      additionalProperties: false
+      required: [type, points]
+      description: A polygon is its corners in order, a rectangle two opposite corners, a circle its centre and a radius.
+      properties:
+        type: { type: string, enum: [polygon, rectangle, circle] }
+        points:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [lat, lng]
+            properties:
+              lat: { type: number, format: double, minimum: -90, maximum: 90 }
+              lng: { type: number, format: double, minimum: -180, maximum: 180 }
+        radius: { type: number, format: double, minimum: 0, maximum: 1000000, description: Metres, for a circle. }
+    NewTerritory:
+      type: object
+      additionalProperties: false
+      required: [name, color, shape]
+      properties:
+        name: { type: string, maxLength: 200 }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        shape: { $ref: '#/components/schemas/Shape' }
+    Territory:
+      type: object
+      required: [id, name, color, shape]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        color: { type: string }
+        shape: { $ref: '#/components/schemas/Shape' }
     ImportStop:
       type: object
       additionalProperties: false

@@ -339,6 +339,7 @@ func scenario(t *testing.T, repo usecase.Repository) {
 
 	addressBook(t, c)
 	orders(t, c)
+	territories(t, c)
 
 	// The start of new routes: the one that came with the application until the team has its own.
 	startOf := func() map[string]any {
@@ -498,6 +499,48 @@ func orders(t *testing.T, c client) {
 	if list := c.doList("GET", "/orders", "", 200); len(list) != 0 {
 		t.Fatalf("removed: %v", list)
 	}
+}
+
+// territories goes through the life of a territory.
+func territories(t *testing.T, c client) {
+	square := `{"type":"polygon","points":[{"lat":29.7,"lng":-95.4},{"lat":29.7,"lng":-95.3},{"lat":29.8,"lng":-95.3}]}`
+	added := c.doList("POST", "/territories", `{"territories":[
+		{"name":" North ","color":"#2563EB","shape":`+square+`},
+		{"name":"Depot area","color":"#16a34a","shape":{"type":"circle","points":[{"lat":29.76,"lng":-95.36}],"radius":1500}},
+		{"name":"Block","color":"#dc2626","shape":{"type":"rectangle","points":[{"lat":29.7,"lng":-95.4},{"lat":29.8,"lng":-95.3}]}}]}`, 201)
+	north, depot, block := added[0], added[1], added[2]
+	shape := func(v map[string]any) map[string]any { return v["shape"].(map[string]any) }
+	if north["name"] != "North" || north["color"] != "#2563eb" || len(shape(north)["points"].([]any)) != 3 || shape(north)["radius"] != nil {
+		t.Fatalf("added: %v", north)
+	}
+	if shape(depot)["radius"] != 1500.0 || shape(block)["type"] != "rectangle" {
+		t.Fatalf("shapes: %v %v", depot, block)
+	}
+
+	// A name is taken regardless of case, and a refused one keeps the whole batch out.
+	c.do("POST", "/territories", `{"territories":[{"name":"NORTH","color":"#000000","shape":`+square+`}]}`, 409)
+	c.do("POST", "/territories", `{"territories":[{"name":"Fresh","color":"#000000","shape":`+square+`},{"name":"fresh","color":"#000000","shape":`+square+`}]}`, 409)
+	c.do("POST", "/territories", `{"territories":[{"name":"Flat","color":"#000000","shape":{"type":"rectangle","points":[{"lat":1,"lng":1},{"lat":1,"lng":2}]}}]}`, 409)
+	c.do("POST", "/territories", `{"territories":[{"name":"Bad color","color":"blue","shape":`+square+`}]}`, 400)
+	if list := c.doList("GET", "/territories", "", 200); len(list) != 3 {
+		t.Fatalf("a refused batch left something behind: %v", list)
+	}
+
+	path := "/territories/" + jsonNumber(north["id"])
+	moved := c.do("PUT", path, `{"name":"North","color":"#000000","shape":{"type":"circle","points":[{"lat":29.9,"lng":-95.3}],"radius":800}}`, 200)
+	if moved["color"] != "#000000" || shape(moved)["type"] != "circle" || shape(moved)["radius"] != 800.0 {
+		t.Fatalf("an edit replaces the territory: %v", moved)
+	}
+	c.do("PUT", path, `{"name":"depot AREA","color":"#000000","shape":`+square+`}`, 409)
+	c.do("PUT", "/territories/999999", `{"name":"x","color":"#000000","shape":`+square+`}`, 404)
+
+	c.do("POST", "/territories/remove", `{"ids":[`+jsonNumber(north["id"])+`,`+jsonNumber(depot["id"])+`,`+jsonNumber(block["id"])+`]}`, 204)
+	if list := c.doList("GET", "/territories", "", 200); len(list) != 0 {
+		t.Fatalf("removed: %v", list)
+	}
+	// A name that was given up can be used again.
+	c.doList("POST", "/territories", `{"territories":[{"name":"North","color":"#000000","shape":`+square+`}]}`, 201)
+	c.do("POST", "/territories/remove", `{"ids":[`+jsonNumber(c.doList("GET", "/territories", "", 200)[0]["id"])+`]}`, 204)
 }
 
 func jsonNumber(v any) string {

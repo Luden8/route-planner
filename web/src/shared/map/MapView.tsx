@@ -44,13 +44,10 @@ export interface MapDot {
   color: string
 }
 
-/** A circle on the ground. */
-export interface MapArea {
-  lat: number
-  lng: number
-  meters: number
-  color: string
-}
+/** A circle on the ground, or a polygon given by its corners. */
+export type MapArea =
+  | { lat: number; lng: number; meters: number; color: string }
+  | { ring: { lat: number; lng: number }[]; color: string }
 
 /** Where a dragged pin was let go. */
 export interface Drop {
@@ -95,6 +92,10 @@ function areasOf(areas: MapArea[]) {
   return {
     type: 'FeatureCollection' as const,
     features: areas.map((a) => {
+      if ('ring' in a) {
+        const ring = a.ring.map((p) => [p.lng, p.lat])
+        return { type: 'Feature' as const, properties: { color: a.color }, geometry: { type: 'Polygon' as const, coordinates: [[...ring, ring[0]]] } }
+      }
       // A circle in metres as a polygon: one degree of latitude is about 111 km.
       const lat = a.meters / 111_000
       const lng = lat / Math.cos((a.lat * Math.PI) / 180)
@@ -102,6 +103,13 @@ function areasOf(areas: MapArea[]) {
       return { type: 'Feature' as const, properties: { color: a.color }, geometry: { type: 'Polygon' as const, coordinates: [ring] } }
     }),
   }
+}
+
+/** The four points that bound a circle on the ground. */
+function areaCorners(a: { lat: number; lng: number; meters: number }) {
+  const lat = a.meters / 111_000
+  const lng = lat / Math.cos((a.lat * Math.PI) / 180)
+  return [{ lat: a.lat + lat, lng: a.lng + lng }, { lat: a.lat - lat, lng: a.lng - lng }]
 }
 
 function arrowImage() {
@@ -154,8 +162,8 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   // Latest props for listeners that are attached once.
-  const latest = useRef({ tracks, picking, onPin, onPick, onDrag, onDrop })
-  latest.current = { tracks, picking, onPin, onPick, onDrag, onDrop }
+  const latest = useRef({ tracks, areas, picking, onPin, onPick, onDrag, onDrop })
+  latest.current = { tracks, areas, picking, onPin, onPick, onDrag, onDrop }
 
   const fit = (animate = true) => {
     const map = mapRef.current
@@ -164,6 +172,11 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
     byHand.current = false
     const bounds = new LngLatBounds()
     pins.forEach((p) => bounds.extend([p.lng, p.lat]))
+    // What is drawn on the ground has to be in view too, not only its pins.
+    for (const area of latest.current.areas) {
+      const corners = ('ring' in area ? area.ring : areaCorners(area)).map((p) => [p.lng, p.lat] as [number, number])
+      corners.forEach((c) => bounds.extend(c))
+    }
     map.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: animate ? 500 : 0 })
   }
 

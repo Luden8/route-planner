@@ -8,8 +8,9 @@ import (
 )
 
 // OptimizeRoute takes the quickest order, or the shortest if the directions favour distance.
-// When time windows are involved it reorders further: as few late stops as possible, then as
-// few minutes late, then the least time, then the shortest path.
+// Stops with a lower priority number come first. When time windows are involved it reorders
+// further: as few late stops as possible, then as few minutes late, then priority, then the least
+// time, then the shortest path.
 func OptimizeRoute(r Route) []Destination {
 	way := r.way()
 	plain := shortest(r.Destinations, r.Settings.RoundTrip, r.Settings.LockLast, func(from, to Destination) float64 {
@@ -66,7 +67,9 @@ func deadline(d Destination) int {
 }
 
 type score struct {
-	late, lateMin           int
+	late, lateMin int
+	// delay grows with how far from the front the stops of a lower priority number sit.
+	delay                   int
 	durationMin, distanceKm float64
 }
 
@@ -76,6 +79,8 @@ func (a score) beats(b score) bool {
 		return a.late < b.late
 	case a.lateMin != b.lateMin:
 		return a.lateMin < b.lateMin
+	case a.delay != b.delay:
+		return a.delay < b.delay
 	case math.Abs(a.durationMin-b.durationMin) > 1e-6:
 		return a.durationMin < b.durationMin
 	}
@@ -87,11 +92,13 @@ type search struct {
 	route   Route
 	km, min [][]float64 // from any destination to any other
 	service []float64
+	urgency []int // 0 for the least important priority number, higher for the more important ones
 }
 
 func newSearch(r Route) search {
 	s := search{route: r}
 	way := r.way()
+	numbers := priorities(r.Destinations)
 	for _, from := range r.Destinations {
 		km := make([]float64, len(r.Destinations))
 		min := make([]float64, len(r.Destinations))
@@ -100,6 +107,7 @@ func newSearch(r Route) search {
 		}
 		s.km, s.min = append(s.km, km), append(s.min, min)
 		s.service = append(s.service, r.Settings.serviceMin(from))
+		s.urgency = append(s.urgency, len(numbers)-1-slices.Index(numbers, from.Priority))
 	}
 	return s
 }
@@ -120,6 +128,7 @@ func (s search) score(order []int) (out score) {
 			drive(order[k-1], i)
 		}
 		stop := &s.route.Destinations[i]
+		out.delay += s.urgency[i] * k
 		wait, late := timing(clock, stop.TimeWindows)
 		if late {
 			out.late++

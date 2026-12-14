@@ -33,6 +33,10 @@ CREATE SEQUENCE IF NOT EXISTS contact_ids;
 CREATE TABLE IF NOT EXISTS contacts (id bigint PRIMARY KEY, doc jsonb NOT NULL);
 CREATE SEQUENCE IF NOT EXISTS order_ids;
 CREATE TABLE IF NOT EXISTS orders (id bigint PRIMARY KEY, doc jsonb NOT NULL);
+CREATE SEQUENCE IF NOT EXISTS territory_ids;
+CREATE TABLE IF NOT EXISTS territories (id bigint PRIMARY KEY, doc jsonb NOT NULL);
+-- What the use case checks, held here too against two at once.
+CREATE UNIQUE INDEX IF NOT EXISTS territories_name ON territories (lower(doc->>'name'));
 CREATE TABLE IF NOT EXISTS directory (one boolean PRIMARY KEY DEFAULT true CHECK (one), doc jsonb NOT NULL);
 INSERT INTO directory (doc) VALUES ('{}') ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS users (

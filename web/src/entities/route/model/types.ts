@@ -196,6 +196,24 @@ export type NewContact = Omit<Contact, 'id'>
 /** How many contacts the server takes at a time. */
 export const MAX_CONTACTS = 500
 
+/** A polygon is its corners in order, a rectangle two opposite corners, a circle its centre and a radius in metres. */
+export interface Shape {
+  type: 'polygon' | 'rectangle' | 'circle'
+  points: { lat: number; lng: number }[]
+  radius?: number
+}
+/** A named area of the map. Which orders and contacts are in it is read from their points. */
+export interface Territory {
+  id: number
+  name: string
+  /** #rrggbb */
+  color: string
+  shape: Shape
+}
+export type NewTerritory = Omit<Territory, 'id'>
+/** How many territories the server takes at a time. */
+export const MAX_TERRITORIES = 100
+
 export type OrderStatus = 'new' | 'scheduled' | 'routed' | 'closed' | 'failed' | 'canceled'
 /** Something to deliver, on a day, and where it stands in the routes. */
 export interface Order {

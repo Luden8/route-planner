@@ -34,6 +34,14 @@ describe('filtering routes', () => {
     expect(created.every((r) => r.createdAt.startsWith(TODAY))).toBe(true)
   })
 
+  it('takes the creation day on the dispatcher\'s clock, not in UTC', () => {
+    // Ten past midnight here is still the day before in UTC in any zone east of it.
+    const justAfterMidnight = new Date(2026, 11, 15, 0, 10).toISOString()
+    const route = { ...routes[0], createdAt: justAfterMidnight }
+    const found = filterRoutes([route], { ...base, today: '2026-12-15', range: presetRange('today', '2026-12-15'), dateField: 'created' })
+    expect(found).toHaveLength(1)
+  })
+
   it('filters by facility and by planned distance', () => {
     const facility = filterRoutes(routes, { ...base, filters: { ...EMPTY_FILTERS, facility: [routes[0].facility!] } })
     expect(facility.length).toBeGreaterThan(0)

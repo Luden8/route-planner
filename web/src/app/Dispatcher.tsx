@@ -2,6 +2,7 @@
 import { StoreProvider } from '@/entities/route'
 import { AddressBookPage } from '@/pages/address-book'
 import { OrdersPage } from '@/pages/orders'
+import { TerritoriesPage } from '@/pages/territories'
 import { LivePage } from '@/pages/live'
 import { ManifestPage } from '@/pages/manifest'
 import { RouteEditorPage } from '@/pages/route-editor'
@@ -17,6 +18,7 @@ export default function Dispatcher({ hash }: { hash: string }) {
     if (hash === '#/live') return <LivePage />
     if (hash === '#/contacts') return <AddressBookPage />
     if (hash === '#/orders') return <OrdersPage />
+    if (hash === '#/territories') return <TerritoriesPage />
     return hash === '#/team' ? <TeamPage /> : <RoutesListPage />
   }
   return <StoreProvider>{page()}</StoreProvider>

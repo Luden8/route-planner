@@ -36,6 +36,24 @@ func TestOptimizeRouteMeetsTimeWindows(t *testing.T) {
 		{"without windows the path is the shortest", func(r *Route) {
 			slices.Reverse(r.Destinations[1:])
 		}, "ABCD"},
+		{"a stop with a lower priority number comes first", func(r *Route) {
+			r.Destinations[4].Priority = 0
+		}, "DCBA"},
+		{"the priorities are kept in turn, the path shortest within each", func(r *Route) {
+			r.Destinations[2].Priority = 2
+			r.Destinations[4].Priority = 0
+		}, "DCAB"},
+		{"a low priority stop goes last even when it is nearest", func(r *Route) {
+			r.Destinations[1].Priority = 2
+		}, "BCDA"},
+		{"a window outweighs priority, which orders the rest", func(r *Route) {
+			r.Destinations[1].Priority = 0
+			r.Destinations[4].TimeWindows = []TimeWindow{{From: 540, To: 556}}
+		}, "DABC"},
+		{"priority orders what the windows leave open", func(r *Route) {
+			r.Destinations[3].Priority = 0
+			r.Destinations[1].TimeWindows = []TimeWindow{{From: 540, To: 900}}
+		}, "CDBA"},
 		{"a window pulls the far stop to the front", func(r *Route) {
 			r.Destinations[4].TimeWindows = []TimeWindow{{From: 540, To: 560}}
 		}, "DCBA"},

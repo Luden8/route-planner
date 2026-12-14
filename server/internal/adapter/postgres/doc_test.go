@@ -100,3 +100,21 @@ func TestEveryFieldOfAnOrderIsStored(t *testing.T) {
 		t.Errorf("lost on the way:\n got %+v\nwant %+v", got, order)
 	}
 }
+
+func TestEveryFieldOfATerritoryIsStored(t *testing.T) {
+	var territory domain.Territory
+	n := 0
+	fill(reflect.ValueOf(&territory).Elem(), &n)
+
+	raw, err := json.Marshal(territoryToDoc(territory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored territoryDoc
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.toDomain(); !reflect.DeepEqual(got, territory) {
+		t.Errorf("lost on the way:\n got %+v\nwant %+v", got, territory)
+	}
+}

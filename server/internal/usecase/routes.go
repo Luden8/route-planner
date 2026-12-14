@@ -35,6 +35,8 @@ type Repository interface {
 	Contacts(ctx context.Context) ([]domain.Contact, error)
 	// Orders is every order, oldest first.
 	Orders(ctx context.Context) ([]domain.Order, error)
+	// Territories is every territory, oldest first.
+	Territories(ctx context.Context) ([]domain.Territory, error)
 	// Directory gives the lists, empty ones if none were saved.
 	Directory(ctx context.Context) (domain.Directory, error)
 	// Atomic saves everything fn does, or nothing if it fails.
@@ -67,6 +69,13 @@ type Tx interface {
 	UpdateOrder(domain.Order) error
 	// RemoveOrders ignores ids that are not there.
 	RemoveOrders(ids []int64) error
+	Territories() ([]domain.Territory, error)
+	NewTerritoryID() (int64, error)
+	AddTerritory(domain.Territory) error
+	// UpdateTerritory returns domain.ErrNoTerritory for an unknown id.
+	UpdateTerritory(domain.Territory) error
+	// RemoveTerritories ignores ids that are not there.
+	RemoveTerritories(ids []int64) error
 	Empty() (bool, error)
 	DirectoryForUpdate() (domain.Directory, error)
 	SaveDirectory(domain.Directory) error
