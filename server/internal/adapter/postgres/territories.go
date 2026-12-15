@@ -22,18 +22,19 @@ type territoryDoc struct {
 	Kind   string     `json:"kind"`
 	Points []pointDoc `json:"points"`
 	Radius float64    `json:"radius,omitempty"`
+	Avoid  bool       `json:"avoid,omitempty"`
 }
 
 func territoryToDoc(t domain.Territory) territoryDoc {
 	return territoryDoc{
-		ID: t.ID, Name: t.Name, Color: t.Color, Kind: t.Shape.Kind, Radius: t.Shape.Radius,
+		ID: t.ID, Name: t.Name, Color: t.Color, Kind: t.Shape.Kind, Radius: t.Shape.Radius, Avoid: t.Avoid,
 		Points: each(t.Shape.Points, func(p domain.Point) pointDoc { return pointDoc(p) }),
 	}
 }
 
 func (d territoryDoc) toDomain() domain.Territory {
 	return domain.Territory{
-		ID: d.ID, Name: d.Name, Color: d.Color,
+		ID: d.ID, Name: d.Name, Color: d.Color, Avoid: d.Avoid,
 		Shape: domain.Shape{Kind: d.Kind, Radius: d.Radius, Points: append([]domain.Point{}, each(d.Points, func(p pointDoc) domain.Point { return domain.Point(p) })...)},
 	}
 }

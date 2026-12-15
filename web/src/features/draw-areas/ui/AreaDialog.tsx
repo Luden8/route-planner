@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { TERRITORY_COLORS } from '@/entities/route'
 import { Field, Modal, cx, inputClass } from '@/shared/ui'
 
-/** The name and colour of a territory, new or being changed. */
-export function TerritoryDialog({ title, name: first, color: firstColor, onSave, onClose }: {
+/** The name and colour of an area, new or being changed; `noun` is what it is called: Territory, Avoidance Zone. */
+export function AreaDialog({ title, noun, name: first, color: firstColor, onSave, onClose }: {
   title: string
+  noun: string
   name: string
   color: string
   /** Resolves to whether it was saved; the dialog stays open if it was not. */
@@ -27,8 +28,8 @@ export function TerritoryDialog({ title, name: first, color: firstColor, onSave,
         })
       }}
     >
-      <Field label="Territory Name"><input autoFocus maxLength={200} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <div role="radiogroup" aria-label="Territory Color" className="flex gap-2">
+      <Field label={`${noun} Name`}><input autoFocus maxLength={200} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <div role="radiogroup" aria-label={`${noun} Color`} className="flex gap-2">
         {TERRITORY_COLORS.map((c) => (
           <button
             key={c}

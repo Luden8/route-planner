@@ -227,11 +227,61 @@ func (u *Routes) SetStatus(ctx context.Context, id, status string) (domain.Route
 	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { r.SetStatus(status); return nil })
 }
 
-func (u *Routes) Optimize(ctx context.Context, id string) (domain.Route, error) {
-	return u.change(ctx, id, func(_ Tx, r *domain.Route) error {
-		u.survey(ctx, r)
-		return r.Reoptimize()
+// Optimize reorders a route. The stops it has to leave out, being in its avoidance zones, go to a
+// route of their own, which comes second in the answer.
+func (u *Routes) Optimize(ctx context.Context, id string) (changed []domain.Route, err error) {
+	err = u.repo.Atomic(ctx, func(tx Tx) error {
+		r, err := tx.ForUpdate(id)
+		if err != nil {
+			return err
+		}
+		before := snapshot(r)
+		unrouted, err := u.reoptimize(ctx, tx, &r)
+		if err != nil {
+			return err
+		}
+		if err := u.save(ctx, tx, before, &r); err != nil {
+			return err
+		}
+		changed = []domain.Route{r}
+		if unrouted != nil {
+			changed = append(changed, *unrouted)
+		}
+		return nil
 	})
+	return changed, err
+}
+
+// reoptimize is Reoptimize for a route held in a transaction, with its avoidance zones. What they
+// take out of the route is put in a new one, the unrouted route, when there is anything.
+func (u *Routes) reoptimize(ctx context.Context, tx Tx, r *domain.Route) (*domain.Route, error) {
+	var zones []domain.Territory
+	if len(r.Settings.AvoidZones) > 0 {
+		var err error
+		if zones, err = tx.Territories(); err != nil {
+			return nil, err
+		}
+	}
+	u.survey(ctx, r)
+	excluded, err := r.ReoptimizeAvoiding(zones)
+	if err != nil || len(excluded) == 0 {
+		return nil, err
+	}
+	id, err := tx.NewRouteID()
+	if err != nil {
+		return nil, err
+	}
+	depot := r.Destinations[0]
+	if depot.ID, err = tx.NewStopID(); err != nil {
+		return nil, err
+	}
+	out := u.blank(depot, r.Date, r.StartMinutes)
+	out.ID, out.Name = id, r.Name+" Unrouted"
+	out.Settings.AutoOptimize, out.Settings.RoundTrip = false, r.Settings.RoundTrip
+	out.Destinations = append(out.Destinations, excluded...)
+	out.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: fmt.Sprintf("%d destinations in avoidance zones, left out of %s", len(excluded), r.Name)}}
+	u.settle(ctx, &out)
+	return &out, tx.Insert(out)
 }
 
 type NewStop struct {
@@ -470,8 +520,10 @@ func (u *Routes) bulkOne(ctx context.Context, tx Tx, action BulkAction, id strin
 				u.survey(ctx, &r)
 			}
 		case BulkOptimize:
-			u.survey(ctx, &r)
-			err = r.Reoptimize()
+			var unrouted *domain.Route
+			if unrouted, err = u.reoptimize(ctx, tx, &r); err == nil && unrouted != nil {
+				result.Routes = append(result.Routes, *unrouted)
+			}
 		case BulkReverse:
 			err = r.Reverse()
 		default:

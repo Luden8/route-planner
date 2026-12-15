@@ -36,3 +36,27 @@ func TestATerritoryIsKeptOnlyWhenItIsWellFormed(t *testing.T) {
 		t.Errorf("radius of a polygon kept: %v", got.Shape.Radius)
 	}
 }
+
+func TestShapeContains(t *testing.T) {
+	polygon := Shape{Kind: Polygon, Points: []Point{{Lat: 0, Lng: 0}, {Lat: 0, Lng: 10}, {Lat: 10, Lng: 5}}}
+	rectangle := Shape{Kind: Rectangle, Points: []Point{{Lat: 10, Lng: 20}, {Lat: 0, Lng: 0}}}
+	circle := Shape{Kind: Circle, Points: []Point{{Lat: 29.76, Lng: -95.36}}, Radius: 1000}
+	cases := []struct {
+		name  string
+		shape Shape
+		at    Point
+		want  bool
+	}{
+		{"inside a polygon", polygon, Point{Lat: 3, Lng: 5}, true},
+		{"outside a polygon", polygon, Point{Lat: 9, Lng: 1}, false},
+		{"inside a rectangle given from the far corner", rectangle, Point{Lat: 5, Lng: 15}, true},
+		{"outside a rectangle", rectangle, Point{Lat: 11, Lng: 5}, false},
+		{"inside a circle", circle, Point{Lat: 29.765, Lng: -95.36}, true},
+		{"outside a circle", circle, Point{Lat: 29.78, Lng: -95.36}, false},
+	}
+	for _, c := range cases {
+		if got := c.shape.Contains(c.at); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

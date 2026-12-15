@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -32,11 +33,13 @@ type Shape struct {
 }
 
 // Territory is a named area. Which orders and contacts are in it is read from the points, not kept.
+// An avoidance zone is one too: an area that routes keep their stops out of.
 type Territory struct {
 	ID    int64
 	Name  string
 	Color string
 	Shape Shape
+	Avoid bool
 }
 
 var colorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -83,4 +86,28 @@ func (t Territory) Checked() (Territory, error) {
 	}
 	t.Shape.Points = append([]Point{}, s.Points...)
 	return t, nil
+}
+
+// Contains tells whether the point is in the shape. A point on the edge may go either way; the
+// web code does the same sum (entities/route/model/territories.ts), keep the two alike.
+func (s Shape) Contains(at Point) bool {
+	switch s.Kind {
+	case Circle:
+		return distanceKm(Destination{Lat: s.Points[0].Lat, Lng: s.Points[0].Lng}, Destination{Lat: at.Lat, Lng: at.Lng})*1000 <= s.Radius
+	case Rectangle:
+		a, b := s.Points[0], s.Points[1]
+		return at.Lat >= math.Min(a.Lat, b.Lat) && at.Lat <= math.Max(a.Lat, b.Lat) &&
+			at.Lng >= math.Min(a.Lng, b.Lng) && at.Lng <= math.Max(a.Lng, b.Lng)
+	case Polygon:
+		// A ray to the east crosses an edge of the polygon an odd number of times from inside.
+		inside := false
+		for i, j := 0, len(s.Points)-1; i < len(s.Points); j, i = i, i+1 {
+			p, q := s.Points[i], s.Points[j]
+			if (p.Lat > at.Lat) != (q.Lat > at.Lat) && at.Lng < (q.Lng-p.Lng)*(at.Lat-p.Lat)/(q.Lat-p.Lat)+p.Lng {
+				inside = !inside
+			}
+		}
+		return inside
+	}
+	return false
 }

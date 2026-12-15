@@ -12,7 +12,7 @@ func territoryIn(t NewTerritory) domain.Territory {
 	for i, p := range t.Shape.Points {
 		points[i] = domain.Point{Lat: p.Lat, Lng: p.Lng}
 	}
-	return domain.Territory{Name: t.Name, Color: t.Color, Shape: domain.Shape{Kind: string(t.Shape.Type), Points: points, Radius: number(t.Shape.Radius)}}
+	return domain.Territory{Name: t.Name, Color: t.Color, Shape: domain.Shape{Kind: string(t.Shape.Type), Points: points, Radius: number(t.Shape.Radius)}, Avoid: t.Avoid != nil && *t.Avoid}
 }
 
 func territoryOut(t domain.Territory) Territory {
@@ -27,7 +27,7 @@ func territoryOut(t domain.Territory) Territory {
 	if t.Shape.Kind == domain.Circle {
 		radius = &t.Shape.Radius
 	}
-	return Territory{Id: t.ID, Name: t.Name, Color: t.Color, Shape: Shape{Type: ShapeType(t.Shape.Kind), Points: points, Radius: radius}}
+	return Territory{Id: t.ID, Name: t.Name, Color: t.Color, Shape: Shape{Type: ShapeType(t.Shape.Kind), Points: points, Radius: radius}, Avoid: t.Avoid}
 }
 
 func territoriesOut(list []domain.Territory) []Territory {

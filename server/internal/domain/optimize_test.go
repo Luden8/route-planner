@@ -111,3 +111,47 @@ func BenchmarkOptimizeRoute100(b *testing.B) {
 		OptimizeRoute(r)
 	}
 }
+
+// A zone around the stop C of a line of stops A, B, C, D.
+func zoneAroundC(id int64) Territory {
+	return Territory{ID: id, Avoid: true, Shape: Shape{Kind: Rectangle, Points: []Point{{Lat: 29.81, Lng: -95.37}, {Lat: 29.83, Lng: -95.35}}}}
+}
+
+func TestReoptimizeLeavesOutTheStopsInAvoidedZones(t *testing.T) {
+	cases := []struct {
+		name     string
+		prepare  func(*Route)
+		zones    []Territory
+		wantLeft string
+		wantKept string
+	}{
+		{"a zone the route avoids takes its stop out", func(r *Route) { r.Settings.AvoidZones = []int64{7} }, []Territory{zoneAroundC(7)}, "C", "ABD"},
+		{"a zone the route does not list is ignored", func(r *Route) { r.Settings.AvoidZones = []int64{8} }, []Territory{zoneAroundC(7)}, "", "ABCD"},
+		{"an area that is not an avoidance zone is ignored", func(r *Route) { r.Settings.AvoidZones = []int64{7} }, []Territory{func() Territory { z := zoneAroundC(7); z.Avoid = false; return z }()}, "", "ABCD"},
+		{"a reported stop stays where it is", func(r *Route) {
+			r.Settings.AvoidZones = []int64{7}
+			i := slices.IndexFunc(r.Destinations, func(d Destination) bool { return d.Alias == "C" })
+			r.Destinations[i].VisitStatus = Done
+		}, []Territory{zoneAroundC(7)}, "", "DCBA"}, // what comes before a reported stop is fixed
+		{"a route with no zones is optimized as before", func(*Route) {}, []Territory{zoneAroundC(7)}, "", "ABCD"},
+	}
+	for _, c := range cases {
+		r := line(4)
+		slices.Reverse(r.Destinations[1:])
+		c.prepare(&r)
+		left, err := r.ReoptimizeAvoiding(c.zones)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		var gone string
+		for _, d := range left {
+			gone += d.Alias
+		}
+		if gone != c.wantLeft {
+			t.Errorf("%s: left out %q, want %q", c.name, gone, c.wantLeft)
+		}
+		if got := visited(r.Destinations); got != c.wantKept {
+			t.Errorf("%s: kept %q, want %q", c.name, got, c.wantKept)
+		}
+	}
+}

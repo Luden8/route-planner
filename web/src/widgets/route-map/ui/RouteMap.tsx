@@ -1,8 +1,8 @@
 import { X } from 'lucide-react'
 import { useEffect, useMemo, useState, type Ref } from 'react'
-import { VISIT_COLORS, firstMovableIndex, isReported, movableEnd, relocateBlocker, useRouteLines, useStore, useTracks, type Route } from '@/entities/route'
+import { VISIT_COLORS, firstMovableIndex, isReported, movableEnd, outline, relocateBlocker, useRouteLines, useStore, useTracks, useZones, type Route } from '@/entities/route'
 import { formatTime } from '@/shared/lib'
-import { MapView, type Drop, type MapHandle, type MapTrack } from '@/shared/map'
+import { MapView, type Drop, type MapArea, type MapHandle, type MapTrack } from '@/shared/map'
 import { Playback, type TrackingOptions } from './Tracking'
 
 const COLORS = { selected: '#2c3a93', pending: '#f97316', line: '#2f6fd6', tracked: '#0f9d58' }
@@ -24,6 +24,8 @@ export function RouteMap({ ref, route, selectedId, picking, tracking, onSelect, 
   const { destinations } = route
   const routes = useMemo(() => [route], [route])
   const [line] = useRouteLines(routes)
+  const zones = useZones(route.settings.avoidZones)
+  const areas = useMemo<MapArea[]>(() => zones.map((z) => ({ ring: outline(z.shape), color: z.color })), [zones])
   // While the path is shown it is followed: the driver moves and reports without us.
   const { refresh } = useStore()
   const [tick, setTick] = useState(0)
@@ -97,6 +99,7 @@ export function RouteMap({ ref, route, selectedId, picking, tracking, onSelect, 
         ref={ref}
         tracks={tracks}
         dots={dots}
+        areas={areas}
         picking={picking}
         onPin={(key) => (key === DRIVER ? setAsked(true) : onSelect(Number(key)))}
         onPick={onPick}

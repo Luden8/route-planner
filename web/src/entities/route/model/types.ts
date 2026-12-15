@@ -202,15 +202,21 @@ export interface Shape {
   points: { lat: number; lng: number }[]
   radius?: number
 }
-/** A named area of the map. Which orders and contacts are in it is read from their points. */
+/**
+ * A named area of the map. Which orders and contacts are in it is read from their points. An
+ * avoidance zone is one too: routes that avoid it leave the stops in it out.
+ */
 export interface Territory {
   id: number
   name: string
   /** #rrggbb */
   color: string
   shape: Shape
+  avoid: boolean
 }
-export type NewTerritory = Omit<Territory, 'id'>
+export type NewTerritory = Omit<Territory, 'id' | 'avoid'> & { avoid?: boolean }
+/** How many avoidance zones one route can avoid. */
+export const MAX_AVOID_ZONES = 25
 /** How many territories the server takes at a time. */
 export const MAX_TERRITORIES = 100
 
@@ -315,6 +321,8 @@ export interface RouteSettings {
   directionsBias: 'distance' | 'time' | 'timeWithTraffic'
   avoidHighways: boolean
   avoidTolls: boolean
+  /** The avoidance zones (their ids) whose stops the route leaves out when it is optimized. */
+  avoidZones: number[]
   uTurns: TurnRule
   leftTurns: TurnRule
   rightTurns: TurnRule
@@ -333,6 +341,7 @@ export const DEFAULT_SETTINGS: RouteSettings = {
   directionsBias: 'time',
   avoidHighways: false,
   avoidTolls: false,
+  avoidZones: [],
   uTurns: 'allow',
   leftTurns: 'allow',
   rightTurns: 'allow',

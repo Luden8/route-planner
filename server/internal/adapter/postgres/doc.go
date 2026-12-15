@@ -142,19 +142,20 @@ func (d destinationDoc) toDomain() domain.Destination {
 }
 
 type settingsDoc struct {
-	RoundTrip       bool   `json:"roundTrip"`
-	AutoOptimize    bool   `json:"autoOptimize"`
-	LockLast        bool   `json:"lockLast"`
-	TravelSlowdown  int    `json:"travelSlowdown"`
-	ServiceSlowdown int    `json:"serviceSlowdown"`
-	TravelMode      string `json:"travelMode"`
-	DistanceUnit    string `json:"distanceUnit"`
-	DirectionsBias  string `json:"directionsBias"`
-	AvoidHighways   bool   `json:"avoidHighways"`
-	AvoidTolls      bool   `json:"avoidTolls"`
-	UTurns          string `json:"uTurns"`
-	LeftTurns       string `json:"leftTurns"`
-	RightTurns      string `json:"rightTurns"`
+	RoundTrip       bool    `json:"roundTrip"`
+	AutoOptimize    bool    `json:"autoOptimize"`
+	LockLast        bool    `json:"lockLast"`
+	TravelSlowdown  int     `json:"travelSlowdown"`
+	ServiceSlowdown int     `json:"serviceSlowdown"`
+	TravelMode      string  `json:"travelMode"`
+	DistanceUnit    string  `json:"distanceUnit"`
+	DirectionsBias  string  `json:"directionsBias"`
+	AvoidHighways   bool    `json:"avoidHighways"`
+	AvoidTolls      bool    `json:"avoidTolls"`
+	UTurns          string  `json:"uTurns"`
+	LeftTurns       string  `json:"leftTurns"`
+	RightTurns      string  `json:"rightTurns"`
+	AvoidZones      []int64 `json:"avoidZones"`
 
 	ServiceOverrideSeconds int `json:"serviceOverrideSeconds"`
 }

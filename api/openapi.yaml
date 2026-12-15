@@ -112,8 +112,9 @@ paths:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     post:
       operationId: optimizeRoute
+      description: Reorders the route. Stops in the avoidance zones it has switched on are taken out into a route of their own, which follows the first in the answer.
       responses:
-        '200': { $ref: '#/components/responses/Route' }
+        '200': { description: The route, and the unrouted one when stops were left out, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Route' } } } } }
         default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/stops:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
@@ -871,7 +872,7 @@ components:
     Settings:
       type: object
       additionalProperties: false
-      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, uTurns, leftTurns, rightTurns, serviceOverrideSeconds]
+      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, avoidZones, uTurns, leftTurns, rightTurns, serviceOverrideSeconds]
       properties:
         roundTrip: { type: boolean }
         autoOptimize: { type: boolean }
@@ -883,6 +884,7 @@ components:
         directionsBias: { type: string, enum: [distance, time, timeWithTraffic] }
         avoidHighways: { type: boolean }
         avoidTolls: { type: boolean }
+        avoidZones: { type: array, maxItems: 25, items: { type: integer, format: int64 }, description: The avoidance zones (territories with avoid set) whose stops the route leaves out when it is optimized. }
         uTurns: { type: string, enum: [allow, forbid] }
         leftTurns: { type: string, enum: [allow, forbid] }
         rightTurns: { type: string, enum: [allow, forbid] }
@@ -1176,14 +1178,16 @@ components:
         name: { type: string, maxLength: 200 }
         color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
         shape: { $ref: '#/components/schemas/Shape' }
+        avoid: { type: boolean, description: An avoidance zone, not a territory. }
     Territory:
       type: object
-      required: [id, name, color, shape]
+      required: [id, name, color, shape, avoid]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         color: { type: string }
         shape: { $ref: '#/components/schemas/Shape' }
+        avoid: { type: boolean }
     ImportStop:
       type: object
       additionalProperties: false

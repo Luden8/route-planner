@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"github.com/oapi-codegen/nullable"
+	"slices"
 
 	"routeplanner/internal/domain"
 	"routeplanner/internal/usecase"
@@ -95,7 +96,8 @@ func settingsOut(s domain.Settings) Settings {
 		TravelSlowdown: s.TravelSlowdown, ServiceSlowdown: s.ServiceSlowdown,
 		TravelMode: SettingsTravelMode(s.TravelMode), DistanceUnit: SettingsDistanceUnit(s.DistanceUnit),
 		DirectionsBias: SettingsDirectionsBias(s.DirectionsBias), AvoidHighways: s.AvoidHighways, AvoidTolls: s.AvoidTolls,
-		UTurns: SettingsUTurns(s.UTurns), LeftTurns: SettingsLeftTurns(s.LeftTurns), RightTurns: SettingsRightTurns(s.RightTurns),
+		AvoidZones: append([]int64{}, s.AvoidZones...),
+		UTurns:     SettingsUTurns(s.UTurns), LeftTurns: SettingsLeftTurns(s.LeftTurns), RightTurns: SettingsRightTurns(s.RightTurns),
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
 	}
 }
@@ -106,7 +108,8 @@ func settingsIn(s Settings) domain.Settings {
 		TravelSlowdown: s.TravelSlowdown, ServiceSlowdown: s.ServiceSlowdown,
 		TravelMode: string(s.TravelMode), DistanceUnit: string(s.DistanceUnit),
 		DirectionsBias: string(s.DirectionsBias), AvoidHighways: s.AvoidHighways, AvoidTolls: s.AvoidTolls,
-		UTurns: string(s.UTurns), LeftTurns: string(s.LeftTurns), RightTurns: string(s.RightTurns),
+		AvoidZones: slices.Clone(s.AvoidZones),
+		UTurns:     string(s.UTurns), LeftTurns: string(s.LeftTurns), RightTurns: string(s.RightTurns),
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
 	}
 }

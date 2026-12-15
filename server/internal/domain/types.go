@@ -2,6 +2,8 @@
 // It imports only the standard library.
 package domain
 
+import "reflect"
+
 const (
 	Planned   = "planned"
 	Started   = "started"
@@ -70,8 +72,21 @@ type Settings struct {
 	UTurns          string
 	LeftTurns       string
 	RightTurns      string
+	// AvoidZones are the avoidance zones (territories with Avoid set) whose stops the route leaves out.
+	AvoidZones []int64
 	// ServiceOverrideSeconds replaces the service time of every stop in estimates; 0 keeps their own.
 	ServiceOverrideSeconds int
+}
+
+// Same tells whether two sets of settings are alike.
+func (s Settings) Same(o Settings) bool {
+	if len(s.AvoidZones) == 0 {
+		s.AvoidZones = nil
+	}
+	if len(o.AvoidZones) == 0 {
+		o.AvoidZones = nil
+	}
+	return reflect.DeepEqual(s, o)
 }
 
 func DefaultSettings() Settings {

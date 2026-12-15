@@ -82,7 +82,7 @@ func changes(a, b Route) (out []Event) {
 	if a.Status != b.Status {
 		add("status", "Status changed to %s", statusWords[b.Status])
 	}
-	if a.Settings != b.Settings {
+	if !a.Settings.Same(b.Settings) {
 		add("settings", "Settings changed")
 	}
 	if !slices.Equal(a.Breaks, b.Breaks) {

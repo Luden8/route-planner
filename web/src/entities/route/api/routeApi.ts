@@ -94,7 +94,8 @@ export const api = {
   cancelDispatch: (id: string) => request<Route>('DELETE', `${at(id)}/dispatch`),
   setLock: (id: string, locked: boolean) => request<Route>('PUT', `${at(id)}/lock`, { locked }),
   setStatus: (id: string, status: RouteStatus) => request<Route>('PUT', `${at(id)}/status`, { status }),
-  optimize: (id: string) => request<Route>('POST', `${at(id)}/optimize`),
+  /** The route, and a second one when stops were left out of it, being in avoidance zones. */
+  optimize: (id: string) => request<Route[]>('POST', `${at(id)}/optimize`),
   addStop: (id: string, stop: NewStop) => request<Route>('POST', `${at(id)}/stops`, stop),
   editStop: (id: string, stopId: number, patch: StopPatch) => request<Route>('PATCH', `${at(id)}/stops/${stopId}`, patch),
   orderStops: (id: string, stopIds: number[]) => request<Route>('PUT', `${at(id)}/stops/order`, { stopIds }),

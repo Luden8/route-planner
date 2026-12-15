@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { editBlocker, useStore, type Route, type RoutePatch, type RouteSettings } from '@/entities/route'
+import { MAX_AVOID_ZONES, editBlocker, useStore, useTerritories, type Route, type RoutePatch, type RouteSettings } from '@/entities/route'
 import { fromTimeInput, toTimeInput } from '@/shared/lib'
 import { Button, Select, Toggle, inputClass } from '@/shared/ui'
 
@@ -9,7 +9,7 @@ const SECTIONS: Record<string, string[]> = {
   General: ['Route Name', 'Assign User and Vehicle', 'Facility'],
   Schedule: ['Start Time', 'Service Time'],
   Optimization: ['Enable Optimization', 'Route End', 'Travel Mode', 'Distance Unit', 'Slowdown'],
-  Restrictions: ['Directions', 'Avoid Highways', 'Avoid Tolls', 'U-turns', 'Left Turns', 'Right Turns'],
+  Restrictions: ['Directions', 'Avoid Highways', 'Avoid Tolls', 'Avoidance Zones', 'U-turns', 'Left Turns', 'Right Turns'],
 }
 /** Where a route finishes, as the two settings say it. */
 const ENDS = {
@@ -36,6 +36,7 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
   const [draft, setDraft] = useState(route)
   const { directory } = useStore()
   const set = (patch: Partial<Route>) => setDraft((d) => ({ ...d, ...patch }))
+  const zones = useTerritories(true)
   const setting = (patch: Partial<RouteSettings>) => set({ settings: { ...draft.settings, ...patch } })
   const choice = <K extends 'travelMode' | 'distanceUnit' | 'directionsBias' | 'uTurns' | 'leftTurns' | 'rightTurns'>(
     label: string,
@@ -181,6 +182,26 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
               </Setting>
               <Setting title="Avoid Tolls" hint="Keep off toll roads.">
                 <Toggle label="Avoid Tolls" checked={draft.settings.avoidTolls} onChange={(v) => setting({ avoidTolls: v })} />
+              </Setting>
+              <Setting title="Avoidance Zones" hint="When the route is optimized, the stops in these zones are left out and put in a route of their own.">
+                {zones.error && <p role="alert" className="text-red-700">{zones.error}</p>}
+                {zones.territories?.length === 0 && <p className="text-slate-500">There are no avoidance zones. <a href="#/avoidance-zones" className="underline">Add one</a>.</p>}
+                {zones.territories?.map((z) => {
+                  const on = draft.settings.avoidZones.includes(z.id)
+                  return (
+                    <label key={z.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-brand-800"
+                        checked={on}
+                        disabled={!on && draft.settings.avoidZones.length >= MAX_AVOID_ZONES}
+                        onChange={() => setting({ avoidZones: on ? draft.settings.avoidZones.filter((id) => id !== z.id) : [...draft.settings.avoidZones, z.id] })}
+                      />
+                      <span className="size-3 rounded-full" style={{ backgroundColor: z.color }} />
+                      {z.name}
+                    </label>
+                  )
+                })}
               </Setting>
               {(['uTurns', 'leftTurns', 'rightTurns'] as const).map((key) => (
                 <Setting key={key} title={TURNS[key]} hint="Whether the path may use them.">

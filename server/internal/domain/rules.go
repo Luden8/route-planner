@@ -342,11 +342,43 @@ func (r *Route) optimize() {
 }
 
 func (r *Route) Reoptimize() error {
+	_, err := r.ReoptimizeAvoiding(nil)
+	return err
+}
+
+// ReoptimizeAvoiding reorders the stops. First the stops in the avoidance zones the route has
+// switched on are taken out and returned; the start and a stop that has been reported stay.
+func (r *Route) ReoptimizeAvoiding(zones []Territory) (excluded []Destination, err error) {
 	if r.Locked {
-		return ErrLocked
+		return nil, ErrLocked
 	}
+	excluded = r.keepOutOf(zones)
 	r.optimize()
-	return nil
+	return excluded, nil
+}
+
+// keepOutOf takes out the stops that lie in one of the zones the route avoids.
+func (r *Route) keepOutOf(zones []Territory) (out []Destination) {
+	var avoided []Shape
+	for _, z := range zones {
+		if z.Avoid && slices.Contains(r.Settings.AvoidZones, z.ID) {
+			avoided = append(avoided, z.Shape)
+		}
+	}
+	if len(avoided) == 0 {
+		return nil
+	}
+	kept := make([]Destination, 0, len(r.Destinations))
+	for i, d := range r.Destinations {
+		at := Point{Lat: d.Lat, Lng: d.Lng}
+		if i > 0 && !d.IsDepot && !d.Reported() && slices.ContainsFunc(avoided, func(s Shape) bool { return s.Contains(at) }) {
+			out = append(out, d)
+			continue
+		}
+		kept = append(kept, d)
+	}
+	r.Destinations = kept
+	return out
 }
 
 // Reverse turns the stops around; the start and a locked last stop stay.

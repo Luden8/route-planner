@@ -1,21 +1,14 @@
-import { ArrowLeft, Circle as CircleIcon, FileCode2, Hexagon, Pencil, Route as RouteIcon, Square, Trash2, Undo2, BookUser, X } from 'lucide-react'
+import { ArrowLeft, FileCode2, Pencil, Route as RouteIcon, Trash2, BookUser, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
-  canPlan, centerOf, contains, metersBetween, nextColor, orderStop, outline, stopOf, useContacts, useOrders, useTerritories,
-  type ImportStop, type LatLng, type NewTerritory, type Shape, type Territory,
+  canPlan, centerOf, contains, nextColor, orderStop, outline, stopOf, useContacts, useOrders, useTerritories,
+  type ImportStop, type NewTerritory, type Shape, type Territory,
 } from '@/entities/route'
+import { AreaDialog, DrawToolbar, KmlDialog, useDrawing } from '@/features/draw-areas'
 import { PlanDialog, PlanSeparateDialog } from '@/features/plan-stops'
 import { MapView, type MapArea, type MapDot, type MapTrack } from '@/shared/map'
 import { Button, Modal, cx, inputClass } from '@/shared/ui'
-import { KmlDialog } from './KmlDialog'
-import { TerritoryDialog } from './TerritoryDialog'
 
-type Mode = 'polygon' | 'rectangle' | 'circle'
-const MODES: { mode: Mode; label: string; hint: string; icon: typeof Hexagon }[] = [
-  { mode: 'polygon', label: 'Polygon', hint: 'Click the corners, then Finish.', icon: Hexagon },
-  { mode: 'rectangle', label: 'Rectangle', hint: 'Click two opposite corners.', icon: Square },
-  { mode: 'circle', label: 'Circle', hint: 'Click the centre, then a point of the edge.', icon: CircleIcon },
-]
 /** Every dot is a feature of the map; more than this and it gets slow. */
 const DOTS = 3000
 
@@ -32,7 +25,6 @@ export function TerritoriesPage() {
   const book = useTerritories()
   const orders = useOrders()
   const contacts = useContacts()
-  const [draft, setDraft] = useState<{ mode: Mode; points: LatLng[] } | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [day, setDay] = useState('')
   const [open, setOpen] = useState<Open | null>(null)
@@ -50,23 +42,8 @@ export function TerritoriesPage() {
   )
   const chosen = all.filter((t) => selected.has(t.id))
 
-  const finish = (shape: Shape) => {
-    setDraft(null)
-    setOpen({ kind: 'save', shape })
-  }
-  const pick = (at: LatLng) => {
-    if (!draft) return
-    const points = [...draft.points, at]
-    if (draft.mode === 'polygon') return setDraft({ ...draft, points })
-    if (points.length < 2) return setDraft({ ...draft, points })
-    const [a, b] = points
-    if (draft.mode === 'rectangle') {
-      if (a.lat !== b.lat && a.lng !== b.lng) finish({ type: 'rectangle', points })
-    } else {
-      const radius = Math.round(metersBetween(a, b))
-      if (radius > 0) finish({ type: 'circle', points: [a], radius })
-    }
-  }
+  const drawing = useDrawing((shape) => setOpen({ kind: 'save', shape }))
+  const { draft, pick } = drawing
   const select = (id: number) =>
     setSelected((now) => {
       const next = new Set(now)
@@ -122,25 +99,7 @@ export function TerritoriesPage() {
       </header>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Draw a territory" className="flex rounded-md border border-slate-300 bg-white p-0.5">
-          {MODES.map(({ mode, label, icon: Icon }) => (
-            <button key={mode} type="button" aria-pressed={draft?.mode === mode} onClick={() => setDraft(draft?.mode === mode ? null : { mode, points: [] })} className={cx('inline-flex items-center gap-1.5 rounded px-3 py-1', draft?.mode === mode && 'bg-brand-800 text-white')}>
-              <Icon className="size-4" />{label}
-            </button>
-          ))}
-        </div>
-        {draft && (
-          <>
-            <span role="status" className="text-slate-600">{MODES.find((m) => m.mode === draft.mode)!.hint}</span>
-            {draft.mode === 'polygon' && (
-              <>
-                <Button variant="primary" disabled={draft.points.length < 3} onClick={() => finish({ type: 'polygon', points: draft.points })}>Finish</Button>
-                <Button disabled={!draft.points.length} onClick={() => setDraft({ ...draft, points: draft.points.slice(0, -1) })}><Undo2 className="size-4" />Undo</Button>
-              </>
-            )}
-            <Button onClick={() => setDraft(null)}>Cancel</Button>
-          </>
-        )}
+        <DrawToolbar label="Draw a territory" drawing={drawing} />
         {!draft && (
           <div className="flex items-center gap-1">
             <input type="date" aria-label="Scheduled For Date" title="Only orders for this day are counted and planned" className={cx(inputClass, 'w-40')} value={day} onChange={(e) => setDay(e.target.value)} />
@@ -192,12 +151,12 @@ export function TerritoriesPage() {
       </div>
 
       {open?.kind === 'save' && (
-        <TerritoryDialog title="New Territory" name={`Territory ${all.length + 1}`} color={nextColor(all.map((t) => t.color))} onClose={close} onSave={(name, color) => book.add([{ name, color, shape: open.shape }])} />
+        <AreaDialog title="New Territory" noun="Territory" name={`Territory ${all.length + 1}`} color={nextColor(all.map((t) => t.color))} onClose={close} onSave={(name, color) => book.add([{ name, color, shape: open.shape }])} />
       )}
       {open?.kind === 'edit' && (
-        <TerritoryDialog title="Edit Territory" name={open.territory.name} color={open.territory.color} onClose={close} onSave={(name, color) => book.edit(open.territory.id, { name, color, shape: open.territory.shape })} />
+        <AreaDialog title="Edit Territory" noun="Territory" name={open.territory.name} color={open.territory.color} onClose={close} onSave={(name, color) => book.edit(open.territory.id, { name, color, shape: open.territory.shape })} />
       )}
-      {open?.kind === 'kml' && <KmlDialog onClose={close} onSave={(list: NewTerritory[]) => book.add(list)} />}
+      {open?.kind === 'kml' && <KmlDialog noun="Territories" onClose={close} onSave={(list: NewTerritory[]) => book.add(list)} />}
       {open?.kind === 'plan' && <PlanDialog stops={open.stops} name={open.name} day={open.day} onClose={close} />}
       {open?.kind === 'separate' && <PlanSeparateDialog groups={open.groups} day={open.day} onClose={close} onDone={() => { window.location.hash = '#/routes' }} />}
       {open?.kind === 'remove' && (

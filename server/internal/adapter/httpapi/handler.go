@@ -249,8 +249,12 @@ func (h handler) SetStatus(w http.ResponseWriter, r *http.Request, id RouteId) {
 }
 
 func (h handler) OptimizeRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
-	route, err := h.routes.Optimize(r.Context(), id)
-	respond(w, http.StatusOK, route, err)
+	changed, err := h.routes.Optimize(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, routesOut(changed))
 }
 
 func (h handler) AddStop(w http.ResponseWriter, r *http.Request, id RouteId) {

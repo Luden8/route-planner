@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -340,6 +341,7 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	addressBook(t, c)
 	orders(t, c)
 	territories(t, c)
+	avoidanceZones(t, c)
 
 	// The start of new routes: the one that came with the application until the team has its own.
 	startOf := func() map[string]any {
@@ -541,6 +543,60 @@ func territories(t *testing.T, c client) {
 	// A name that was given up can be used again.
 	c.doList("POST", "/territories", `{"territories":[{"name":"North","color":"#000000","shape":`+square+`}]}`, 201)
 	c.do("POST", "/territories/remove", `{"ids":[`+jsonNumber(c.doList("GET", "/territories", "", 200)[0]["id"])+`]}`, 204)
+}
+
+// avoidanceZones: a route switched to avoid a zone leaves the stops in it out of its optimization.
+func avoidanceZones(t *testing.T, c client) {
+	zone := c.doList("POST", "/territories", `{"territories":[{"name":"Flood","color":"#dc2626","avoid":true,"shape":{"type":"circle","points":[{"lat":29.7,"lng":-95.3}],"radius":1000}}]}`, 201)[0]
+	if zone["avoid"] != true {
+		t.Fatalf("a zone says it is one: %v", zone)
+	}
+	if plain := c.doList("POST", "/territories", `{"territories":[{"name":"Plain","color":"#000000","shape":{"type":"circle","points":[{"lat":29.9,"lng":-95.3}],"radius":10}}]}`, 201)[0]; plain["avoid"] != false {
+		t.Fatalf("a territory is not a zone: %v", plain)
+	}
+
+	route := c.do("POST", "/routes", `{"name":"Zoned","date":"2026-12-08","startMinutes":540}`, 201)
+	id := "/routes/" + route["id"].(string)
+	for _, at := range []string{`"alias":"Dry","address":"A","lat":29.8,"lng":-95.4`, `"alias":"Wet","address":"B","lat":29.7,"lng":-95.3`, `"alias":"Dry too","address":"C","lat":29.85,"lng":-95.45`} {
+		c.do("POST", id+"/stops", `{`+at+`}`, 201)
+	}
+	// Without the zone switched on nothing is left out, and the answer is the route alone.
+	if left := c.doList("POST", id+"/optimize", "", 200); len(left) != 1 || len(left[0]["destinations"].([]any)) != 4 {
+		t.Fatalf("optimized without zones: %v", left)
+	}
+
+	settings := route["settings"].(map[string]any)
+	settings["avoidZones"] = []any{zone["id"]}
+	c.do("PATCH", id, `{"settings":`+jsonNumber(settings)+`}`, 200)
+	tooMany := maps.Clone(settings)
+	tooMany["avoidZones"] = make([]any, 26)
+	for i := range tooMany["avoidZones"].([]any) {
+		tooMany["avoidZones"].([]any)[i] = i + 1
+	}
+	c.do("PATCH", id, `{"settings":`+jsonNumber(tooMany)+`}`, 400)
+
+	answer := c.doList("POST", id+"/optimize", "", 200)
+	if len(answer) != 2 {
+		t.Fatalf("optimized with a zone: %v", answer)
+	}
+	aliases := func(r map[string]any) (out []string) {
+		for _, d := range r["destinations"].([]any) {
+			out = append(out, d.(map[string]any)["alias"].(string))
+		}
+		return out
+	}
+	if got := aliases(answer[0]); len(got) != 3 || slices.Contains(got, "Wet") {
+		t.Fatalf("the route keeps the stop in the zone: %v", got)
+	}
+	if got := aliases(answer[1]); len(got) != 2 || got[1] != "Wet" || answer[1]["name"] != "Zoned Unrouted" || answer[1]["date"] != "2026-12-08" {
+		t.Fatalf("the unrouted route: %v %v", got, answer[1]["name"])
+	}
+	// The same call again has nothing more to leave out.
+	if again := c.doList("POST", id+"/optimize", "", 200); len(again) != 1 {
+		t.Fatalf("optimized again: %v", again)
+	}
+	c.do("POST", "/routes/bulk", `{"action":"remove","ids":["`+route["id"].(string)+`","`+answer[1]["id"].(string)+`"]}`, 200)
+	c.do("POST", "/territories/remove", `{"ids":[`+jsonNumber(zone["id"])+`,`+jsonNumber(c.doList("GET", "/territories", "", 200)[1]["id"])+`]}`, 204)
 }
 
 func jsonNumber(v any) string {

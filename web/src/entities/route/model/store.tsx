@@ -110,6 +110,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const byId = new Map(changed.map((r) => [r.id, r]))
       set((all) => all.map((r) => byId.get(r.id) ?? r))
     }
+    /** Like replace, and routes the page does not have yet, such as an unrouted one, are added in front. */
+    const merge = (changed: Route[]) =>
+      set((all) => {
+        const known = new Set(all.map((r) => r.id))
+        const byId = new Map(changed.map((r) => [r.id, r]))
+        return [...changed.filter((r) => !known.has(r.id)), ...all.map((r) => byId.get(r.id) ?? r)]
+      })
     const local = (ids: string[], next: (r: Route) => Route) => {
       const wanted = new Set(ids)
       set((all) => all.map((r) => (wanted.has(r.id) ? next(r) : r)))
@@ -158,12 +165,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLocked: (id: string, locked: boolean) => one(id, (r) => ({ ...r, locked }), () => api.setLock(id, locked)),
       setStatus: (id: string, status: RouteStatus) => one(id, (r) => applyStatus(r, status), () => api.setStatus(id, status)),
       // Only the server optimizes: with time windows the search is too slow for the page.
-      optimize: (id: string) => void send(() => api.optimize(id), (r) => replace([r])),
+      optimize: (id: string) => void send(() => api.optimize(id), merge),
       moveStop: (id: string, from: number, to: number) => stops(id, (r) => moveStop(r.destinations, from, to, r.settings.lockLast)),
       reverseStops: (id: string) => stops(id, (r) => reverseOrder(r.destinations, r.settings.lockLast)),
       orderStops: (id: string, stopIds: number[]) =>
         stops(id, (r) => stopIds.flatMap((stopId) => r.destinations.find((d) => d.id === stopId) ?? [])),
-      optimizeMany: (ids: string[]) => void send(() => api.bulk('optimize', ids), (result) => replace(result.routes)),
+      optimizeMany: (ids: string[]) => void send(() => api.bulk('optimize', ids), (result) => merge(result.routes)),
       reverseMany: (ids: string[]) => void send(() => api.bulk('reverse', ids), (result) => replace(result.routes)),
       duplicateStop: (id: string, stopId: number) => void send(() => api.duplicateStop(id, stopId), (r) => replace([r])),
       makeStart: (id: string, stopId: number) => void send(() => api.makeStart(id, stopId), (r) => replace([r])),
