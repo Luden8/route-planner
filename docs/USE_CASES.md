@@ -534,6 +534,20 @@
 Забор должен быть раньше **всех** доставок своей метки; метка у остановки другого типа (Service, Visit…) ничего не значит. Не сделано из справки: совместные пары (**Joint**: доставка сразу за забором), запрет ставить забор последним, проверка окон пары на конфликт, подсветка парной точки на карте, обратная пара «вернуть».
 
 
+### UC-55. Навыки водителей и атрибуты машин
+
+По статьям [driver-skills-management](https://support.route4me.com/driver-skills-management/), [driver-skills-and-vehicle-attributes-with-mixed-fleet-routing](https://support.route4me.com/driver-skills-and-vehicle-attributes-with-mixed-fleet-routing/) и [driver-skills-route-optimization](https://support.route4me.com/driver-skills-route-optimization/) (прочитаны 16.12.2026). Статьи не говорят, что бывает с остановкой, которую некому обслужить; у нас она попадает в список «не поместились» с причиной.
+
+- **UC-55.1** На странице **Team** у водителя поле «<имя> skills», у машины колонка **Attributes**: названия через запятую, сохраняются по Enter или уходу из поля. Пробелы и повторы (в любом регистре) убираются, не больше 20 названий по 50 знаков.
+- **UC-55.2** В панели остановки поле **Required Skills**: что остановка требует от водителя и машины вместе.
+- **UC-55.3** Колонка **Required Skills** в файле (названия через запятую) задаёт требования остановок.
+- **UC-55.4** В раскладке по водителям остановка достаётся только машине, у которой вместе с её водителем есть **все** названные навыки; регистр не важен. Пара «забор и доставка» требует навыки обеих остановок.
+- **UC-55.5** Остановка, которую некому обслужить, попадает в список «не поместились» с причиной «No driver and vehicle together have: …».
+- **UC-55.6** Смена вместимости машины не стирает её атрибуты; удалённый водитель уносит свои навыки.
+
+Требование — одно «нужно всё», без режима «хватит любого» (**SKILLS_MATCH_TYPE**). Не сделано: совпадение склада с навыками (**Depot Matching**), предупреждение на обычном маршруте, если у водителя не хватает навыков, навыки в профиле оптимизации и в колонке экипажей.
+
+
 ### UC-35. Команда и машины
 
 - **UC-35.1** **Team** в списке: водители, машины, склады, контракты, клиенты, экипажи; новый водитель сразу доступен для назначения.
@@ -709,6 +723,7 @@
 | UC-50 фото и подпись | ✅ `POST /driver/routes/{id}/stops/{stopId}/proofs`; `GET …/proofs/{proofId}`, `DELETE /routes/{id}/proofs/{proofId}` | — |
 | UC-33 адресная книга | ✅ `GET, POST /contacts`, `PUT /contacts/{id}`, `POST /contacts/remove`; в остановку — `contactId` | `/api.v4/address_book.php` |
 | UC-51 заказы | ✅ `GET, POST /orders`, `PUT /orders/{id}`, `POST /orders/remove`, `POST /orders/bulk` `{ids, action: reschedule\|cancel\|restore, scheduledFor}`; `orderId` у остановки | `/api.v4/order.php` |
+| UC-55 навыки и атрибуты | ✅ `PUT /directory/{drivers,vehicles}/{name}/skills`, `driverSkills` и `vehicles[].attributes` в `/directory`, `skills` у остановки; `POST /plans` отдаёт их решателю | `/api.v4/optimization_problem.php` |
 | UC-54 приём и доставка | ✅ `pair` у остановки и в `details` импорта; `POST /plans` решает пары как отправки | `/api.v4/optimization_problem.php` |
 | UC-53 зоны объезда | ✅ те же `/territories` с `avoid: true`; `avoidZones` в `settings` маршрута; `POST /routes/{id}/optimize` отвечает массивом (маршрут и «Unrouted») | — |
 | UC-52 территории | ✅ `GET, POST /territories`, `PUT /territories/{id}`, `POST /territories/remove`; форма — `polygon`, `rectangle` или `circle` | `/api.v4/territory.php` |

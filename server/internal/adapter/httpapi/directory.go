@@ -23,12 +23,17 @@ func directoryOut(d domain.Directory) Directory {
 	names := func(list []string) []string { return append([]string{}, list...) }
 	vehicles := make([]Vehicle, len(d.Vehicles))
 	for i, v := range d.Vehicles {
-		vehicles[i] = Vehicle{Name: v.Name, Cube: &v.Cube, Pieces: &v.Pieces, Weight: &v.Weight, Revenue: &v.Revenue}
+		attributes := append([]string{}, v.Attributes...)
+		vehicles[i] = Vehicle{Name: v.Name, Cube: &v.Cube, Pieces: &v.Pieces, Weight: &v.Weight, Revenue: &v.Revenue, Attributes: &attributes}
+	}
+	driverSkills := map[string]Skills{}
+	for name, skills := range d.Skills {
+		driverSkills[name] = append([]string{}, skills...)
 	}
 	return Directory{
 		Depot:   (*Depot)(d.Depot),
 		Drivers: names(d.Drivers), Facilities: names(d.Facilities), Contracts: names(d.Contracts),
-		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles,
+		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles, DriverSkills: driverSkills,
 	}
 }
 
@@ -75,6 +80,17 @@ func (h handler) SetCapacity(w http.ResponseWriter, r *http.Request, kind Kind, 
 	}
 	body.Name = name
 	d, err := h.routes.SetCapacity(r.Context(), vehicleIn(body))
+	respondDirectory(w, http.StatusOK, d, err)
+}
+
+func (h handler) SetSkills(w http.ResponseWriter, r *http.Request, kind Kind, name string) {
+	body, ok := decode[struct {
+		Skills Skills `json:"skills"`
+	}](w, r)
+	if !ok {
+		return
+	}
+	d, err := h.routes.SetSkills(r.Context(), string(kind), name, body.Skills)
 	respondDirectory(w, http.StatusOK, d, err)
 }
 

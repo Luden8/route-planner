@@ -14,6 +14,8 @@ interface Store {
   clearDepot: () => void
   addEntry: (kind: DirectoryKind, name: string) => void
   setCapacity: (vehicle: Vehicle) => void
+  /** Skills of a driver, or what a vehicle has. */
+  setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) => void
   removeEntry: (kind: DirectoryKind, name: string) => void
   /** Creates the routes of a plan. Resolves to what was made, or null if it was refused. */
   plan: (request: PlanRequest) => Promise<Plan | null>
@@ -179,6 +181,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearDepot: () => void send(() => api.clearDepot(), setDirectory),
       addEntry: (kind: DirectoryKind, name: string) => void send(() => api.addEntry(kind, { name }), setDirectory),
       setCapacity: (vehicle: Vehicle) => void send(() => api.setCapacity(vehicle), setDirectory),
+      setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) => void send(() => api.setSkills(kind, name, skills), setDirectory),
       removeEntry: (kind: DirectoryKind, name: string) => void send(() => api.removeEntry(kind, name), setDirectory),
       plan: (request: PlanRequest) => send(() => api.plan(request), (done) => set((all) => [...done.created, ...all])),
       refresh: (id: string) =>

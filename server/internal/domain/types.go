@@ -27,7 +27,9 @@ type Destination struct {
 	Priority       int
 	// Pair ties a PICKUP to the DELIVERY that takes what was picked up: they share the label,
 	// and the pickup comes first. Empty for a stop that is not part of a pair.
-	Pair           string
+	Pair string
+	// Skills are what the stop asks of the driver and the vehicle, together.
+	Skills         []string
 	TrackingNumber string
 	OrderNo        string
 	InvoiceNo      string

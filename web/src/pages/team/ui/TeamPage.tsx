@@ -1,6 +1,6 @@
 import { ArrowLeft, Plus, X } from 'lucide-react'
 import { useState } from 'react'
-import { useStore, type DirectoryKind, type Vehicle } from '@/entities/route'
+import { MAX_SKILL_LEN, formatSkills, parseSkills, useStore, type DirectoryKind, type Vehicle } from '@/entities/route'
 import { Button, cx, inputClass } from '@/shared/ui'
 import { Accounts } from './Accounts'
 import { Depot } from './Depot'
@@ -24,6 +24,27 @@ function Adder({ kind, label }: { kind: DirectoryKind; label: string }) {
       <input aria-label={`New ${label}`} placeholder={`New ${label}`} maxLength={100} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
       <Button type="submit" aria-label={`Add ${label}`} disabled={!name.trim()}><Plus className="size-4" /></Button>
     </form>
+  )
+}
+
+/** The skills of a driver, or what a vehicle has: names between commas. */
+function SkillsInput({ label, skills, onCommit }: { label: string; skills: string[]; onCommit: (skills: string[]) => void }) {
+  return (
+    <input
+      aria-label={label}
+      placeholder="none"
+      className={inputClass}
+      maxLength={MAX_SKILL_LEN * 20}
+      // A new saved value starts a new draft.
+      key={formatSkills(skills)}
+      defaultValue={formatSkills(skills)}
+      onBlur={(e) => {
+        const next = parseSkills(e.target.value)
+        if (formatSkills(next) !== formatSkills(skills)) onCommit(next)
+        else e.target.value = formatSkills(skills)
+      }}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
   )
 }
 
@@ -59,6 +80,7 @@ export function TeamPage() {
             <tr className="border-b border-slate-200 text-left">
               <th scope="col" className="py-1">Name</th>
               {CAPACITIES.map(([key, label]) => <th key={key} scope="col" className="w-32 px-2">{label}</th>)}
+              <th scope="col" className="w-56 px-2">Attributes</th>
               <th className="w-8" />
             </tr>
           </thead>
@@ -82,6 +104,9 @@ export function TeamPage() {
                     />
                   </td>
                 ))}
+                <td className="px-2 py-1">
+                  <SkillsInput label={`${v.name} attributes`} skills={v.attributes} onCommit={(next) => store.setSkills('vehicles', v.name, next)} />
+                </td>
                 <td><Remove name={v.name} onClick={() => store.removeEntry('vehicles', v.name)} /></td>
               </tr>
             ))}
@@ -98,8 +123,11 @@ export function TeamPage() {
             <h2 className="mb-2 font-semibold text-slate-900">{LISTS[kind]}</h2>
             <ul>
               {directory[kind].map((name) => (
-                <li key={name} className="flex items-center justify-between border-b border-slate-100 py-1">
+                <li key={name} className="flex items-center justify-between gap-2 border-b border-slate-100 py-1">
                   {name}
+                  {kind === 'drivers' && (
+                    <SkillsInput label={`${name} skills`} skills={directory.driverSkills[name] ?? []} onCommit={(next) => store.setSkills('drivers', name, next)} />
+                  )}
                   <Remove name={name} onClick={() => store.removeEntry(kind, name)} />
                 </li>
               ))}

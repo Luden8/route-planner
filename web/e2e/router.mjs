@@ -41,10 +41,11 @@ function solve({ vehicles, jobs = [], shipments = [], matrices }) {
   let turn = 0
   // A shipment is two steps of one vehicle, the pickup first; a job is one.
   const things = [
-    ...jobs.map((job) => ({ at: job.location_index, load: job.delivery, steps: [{ type: 'job', id: job.id }] })),
+    ...jobs.map((job) => ({ at: job.location_index, load: job.delivery, skills: job.skills ?? [], steps: [{ type: 'job', id: job.id }] })),
     ...shipments.map((s) => ({
       at: s.pickup.location_index,
       load: s.amount,
+      skills: s.skills ?? [],
       steps: [{ type: 'pickup', id: s.pickup.id }, { type: 'delivery', id: s.delivery.id }],
     })),
   ]
@@ -53,7 +54,7 @@ function solve({ vehicles, jobs = [], shipments = [], matrices }) {
     if (apart) order.sort((a, b) => matrices.car.distances[vehicles[a].start_index][thing.at] - matrices.car.distances[vehicles[b].start_index][thing.at])
     for (const i of order) {
       const route = routes[i]
-      const fits = route.jobs.length + thing.steps.length <= vehicles[i].max_tasks && thing.load.every((n, d) => route.load[d] + n <= vehicles[i].capacity[d])
+      const fits = thing.skills.every((k) => (vehicles[i].skills ?? []).includes(k)) && route.jobs.length + thing.steps.length <= vehicles[i].max_tasks && thing.load.every((n, d) => route.load[d] + n <= vehicles[i].capacity[d])
       if (!fits) continue
       route.jobs.push(...thing.steps)
       route.load = route.load.map((n, d) => n + thing.load[d])

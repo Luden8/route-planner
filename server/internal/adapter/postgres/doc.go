@@ -16,19 +16,20 @@ type destinationDoc struct {
 	TimeWindows []windowDoc `json:"timeWindows"`
 	Notes       []noteDoc   `json:"notes"`
 	// Visited is how routes were stored before visits had a status.
-	Visited        bool    `json:"visited,omitempty"`
-	ServiceSeconds int     `json:"serviceSeconds"`
-	Priority       int     `json:"priority"`
-	Pair           string  `json:"pair,omitempty"`
-	TrackingNumber string  `json:"trackingNumber"`
-	OrderNo        string  `json:"orderNo"`
-	InvoiceNo      string  `json:"invoiceNo"`
-	ReferenceNo    string  `json:"referenceNo"`
-	Revenue        float64 `json:"revenue"`
-	Cost           float64 `json:"cost"`
-	Cube           float64 `json:"cube"`
-	Pieces         float64 `json:"pieces"`
-	Weight         float64 `json:"weight"`
+	Visited        bool     `json:"visited,omitempty"`
+	ServiceSeconds int      `json:"serviceSeconds"`
+	Priority       int      `json:"priority"`
+	Pair           string   `json:"pair,omitempty"`
+	Skills         []string `json:"skills,omitempty"`
+	TrackingNumber string   `json:"trackingNumber"`
+	OrderNo        string   `json:"orderNo"`
+	InvoiceNo      string   `json:"invoiceNo"`
+	ReferenceNo    string   `json:"referenceNo"`
+	Revenue        float64  `json:"revenue"`
+	Cost           float64  `json:"cost"`
+	Cube           float64  `json:"cube"`
+	Pieces         float64  `json:"pieces"`
+	Weight         float64  `json:"weight"`
 
 	ServiceType  string     `json:"serviceType,omitempty"`
 	ServiceCode  string     `json:"serviceCode,omitempty"`
@@ -104,7 +105,7 @@ func destinationToDoc(d domain.Destination) destinationDoc {
 	return destinationDoc{
 		ID: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
 		StopType: d.StopType, VisitStatus: d.VisitStatus, TimeWindows: windows, Notes: notes,
-		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair,
+		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair, Skills: d.Skills,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
@@ -133,7 +134,7 @@ func (d destinationDoc) toDomain() domain.Destination {
 	return domain.Destination{
 		ID: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
 		StopType: d.StopType, VisitStatus: status, TimeWindows: windows, Notes: notes,
-		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair,
+		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair, Skills: d.Skills,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,

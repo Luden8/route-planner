@@ -347,6 +347,23 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	c.do("POST", "/directory/vehicles", `{"name":"Van","weight":500}`, 201)
 	c.do("PUT", "/directory/vehicles/Van", `{"name":"Van","weight":700,"pieces":10}`, 200)
 	c.do("PUT", "/directory/drivers/Ann", `{"name":"Ann","weight":1}`, 409)
+	// Skills of a driver and attributes of a vehicle; a capacity change leaves the attributes alone.
+	if d := c.do("PUT", "/directory/drivers/Ann/skills", `{"skills":[" Hazmat ","hazmat","Night"]}`, 200); fmt.Sprint(d["driverSkills"]) != "map[Ann:[Hazmat Night]]" {
+		t.Fatalf("driver skills: %v", d["driverSkills"])
+	}
+	c.do("PUT", "/directory/vehicles/Van/skills", `{"skills":["Fridge"]}`, 200)
+	c.do("PUT", "/directory/vehicles/Van", `{"name":"Van","weight":800}`, 200)
+	if d := c.do("GET", "/directory", "", 200); fmt.Sprint(d["vehicles"].([]any)[0].(map[string]any)["attributes"]) != "[Fridge]" {
+		t.Fatalf("attributes: %v", d["vehicles"])
+	}
+	c.do("PUT", "/directory/drivers/Bob/skills", `{"skills":[]}`, 404)
+	c.do("PUT", "/directory/facilities/Yard/skills", `{"skills":[]}`, 409)
+	c.do("PUT", "/directory/drivers/Ann/skills", `{"skills":["`+strings.Repeat("x", 51)+`"]}`, 400)
+	// A stop asks for skills too.
+	asking := c.do("POST", "/routes", `{"name":"Asking","date":"2026-12-09","startMinutes":540,"stops":[{"alias":"X","address":"1 Main","lat":29.77,"lng":-95.36,"details":{"skills":[" Fridge ","fridge"]}}]}`, 201)
+	if fmt.Sprint(asking["destinations"].([]any)[1].(map[string]any)["skills"]) != "[Fridge]" {
+		t.Fatalf("stop skills: %v", asking["destinations"])
+	}
 	holder := c.do("POST", "/routes", `{"name":"Holder","date":"2026-12-09","startMinutes":540}`, 201)["id"].(string)
 	c.do("PATCH", "/routes/"+holder, `{"driver":"Ann"}`, 200)
 	c.do("DELETE", "/directory/drivers/Ann", "", 409)

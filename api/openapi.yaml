@@ -544,6 +544,15 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Directory' }
         default: { $ref: '#/components/responses/Error' }
+  /directory/{kind}/{name}/skills:
+    parameters: [{ $ref: '#/components/parameters/Kind' }, { name: name, in: path, required: true, schema: { type: string } }]
+    put:
+      operationId: setSkills
+      description: Replaces the skills of a driver, or the attributes of a vehicle. Only for the drivers and vehicles lists.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [skills], properties: { skills: { $ref: '#/components/schemas/Skills' } } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
   /plans:
     post:
       operationId: planRoutes
@@ -915,7 +924,7 @@ components:
         data: { type: string, format: byte, maxLength: 2800000, description: A JPEG or PNG picture of at most 2 MB. }
     Destination:
       type: object
-      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, proofs, serviceSeconds, priority, pair, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight, serviceType, serviceCode, customerName, phone, email, custom, arrivedAt, departedAt]
+      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, proofs, serviceSeconds, priority, pair, skills, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight, serviceType, serviceCode, customerName, phone, email, custom, arrivedAt, departedAt]
       properties:
         id: { type: integer, format: int64 }
         alias: { $ref: '#/components/schemas/Text' }
@@ -931,6 +940,7 @@ components:
         serviceSeconds: { type: integer, minimum: 0 }
         priority: { type: integer, minimum: 0 }
         pair: { $ref: '#/components/schemas/PairLabel' }
+        skills: { $ref: '#/components/schemas/Skills' }
         trackingNumber: { $ref: '#/components/schemas/Text' }
         orderNo: { $ref: '#/components/schemas/Text' }
         invoiceNo: { $ref: '#/components/schemas/Text' }
@@ -1005,6 +1015,7 @@ components:
         startMinutes: { $ref: '#/components/schemas/StartMinutes' }
         stops: { type: array, maxItems: 200, description: Destinations the route starts with, items: { $ref: '#/components/schemas/ImportStop' } }
         keepOrder: { type: boolean, description: Keep the given order and turn automatic optimization off. }
+    Skills: { type: array, maxItems: 20, items: { type: string, maxLength: 50 }, description: Names, matched without regard to case; repeats are dropped. }
     Vehicle:
       type: object
       additionalProperties: false
@@ -1016,9 +1027,10 @@ components:
         pieces: { $ref: '#/components/schemas/Amount' }
         weight: { $ref: '#/components/schemas/Amount' }
         revenue: { $ref: '#/components/schemas/Amount' }
+        attributes: { allOf: [{ $ref: '#/components/schemas/Skills' }], description: What the vehicle has. Set by the skills call, ignored when the vehicle is added or its capacity changed. }
     Directory:
       type: object
-      required: [drivers, vehicles, facilities, contracts, customers, crews]
+      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills]
       properties:
         drivers: { type: array, items: { type: string } }
         vehicles: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
@@ -1026,6 +1038,7 @@ components:
         contracts: { type: array, items: { type: string } }
         customers: { type: array, items: { type: string } }
         crews: { type: array, items: { type: string } }
+        driverSkills: { type: object, additionalProperties: { $ref: '#/components/schemas/Skills' }, description: The skills of each driver that has any. }
         depot: { $ref: '#/components/schemas/Depot' }
     Depot:
       type: object
@@ -1284,6 +1297,7 @@ components:
         serviceSeconds: { type: integer, minimum: 0 }
         priority: { type: integer, minimum: 0 }
         pair: { $ref: '#/components/schemas/PairLabel' }
+        skills: { $ref: '#/components/schemas/Skills' }
         trackingNumber: { $ref: '#/components/schemas/Text' }
         orderNo: { $ref: '#/components/schemas/Text' }
         invoiceNo: { $ref: '#/components/schemas/Text' }

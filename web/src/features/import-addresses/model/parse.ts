@@ -1,5 +1,5 @@
 // From the cells of a file to destinations that can be added.
-import { MAX_PAIR_LABEL, MAX_WINDOWS, STOP_TYPE_LABELS, windowsBlocker, type StopPatch, type StopType, type TimeWindow } from '@/entities/route'
+import { MAX_PAIR_LABEL, MAX_SKILLS, MAX_SKILL_LEN, MAX_WINDOWS, parseSkills, STOP_TYPE_LABELS, windowsBlocker, type StopPatch, type StopType, type TimeWindow } from '@/entities/route'
 import { parsePoint } from '@/shared/lib'
 
 /** What a column can hold, with the headings that are recognized by themselves. */
@@ -30,6 +30,7 @@ export const FIELDS = {
   cost: ['Cost', 'cost'],
   priority: ['Priority', 'priority'],
   pickup: ['Pickup', 'pickup', 'pick up', 'pickup id'],
+  skills: ['Required Skills', 'required skills', 'skills', 'required skill'],
   dropoff: ['Dropoff', 'dropoff', 'drop off', 'drop-off', 'dropoff id'],
   scheduled: ['Scheduled For', 'scheduled for', 'scheduled', 'scheduled date', 'schedule', 'date', 'delivery date'],
   note: ['Notes', 'notes', 'note', 'instructions', 'comment'],
@@ -142,6 +143,13 @@ export function toDrafts(rows: string[][], mapping: Mapping): Draft[] {
         details.stopType = pickup ? 'PICKUP' : 'DELIVERY'
         details.pair = pickup || dropoff
       } else problems.push('pair label')
+    }
+
+    const skills = get('skills')
+    if (skills) {
+      const named = skills.split(/[,;\n]/).map((n) => n.trim()).filter(Boolean)
+      if (named.some((n) => n.length > MAX_SKILL_LEN) || new Set(named.map((n) => n.toLowerCase())).size > MAX_SKILLS) problems.push('skills')
+      else details.skills = parseSkills(skills)
     }
 
     const service = get('service')

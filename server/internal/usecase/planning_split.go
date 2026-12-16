@@ -120,7 +120,7 @@ func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.D
 		}
 		d.ID = int64(-i - 2) // no stored destination has such an id
 		stops[i] = d
-		p.Jobs = append(p.Jobs, domain.Job{ServiceSeconds: d.ServiceSeconds, Windows: d.TimeWindows, Load: loadOf(d), Priority: d.Priority})
+		p.Jobs = append(p.Jobs, domain.Job{ServiceSeconds: d.ServiceSeconds, Windows: d.TimeWindows, Load: loadOf(d), Priority: d.Priority, Skills: d.Skills})
 	}
 	if p.Pairs, err = pairsOf(stops); err != nil {
 		return p, nil, nil, err
@@ -143,6 +143,7 @@ func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.D
 				cart.Capacity = domain.Load{Pieces: v.Pieces, Weight: v.Weight, Cube: v.Cube}
 			}
 		}
+		cart.Skills = append(slices.Clone(directory.VehicleAttributes(c.Vehicle)), directory.DriverSkills(nameOf(c.Driver))...)
 		p.Carts = append(p.Carts, cart)
 	}
 	world := domain.Route{Settings: domain.DefaultSettings(), Destinations: append(slices.Clone(starts), stops...)}
@@ -304,4 +305,11 @@ func crewName(c Crewing) string {
 		return *c.Driver
 	}
 	return c.Vehicle
+}
+
+func nameOf(name *string) string {
+	if name == nil {
+		return ""
+	}
+	return *name
 }

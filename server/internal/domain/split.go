@@ -2,7 +2,10 @@
 // destination may be left over. The solving itself is outside.
 package domain
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Load is what a destination takes up, or a vehicle can carry.
 type Load struct{ Pieces, Weight, Cube float64 }
@@ -13,6 +16,8 @@ type Job struct {
 	Windows        []TimeWindow
 	Load           Load
 	Priority       int // 0 is the highest
+	// Skills are what the cart must have, together between its driver and its vehicle.
+	Skills []string
 }
 
 // Pair is a pickup and the drop-off that takes what it picked up: one cart does both, the pickup first.
@@ -26,7 +31,8 @@ type Pair struct {
 type Cart struct {
 	Capacity Load // 0 means no limit
 	MaxJobs  int
-	Depot    int // where it starts, and ends if the trip is round: a position among the depots
+	Skills   []string // of the driver and the vehicle together
+	Depot    int      // where it starts, and ends if the trip is round: a position among the depots
 }
 
 // Problem is a day to be planned. Locations are the depots followed by the jobs.
@@ -77,7 +83,17 @@ func (p Problem) WhyLeft(job int) string {
 			need = pair.Load
 		}
 	}
+	asked := j.Skills
+	for _, pair := range p.Pairs {
+		if job == pair.Pickup {
+			asked = append(slices.Clone(asked), p.Jobs[pair.Delivery].Skills...)
+		} else if job == pair.Delivery {
+			asked = append(slices.Clone(asked), p.Jobs[pair.Pickup].Skills...)
+		}
+	}
 	switch {
+	case !slices.ContainsFunc(p.Carts, func(c Cart) bool { return len(Missing(c.Skills, asked)) == 0 }):
+		return "No driver and vehicle together have: " + strings.Join(asked, ", ")
 	case !slices.ContainsFunc(p.Carts, func(c Cart) bool { return c.holds(need) }):
 		return "Too big for every vehicle"
 	case len(j.Windows) > 0 && !slices.ContainsFunc(j.Windows, func(w TimeWindow) bool { return w.To >= p.StartMin && w.From <= p.EndMin }):

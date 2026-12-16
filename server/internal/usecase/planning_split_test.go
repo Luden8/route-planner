@@ -223,3 +223,40 @@ func TestPlanSendsPickupsAndDropoffsAsPairs(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanGivesEachVehicleTheSkillsOfItsDriverAndItself(t *testing.T) {
+	var asked domain.Problem
+	routes := usecase.NewRoutes(memory.New(), time.Now, domain.NewDestination(0, "Start", "Depot", 29.76, -95.36), usecase.Services{Solver: fixed{domain.Solution{Routes: [][]int{{0}, {}}}, &asked}})
+	ctx := context.Background()
+	for _, add := range []struct {
+		kind, name string
+		skills     []string
+	}{{domain.Drivers, "Ann", []string{"Hazmat"}}, {domain.Vehicles, "Van", []string{"Fridge"}}, {domain.Vehicles, "Truck", nil}} {
+		if _, err := routes.AddEntry(ctx, add.kind, domain.Vehicle{Name: add.name}); err != nil {
+			t.Fatal(err)
+		}
+		if add.skills != nil {
+			if _, err := routes.SetSkills(ctx, add.kind, add.name, add.skills); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	ann := "Ann"
+	asks := []string{"fridge", "Hazmat"}
+	stop := domain.Arrival{Stop: domain.NewDestination(0, "Cold", "Cold", 29.8, -95.3), Details: domain.StopEdit{Skills: &asks}}
+	in := usecase.PlanRequest{Name: "P", Date: "2026-12-07", StartMin: 540, EndMin: 1020, DryRun: true,
+		Crewings: []usecase.Crewing{{Vehicle: "Van", Driver: &ann}, {Vehicle: "Truck"}},
+		Stops:    []domain.Arrival{stop}}
+	if _, err := routes.Plan(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked.Jobs[0].Skills) != 2 {
+		t.Fatalf("the stop asks for %v", asked.Jobs[0].Skills)
+	}
+	if got := asked.Carts[0].Skills; len(domain.Missing(got, asks)) != 0 {
+		t.Fatalf("the van with Ann has %v", got)
+	}
+	if got := asked.Carts[1].Skills; len(got) != 0 {
+		t.Fatalf("the truck has %v", got)
+	}
+}

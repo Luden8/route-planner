@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react'
 import { useState, type InputHTMLAttributes } from 'react'
-import { MAX_PAIR_LABEL, STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
+import { MAX_PAIR_LABEL, formatSkills, parseSkills, STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
 import { formatTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
 import { CustomFields, Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
 import { AddressField } from './AddressField'
@@ -123,6 +123,13 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
               placeholder="Same as its pickup or drop-off"
               value={d.pair}
               onCommit={(v) => onChange({ pair: v.trim() })}
+            />
+          </Row>
+          <Row label="Required Skills">
+            <DraftInput
+              placeholder="Skills of the driver or the vehicle, separated by commas"
+              value={formatSkills(d.skills)}
+              onCommit={(v) => onChange({ skills: parseSkills(v) })}
             />
           </Row>
           {text('Service Type', 'serviceType')}

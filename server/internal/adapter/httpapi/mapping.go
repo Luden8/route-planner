@@ -82,7 +82,7 @@ func destinationOut(d domain.Destination) Destination {
 		ContactId: contact, OrderId: order,
 		VisitStatus: VisitStatus(d.VisitStatus), TimeWindows: windows, Notes: notes, Proofs: proofsOut(d.Proofs),
 		Id: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
-		StopType: StopType(d.StopType), ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair,
+		StopType: StopType(d.StopType), ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair, Skills: append([]string{}, d.Skills...),
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
@@ -198,8 +198,8 @@ func stopEditIn(p StopPatch) domain.StopEdit {
 		windows = &list
 	}
 	return domain.StopEdit{
-		TimeWindows: windows,
-		Alias:       p.Alias, Address: p.Address, StopType: (*string)(p.StopType),
+		TimeWindows: windows, Skills: p.Skills,
+		Alias: p.Alias, Address: p.Address, StopType: (*string)(p.StopType),
 		ServiceSeconds: p.ServiceSeconds, Priority: p.Priority, Pair: p.Pair,
 		TrackingNumber: p.TrackingNumber, OrderNo: p.OrderNo, InvoiceNo: p.InvoiceNo, Reference: p.ReferenceNo,
 		Revenue: p.Revenue, Cost: p.Cost, Cube: p.Cube, Pieces: p.Pieces, Weight: p.Weight,

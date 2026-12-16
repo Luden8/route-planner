@@ -125,6 +125,8 @@ export interface Vehicle {
   pieces: number
   weight: number
   revenue: number
+  /** What the vehicle has; a stop can ask for it. */
+  attributes: string[]
 }
 
 /** Where new routes start. */
@@ -144,8 +146,10 @@ export interface Directory {
   contracts: string[]
   customers: string[]
   crews: string[]
+  /** The skills of each driver that has any. */
+  driverSkills: Record<string, string[]>
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills'>
 
 export interface PlannedRoute {
   /** Null while only looking. */
@@ -272,6 +276,8 @@ export interface Destination {
   priority: number
   /** Ties a PICKUP to the DELIVERY that takes what it picked up: the same label, the pickup first. Empty for none. */
   pair: string
+  /** What the stop asks of the driver and the vehicle together. */
+  skills: string[]
   trackingNumber: string
   orderNo: string
   invoiceNo: string

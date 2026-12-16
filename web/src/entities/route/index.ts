@@ -3,6 +3,7 @@ export type { ImportStop, Plan, PlanRequest, NewStop, RoutePatch, StopPatch, Vis
 export * from './model/math'
 export * from './model/metrics'
 export * from './model/queries'
+export * from './model/skills'
 export * from './model/rules'
 export * from './model/types'
 export { StoreProvider, useStore } from './model/store'

@@ -27,6 +27,12 @@ func fill(v reflect.Value, n *int) {
 	case reflect.Slice:
 		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
 		fill(v.Index(0), n)
+	case reflect.Map:
+		v.Set(reflect.MakeMap(v.Type()))
+		key, value := reflect.New(v.Type().Key()).Elem(), reflect.New(v.Type().Elem()).Elem()
+		fill(key, n)
+		fill(value, n)
+		v.SetMapIndex(key, value)
 	case reflect.Struct:
 		for i := range v.NumField() {
 			fill(v.Field(i), n)
@@ -116,5 +122,23 @@ func TestEveryFieldOfATerritoryIsStored(t *testing.T) {
 	}
 	if got := stored.toDomain(); !reflect.DeepEqual(got, territory) {
 		t.Errorf("lost on the way:\n got %+v\nwant %+v", got, territory)
+	}
+}
+
+func TestEveryFieldOfTheDirectoryIsStored(t *testing.T) {
+	var directory domain.Directory
+	n := 0
+	fill(reflect.ValueOf(&directory).Elem(), &n)
+
+	raw, err := json.Marshal(directoryToDoc(directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored directoryDoc
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.toDomain(); !reflect.DeepEqual(got, directory) {
+		t.Errorf("lost on the way:\n got %+v\nwant %+v", got, directory)
 	}
 }

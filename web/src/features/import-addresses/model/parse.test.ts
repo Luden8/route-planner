@@ -65,4 +65,15 @@ describe('reading a file', () => {
       [undefined, undefined, ['pair label']],
     ])
   })
+
+  it('reads the skills a stop asks for, between commas, without repeats', () => {
+    const rows = parseCsv('Name,Lat,Lng,Required_Skills\nA,29.8,-95.3,"Fridge, fridge ,Hazmat"\nB,29.9,-95.3,\nC,29.7,-95.3,'+'x'.repeat(51)+'\nD,29.6,-95.3,"'+Array.from({ length: 21 }, (_, n) => `s${n}`).join(',')+'"')
+    const drafts = toDrafts(rows, guessMapping(rows[0]))
+    expect(drafts.map((d) => [d.details.skills, d.problems])).toEqual([
+      [['Fridge', 'Hazmat'], []],
+      [undefined, []],
+      [undefined, ['skills']],
+      [undefined, ['skills']],
+    ])
+  })
 })

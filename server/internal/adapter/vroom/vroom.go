@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +46,7 @@ type vehicle struct {
 	Capacity   [3]int64 `json:"capacity"`
 	TimeWindow [2]int   `json:"time_window"`
 	MaxTasks   int      `json:"max_tasks"`
+	Skills     []int    `json:"skills,omitempty"`
 }
 
 type job struct {
@@ -54,6 +56,7 @@ type job struct {
 	Delivery [3]int64 `json:"delivery"`
 	Windows  [][2]int `json:"time_windows,omitempty"`
 	Priority int      `json:"priority"`
+	Skills   []int    `json:"skills,omitempty"`
 }
 
 // stop is one end of a shipment: where something is picked up, or where it is left.
@@ -69,6 +72,7 @@ type shipment struct {
 	Delivery stop     `json:"delivery"`
 	Amount   [3]int64 `json:"amount"`
 	Priority int      `json:"priority"`
+	Skills   []int    `json:"skills,omitempty"`
 }
 
 type matrix struct {
@@ -106,10 +110,32 @@ func end(p domain.Problem, i int) stop {
 	return out
 }
 
+// skillNumbers gives each skill name, whatever its case, a number: the solver knows only those.
+type skillNumbers map[string]int
+
+func (n skillNumbers) of(names ...[]string) (out []int) {
+	for _, list := range names {
+		for _, name := range list {
+			key := strings.ToLower(name)
+			id, ok := n[key]
+			if !ok {
+				id = len(n)
+				n[key] = id
+			}
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func request(p domain.Problem) input {
+	skills := skillNumbers{}
 	in := input{Matrices: map[string]matrix{"car": {Durations: whole(p.Min, 60), Distances: whole(p.Km, 1000)}}}
 	for i, c := range p.Carts {
-		v := vehicle{ID: i, Start: c.Depot, TimeWindow: [2]int{p.StartMin * 60, p.EndMin * 60}, MaxTasks: c.MaxJobs, Capacity: load(c.Capacity)}
+		v := vehicle{ID: i, Start: c.Depot, TimeWindow: [2]int{p.StartMin * 60, p.EndMin * 60}, MaxTasks: c.MaxJobs, Capacity: load(c.Capacity), Skills: skills.of(c.Skills)}
 		for k := range v.Capacity {
 			if v.Capacity[k] == 0 {
 				v.Capacity[k] = unlimited
@@ -127,13 +153,14 @@ func request(p domain.Problem) input {
 		in.Shipments = append(in.Shipments, shipment{
 			Pickup: end(p, pair.Pickup), Delivery: end(p, pair.Delivery), Amount: load(pair.Load),
 			Priority: max(priority(p.Jobs[pair.Pickup].Priority), priority(p.Jobs[pair.Delivery].Priority)),
+			Skills:   skills.of(p.Jobs[pair.Pickup].Skills, p.Jobs[pair.Delivery].Skills),
 		})
 	}
 	for i, j := range p.Jobs {
 		if inPair[i] {
 			continue
 		}
-		out := job{ID: i, Location: p.DepotCount() + i, Service: j.ServiceSeconds, Delivery: load(j.Load), Priority: priority(j.Priority)}
+		out := job{ID: i, Location: p.DepotCount() + i, Service: j.ServiceSeconds, Delivery: load(j.Load), Priority: priority(j.Priority), Skills: skills.of(j.Skills)}
 		for _, w := range j.Windows {
 			out.Windows = append(out.Windows, [2]int{w.From * 60, w.To * 60})
 		}

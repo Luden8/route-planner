@@ -12,6 +12,8 @@ type Vehicle struct {
 	Name                 string
 	Cube, Pieces, Weight float64
 	Revenue              float64 // what one run should bring in, not a limit
+	// Attributes are what the vehicle has, for the destinations that ask for it.
+	Attributes []string
 }
 
 // Directory holds what a team sets once: the names that routes are assigned to and where
@@ -19,6 +21,8 @@ type Vehicle struct {
 type Directory struct {
 	Drivers, Facilities, Contracts, Customers, Crews []string
 	Vehicles                                         []Vehicle
+	// Skills of the drivers by name; a driver with none has no entry.
+	Skills map[string][]string
 	// Depot is where new routes start; nil until one is chosen.
 	Depot *Depot
 }
@@ -112,6 +116,8 @@ func (d *Directory) SetCapacity(entry Vehicle) error {
 		return ErrNoEntry
 	}
 	d.Vehicles = slices.Clone(d.Vehicles)
+	// What a vehicle has is set on its own, not with its capacity.
+	entry.Attributes = d.Vehicles[i].Attributes
 	d.Vehicles[i] = entry
 	return nil
 }
@@ -128,6 +134,15 @@ func (d *Directory) Remove(kind, name string) error {
 	list := d.list(kind)
 	if list == nil || !slices.Contains(*list, name) {
 		return ErrNoEntry
+	}
+	if kind == Drivers && d.Skills[name] != nil {
+		next := map[string][]string{}
+		for k, v := range d.Skills {
+			if k != name {
+				next[k] = v
+			}
+		}
+		d.Skills = next
 	}
 	*list = slices.DeleteFunc(slices.Clone(*list), func(n string) bool { return n == name })
 	return nil

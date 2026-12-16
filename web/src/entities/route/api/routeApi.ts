@@ -85,6 +85,8 @@ export const api = {
   clearDepot: () => request<Directory>('DELETE', '/directory/depot'),
   addEntry: (kind: DirectoryKind, entry: { name: string }) => request<Directory>('POST', `/directory/${kind}`, entry),
   setCapacity: (vehicle: Vehicle) => request<Directory>('PUT', `/directory/vehicles/${encodeURIComponent(vehicle.name)}`, vehicle),
+  setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) =>
+    request<Directory>('PUT', `/directory/${kind}/${encodeURIComponent(name)}/skills`, { skills }),
   removeEntry: (kind: DirectoryKind, name: string) => request<Directory>('DELETE', `/directory/${kind}/${encodeURIComponent(name)}`),
   plan: (plan: PlanRequest) => request<Plan>('POST', '/plans', plan),
   create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) =>

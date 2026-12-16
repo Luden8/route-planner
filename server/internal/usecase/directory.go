@@ -29,6 +29,10 @@ func (u *Routes) AddEntry(ctx context.Context, kind string, entry domain.Vehicle
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.Add(kind, entry) })
 }
 
+func (u *Routes) SetSkills(ctx context.Context, kind, name string, skills []string) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetSkills(kind, name, skills) })
+}
+
 func (u *Routes) SetCapacity(ctx context.Context, entry domain.Vehicle) (domain.Directory, error) {
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetCapacity(entry) })
 }

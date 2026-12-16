@@ -206,6 +206,7 @@ type StopEdit struct {
 	ServiceSeconds, Priority                      *int
 	TrackingNumber, OrderNo, InvoiceNo, Reference *string
 	Pair                                          *string
+	Skills                                        *[]string
 	Revenue, Cost, Cube, Pieces, Weight           *float64
 	TimeWindows                                   *[]TimeWindow
 	ServiceType, ServiceCode                      *string
@@ -242,6 +243,13 @@ func (r *Route) EditStop(id int64, e StopEdit) error {
 			return err
 		}
 	}
+	var skills []string
+	if e.Skills != nil {
+		var err error
+		if skills, err = CleanSkills(*e.Skills); err != nil {
+			return err
+		}
+	}
 	custom, err := mergeFields(d.Custom, e.Custom)
 	if err != nil {
 		return err
@@ -268,6 +276,9 @@ func (r *Route) EditStop(id int64, e StopEdit) error {
 	set(&d.StopType, e.StopType)
 	set(&d.ServiceSeconds, e.ServiceSeconds)
 	set(&d.Priority, e.Priority)
+	if e.Skills != nil {
+		d.Skills = skills
+	}
 	if e.Pair != nil {
 		trimmed := strings.TrimSpace(*e.Pair)
 		set(&d.Pair, &trimmed)
