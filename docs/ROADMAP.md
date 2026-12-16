@@ -25,7 +25,7 @@
 - ~~Гибкое начало маршрута (flexible-start-time)~~ сделано 16.12.2026 (UC-16.13–16.18). Не сделано: **Dynamic Start Time** без диапазона, гибкое начало в профиле оптимизации и в раскладке по водителям.
 - Навыки водителей и атрибуты машин (driver-skills-and-vehicle-attributes-with-mixed-fleet-routing, driver-skills-management, mixed-fleet-route-planning).
 - Профили: машин (commercial-vehicle-profiles), перерывов (break-profiles), оборудования (equipment-type-profiles), маршрутизации (routing-profiles).
-- Правила времени обслуживания (dynamic-service-time-rules, service-time-routing), время до и после рейса (pre-and-post-trip-time).
+- Правила времени обслуживания (dynamic-service-time-rules, service-time-routing), время до и после рейса ~~(pre-and-post-trip-time)~~ сделано 16.12.2026 (UC-16.19–16.20; не сделано: в профиле оптимизации и в раскладке по водителям).
 - Пешеходный режим (walking-travel-mode-web), парковка с правой стороны (right-side-routing), междугородние и международные маршруты (cross-border-routing), высокая плотность (high-density-routing).
 - Топливо: стратегии, заправки, топливная доставка (fueling-strategies, smart-refueling, fuel-delivery, fueling-locations).
 - Часы работы водителя (hours-of-service).

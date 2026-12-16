@@ -135,7 +135,7 @@ func newSearch(r Route) search {
 // score is BuildSchedule cut down to what ranks an order.
 func (s search) score(order []int) (out score) {
 	start := float64(s.route.StartMinutes)
-	clock := start
+	clock := start + float64(s.route.Settings.PreTripMinutes)
 	travel := 0.0
 	drive := func(from, to int) {
 		out.distanceKm += s.km[from][to]
@@ -160,7 +160,7 @@ func (s search) score(order []int) (out score) {
 	if s.route.Settings.RoundTrip && len(order) > 1 {
 		drive(order[len(order)-1], order[0])
 	}
-	out.durationMin = clock - start
+	out.durationMin = clock - start + float64(s.route.Settings.PostTripMinutes)
 	return out
 }
 

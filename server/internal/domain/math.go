@@ -133,13 +133,16 @@ func BuildSchedule(r Route) Schedule {
 		clock += pause
 		s.Breaks = append(s.Breaks, pause)
 		s.BreakMin += pause
+		if i == 0 {
+			clock += float64(r.Settings.PreTripMinutes)
+		}
 		s.Departures = append(s.Departures, int(math.Round(clock)))
 		s.ServiceMin += service
 	}
 	if r.Settings.RoundTrip && len(stops) > 1 {
 		drive(stops[len(stops)-1], stops[0])
 	}
-	s.DurationMin = s.TravelMin + s.ServiceMin + s.WaitMin + s.BreakMin
+	s.DurationMin = s.TravelMin + s.ServiceMin + s.WaitMin + s.BreakMin + float64(r.Settings.PreTripMinutes+r.Settings.PostTripMinutes)
 	return s
 }
 

@@ -121,12 +121,13 @@ export function buildSchedule(route: Route): Schedule {
     clock += pause
     breaks.push(pause)
     breakMin += pause
+    if (i === 0) clock += route.settings.preTripMinutes
     departures.push(Math.round(clock))
     serviceMin += service
   })
   if (roundTrip && stops.length > 1) drive(stops[stops.length - 1], stops[0])
 
-  return { arrivals, departures, waits, service: services, late, breaks, distanceKm: km, travelMin, serviceMin, waitMin, breakMin, durationMin: travelMin + serviceMin + waitMin + breakMin }
+  return { arrivals, departures, waits, service: services, late, breaks, distanceKm: km, travelMin, serviceMin, waitMin, breakMin, durationMin: travelMin + serviceMin + waitMin + breakMin + route.settings.preTripMinutes + route.settings.postTripMinutes }
 }
 
 /** Whether the visit has an outcome. Such a stop keeps its place on the route. */

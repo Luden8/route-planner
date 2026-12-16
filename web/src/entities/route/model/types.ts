@@ -340,6 +340,9 @@ export interface RouteSettings {
   flexibleStart: boolean
   startEarliest: number
   startLatest: number
+  /** Minutes reserved at the start, before the route leaves, and after the last stop. */
+  preTripMinutes: number
+  postTripMinutes: number
 }
 
 export const DEFAULT_SETTINGS: RouteSettings = {
@@ -361,6 +364,8 @@ export const DEFAULT_SETTINGS: RouteSettings = {
   flexibleStart: false,
   startEarliest: 8 * 60,
   startLatest: 10 * 60,
+  preTripMinutes: 0,
+  postTripMinutes: 0,
 }
 
 export interface Route {

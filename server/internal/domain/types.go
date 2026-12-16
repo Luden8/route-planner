@@ -83,6 +83,8 @@ type Settings struct {
 	// (minutes from midnight) instead of keeping the route's own.
 	FlexibleStart              bool
 	StartEarliest, StartLatest int
+	// PreTripMinutes is reserved at the start before the route leaves, PostTripMinutes after the last stop.
+	PreTripMinutes, PostTripMinutes int
 }
 
 // Same tells whether two sets of settings are alike.

@@ -163,6 +163,9 @@ type settingsDoc struct {
 	FlexibleStart bool `json:"flexibleStart"`
 	StartEarliest int  `json:"startEarliest"`
 	StartLatest   int  `json:"startLatest"`
+
+	PreTripMinutes  int `json:"preTripMinutes"`
+	PostTripMinutes int `json:"postTripMinutes"`
 }
 
 type routeDoc struct {

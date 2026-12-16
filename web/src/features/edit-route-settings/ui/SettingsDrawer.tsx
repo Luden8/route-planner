@@ -7,7 +7,7 @@ import { Button, Select, Toggle, inputClass } from '@/shared/ui'
 // The headings of the form; `Setting` titles double as the targets of the sub-items.
 const SECTIONS: Record<string, string[]> = {
   General: ['Route Name', 'Assign User and Vehicle', 'Facility'],
-  Schedule: ['Start Time', 'Flexible Start Time', 'Service Time'],
+  Schedule: ['Start Time', 'Flexible Start Time', 'Extra Time', 'Service Time'],
   Optimization: ['Enable Optimization', 'Route End', 'Travel Mode', 'Distance Unit', 'Slowdown'],
   Restrictions: ['Directions', 'Avoid Highways', 'Avoid Tolls', 'Avoidance Zones', 'U-turns', 'Left Turns', 'Right Turns'],
 }
@@ -150,6 +150,15 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
                     <p className="text-xs text-slate-500">Used by the next optimization; without time windows the route leaves at the earliest time.</p>
                   </>
                 )}
+              </Setting>
+              <Setting title="Extra Time" hint="Time reserved at the depot before the route leaves and after the last stop.">
+                {([['preTripMinutes', 'Pre-trip time, minutes', 'Before'], ['postTripMinutes', 'Post-trip time, minutes', 'After']] as const).map(([key, label, text]) => (
+                  <label key={key} className="flex items-center gap-2">
+                    {text}
+                    <input type="number" min={0} max={720} aria-label={label} className={inputClass} value={draft.settings[key]} onChange={(e) => setting({ [key]: Math.min(720, Math.max(0, Math.round(Number(e.target.value)) || 0)) })} />
+                    min
+                  </label>
+                ))}
               </Setting>
               <Setting title="Service Time" hint="Time at every destination, instead of their own.">
                 <label className="flex items-center gap-2">

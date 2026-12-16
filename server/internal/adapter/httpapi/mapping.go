@@ -100,6 +100,7 @@ func settingsOut(s domain.Settings) Settings {
 		UTurns:     SettingsUTurns(s.UTurns), LeftTurns: SettingsLeftTurns(s.LeftTurns), RightTurns: SettingsRightTurns(s.RightTurns),
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
 		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
+		PreTripMinutes: s.PreTripMinutes, PostTripMinutes: s.PostTripMinutes,
 	}
 }
 
@@ -113,6 +114,7 @@ func settingsIn(s Settings) domain.Settings {
 		UTurns:     string(s.UTurns), LeftTurns: string(s.LeftTurns), RightTurns: string(s.RightTurns),
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
 		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
+		PreTripMinutes: s.PreTripMinutes, PostTripMinutes: s.PostTripMinutes,
 	}
 }
 

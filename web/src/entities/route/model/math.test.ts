@@ -22,6 +22,14 @@ describe('schedule', () => {
     expect(round.distanceKm).toBeGreaterThan(one.distanceKm)
   })
 
+  it('shifts the stops by the pre-trip time and lengthens the route by both extra times', () => {
+    const base = buildSchedule(planned)
+    const extra = buildSchedule({ ...planned, settings: { ...planned.settings, preTripMinutes: 30, postTripMinutes: 15 } })
+    expect(extra.arrivals[0]).toBe(base.arrivals[0])
+    expect(extra.arrivals[1]).toBe(base.arrivals[1] + 30)
+    expect(extra.durationMin).toBeCloseTo(base.durationMin + 45)
+  })
+
   it('applies slowdowns and travel mode', () => {
     const base = buildSchedule(planned)
     const slow = buildSchedule({ ...planned, settings: { ...planned.settings, serviceSlowdown: 50 } })

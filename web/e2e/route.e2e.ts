@@ -212,6 +212,34 @@ test('UC-16.18 with the flexible start off the start time stays as it is', async
   expect(await startOf(request, route.id)()).toBe(540)
 })
 
+test('UC-16.19 pre-trip and post-trip time shift the stops and lengthen the route', async ({ page, request }) => {
+  const route = await openSettings(page, request)
+  const before = await getSchedule(request, route.id)
+  await settings(page).getByLabel('Pre-trip time, minutes').fill('9999')
+  await expect(settings(page).getByLabel('Pre-trip time, minutes')).toHaveValue('720')
+  await settings(page).getByLabel('Pre-trip time, minutes').fill('30')
+  await settings(page).getByLabel('Post-trip time, minutes').fill('15')
+  await save(page)
+  await expect.poll(saved(request, route.id)).toMatchObject({ preTripMinutes: 30, postTripMinutes: 15 })
+  const after = await getSchedule(request, route.id)
+  expect(after.arrivals[0]).toBe(before.arrivals[0])
+  expect(after.arrivals[1]).toBe(before.arrivals[1] + 30)
+  expect(after.durationMin).toBeCloseTo(before.durationMin + 45)
+  await page.getByRole('button', { name: 'Route settings' }).click()
+  await expect(settings(page).getByLabel('Post-trip time, minutes')).toHaveValue('15')
+})
+
+test('UC-16.20 pre-trip time can make a stop late', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 2 })
+  const api = backdoor(request, route)
+  await api.windows('Stop A', [540, 560])
+  await openEditor(page, route)
+  await expect(stopRow(page, 'Stop A').getByText('Late', { exact: true })).toHaveCount(0)
+  await api.settings({ preTripMinutes: 30 })
+  await page.reload()
+  await expect(stopRow(page, 'Stop A').getByText('Late', { exact: true })).toBeVisible()
+})
+
 test('UC-16.9 the distance unit is used in Route Info', async ({ page, request }) => {
   await openSettings(page, request)
   await settings(page).getByLabel('Distance Unit').selectOption('mi')
