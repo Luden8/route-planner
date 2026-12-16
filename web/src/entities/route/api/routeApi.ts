@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -27,6 +27,8 @@ export interface PlanRequest {
   /** Spread the destinations over all vehicles. */
   balance: boolean
   roundTrip: boolean
+  /** The profile whose settings the routes start with. */
+  profile?: string
   /** Only show the plan. */
   dryRun: boolean
 }
@@ -87,9 +89,13 @@ export const api = {
   setCapacity: (vehicle: Vehicle) => request<Directory>('PUT', `/directory/vehicles/${encodeURIComponent(vehicle.name)}`, vehicle),
   setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) =>
     request<Directory>('PUT', `/directory/${kind}/${encodeURIComponent(name)}/skills`, { skills }),
+  addProfile: (profile: Profile) => request<Directory>('POST', '/profiles', profile),
+  saveProfile: (name: string, profile: Profile) => request<Directory>('PUT', `/profiles/${encodeURIComponent(name)}`, profile),
+  setDefaultProfile: (name: string) => request<Directory>('PUT', `/profiles/${encodeURIComponent(name)}/default`),
+  removeProfile: (name: string) => request<Directory>('DELETE', `/profiles/${encodeURIComponent(name)}`),
   removeEntry: (kind: DirectoryKind, name: string) => request<Directory>('DELETE', `/directory/${kind}/${encodeURIComponent(name)}`),
   plan: (plan: PlanRequest) => request<Plan>('POST', '/plans', plan),
-  create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) =>
+  create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean; profile?: string }) =>
     request<Route>('POST', '/routes', { name, date, startMinutes, ...extra }),
   addStops: (id: string, stops: ImportStop[]) => request<Route>('POST', `${at(id)}/stops/batch`, { stops }),
   geocode: (q: string) => request<Place[]>('GET', `/geocode?q=${encodeURIComponent(q)}`),

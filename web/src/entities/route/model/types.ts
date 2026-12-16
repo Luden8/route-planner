@@ -129,6 +129,19 @@ export interface Vehicle {
   attributes: string[]
 }
 
+/** Route settings kept under a name, to start new routes from. Empty facility, driver and vehicle mean none. */
+export interface Profile {
+  name: string
+  /** Goes before the name of every route made with the profile. */
+  routePrefix: string
+  startMinutes: number
+  facility: string
+  driver: string
+  vehicle: string
+  settings: RouteSettings
+}
+export const MAX_PROFILES = 50
+
 /** Where new routes start. */
 export interface Depot {
   address: string
@@ -148,8 +161,11 @@ export interface Directory {
   crews: string[]
   /** The skills of each driver that has any. */
   driverSkills: Record<string, string[]>
+  profiles: Profile[]
+  /** The profile the forms offer first; empty while there are none. */
+  defaultProfile: string
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile'>
 
 export interface PlannedRoute {
   /** Null while only looking. */

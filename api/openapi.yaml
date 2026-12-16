@@ -553,6 +553,36 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Directory' }
         default: { $ref: '#/components/responses/Error' }
+  /profiles:
+    post:
+      operationId: addProfile
+      description: Keeps a set of route settings under a name. The first one becomes the default.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+      responses:
+        '201': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+  /profiles/{name}:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    put:
+      operationId: saveProfile
+      description: Replaces the profile, which may get a new name. Routes made from it are not changed.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removeProfile
+      description: The default profile cannot be deleted.
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+  /profiles/{name}/default:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    put:
+      operationId: setDefaultProfile
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
   /plans:
     post:
       operationId: planRoutes
@@ -1015,6 +1045,20 @@ components:
         startMinutes: { $ref: '#/components/schemas/StartMinutes' }
         stops: { type: array, maxItems: 200, description: Destinations the route starts with, items: { $ref: '#/components/schemas/ImportStop' } }
         keepOrder: { type: boolean, description: Keep the given order and turn automatic optimization off. }
+        profile: { type: string, description: The profile whose settings the route starts with; left out, the usual ones. }
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [name, routePrefix, startMinutes, facility, driver, vehicle, settings]
+      description: Route settings kept under a name, to start new routes from. Empty facility, driver and vehicle leave them empty.
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+        routePrefix: { type: string, maxLength: 100 }
+        startMinutes: { $ref: '#/components/schemas/StartMinutes' }
+        facility: { type: string, maxLength: 100 }
+        driver: { type: string, maxLength: 100 }
+        vehicle: { type: string, maxLength: 100 }
+        settings: { $ref: '#/components/schemas/Settings' }
     Skills: { type: array, maxItems: 20, items: { type: string, maxLength: 50 }, description: Names, matched without regard to case; repeats are dropped. }
     Vehicle:
       type: object
@@ -1030,7 +1074,7 @@ components:
         attributes: { allOf: [{ $ref: '#/components/schemas/Skills' }], description: What the vehicle has. Set by the skills call, ignored when the vehicle is added or its capacity changed. }
     Directory:
       type: object
-      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills]
+      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile]
       properties:
         drivers: { type: array, items: { type: string } }
         vehicles: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
@@ -1038,6 +1082,8 @@ components:
         contracts: { type: array, items: { type: string } }
         customers: { type: array, items: { type: string } }
         crews: { type: array, items: { type: string } }
+        profiles: { type: array, items: { $ref: '#/components/schemas/Profile' } }
+        defaultProfile: { type: string, description: The name of the profile the forms offer first; empty while there are none. }
         driverSkills: { type: object, additionalProperties: { $ref: '#/components/schemas/Skills' }, description: The skills of each driver that has any. }
         depot: { $ref: '#/components/schemas/Depot' }
     Depot:
@@ -1058,6 +1104,7 @@ components:
         date: { $ref: '#/components/schemas/Date' }
         startMinutes: { $ref: '#/components/schemas/StartMinutes' }
         endMinutes: { $ref: '#/components/schemas/StartMinutes' }
+        profile: { type: string, description: The profile whose settings the routes start with; left out, the usual ones. }
         vehicles:
           type: array
           minItems: 1

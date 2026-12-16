@@ -132,6 +132,8 @@ type NewRoute struct {
 	Stops []domain.Arrival
 	// KeepOrder leaves them as given, and turns automatic optimization off so that they stay so.
 	KeepOrder bool
+	// Profile is the name of the profile whose settings the route starts with; empty for the usual ones.
+	Profile string
 }
 
 // blank is a route with nothing but its start, which still needs ids and a name.
@@ -159,8 +161,15 @@ func (u *Routes) Create(ctx context.Context, in NewRoute) (route domain.Route, e
 		}
 		route = u.blank(depot, in.Date, in.StartMinutes)
 		route.ID, route.Name, route.Destinations[0] = id, strings.TrimSpace(in.Name), depot
+		if in.Profile != "" {
+			profile, ok := directory.FindProfile(in.Profile)
+			if !ok {
+				return domain.ErrNoEntry
+			}
+			profile.Start(&route, route.Name)
+		}
 		route.Events = []domain.Event{{At: u.timestamp(), Kind: "route", Text: "Route created"}}
-		route.Settings.AutoOptimize = !in.KeepOrder
+		route.Settings.AutoOptimize = route.Settings.AutoOptimize && !in.KeepOrder
 		if len(in.Stops) > 0 {
 			if err := u.arrive(ctx, tx, &route, in.Stops); err != nil {
 				return err

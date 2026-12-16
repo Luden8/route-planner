@@ -151,7 +151,7 @@ func (h handler) CreateRoute(w http.ResponseWriter, r *http.Request) {
 	if body, ok := decode[NewRoute](w, r); ok {
 		route, err := h.routes.Create(r.Context(), usecase.NewRoute{
 			Name: body.Name, Date: body.Date, StartMinutes: body.StartMinutes,
-			Stops: arrivalsIn(body.Stops), KeepOrder: body.KeepOrder != nil && *body.KeepOrder,
+			Stops: arrivalsIn(body.Stops), KeepOrder: body.KeepOrder != nil && *body.KeepOrder, Profile: text(body.Profile),
 		})
 		respond(w, http.StatusCreated, route, err)
 	}

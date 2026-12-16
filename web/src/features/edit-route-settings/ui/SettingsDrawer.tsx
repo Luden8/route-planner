@@ -32,7 +32,14 @@ function Setting({ title, hint, children }: { title: string; hint: string; child
   )
 }
 
-export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClose: () => void; onSave: (patch: RoutePatch) => void }) {
+/**
+ * The settings of a route, or, with `prefix`, of an optimization profile, which is kept as a route
+ * that has no stops: then there is no date, the name is the profile's, and the prefix goes before
+ * the names of the routes made with it.
+ */
+export function SettingsDrawer({ route, onClose, onSave, prefix }: { route: Route; onClose: () => void; onSave: (patch: RoutePatch, prefix: string) => void; prefix?: string }) {
+  const profile = prefix !== undefined
+  const [routePrefix, setRoutePrefix] = useState(prefix ?? '')
   const [draft, setDraft] = useState(route)
   const { directory } = useStore()
   const set = (patch: Partial<Route>) => setDraft((d) => ({ ...d, ...patch }))
@@ -83,15 +90,15 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
   const blocker = editBlocker(route, edit())
   const save = () => {
     // The server reorders the stops if optimization has just been switched on.
-    onSave(edit())
+    onSave(edit(), routePrefix.trim())
     onClose()
   }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
-      <div role="dialog" aria-label="Route Settings" className="flex w-full max-w-3xl flex-col bg-white shadow-2xl">
+      <div role="dialog" aria-label={profile ? 'Profile Settings' : 'Route Settings'} className="flex w-full max-w-3xl flex-col bg-white shadow-2xl">
         <header className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 className="text-2xl text-slate-900">Route Settings</h2>
+          <h2 className="text-2xl text-slate-900">{profile ? 'Optimization Profile' : 'Route Settings'}</h2>
           <button type="button" aria-label="Close" onClick={onClose} className="rounded p-1 hover:bg-slate-100">
             <X className="size-5" />
           </button>
@@ -111,9 +118,14 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
             <fieldset disabled={route.locked} className="divide-y divide-slate-200">
             <section id="settings-General" className="py-4">
               <h3 className="text-lg text-slate-900">General</h3>
-              <Setting title="Route Name" hint="A name that identifies the route.">
-                <input aria-label="Route Name" maxLength={200} className={inputClass} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+              <Setting title="Route Name" hint={profile ? 'A name that identifies the profile.' : 'A name that identifies the route.'}>
+                <input aria-label={profile ? 'Profile Name' : 'Route Name'} maxLength={profile ? 100 : 200} className={inputClass} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
               </Setting>
+              {profile && (
+                <Setting title="Route Name Prefix" hint="Goes before the name of every route made with the profile.">
+                  <input aria-label="Route Name Prefix" maxLength={100} className={inputClass} value={routePrefix} onChange={(e) => setRoutePrefix(e.target.value)} />
+                </Setting>
+              )}
               <Setting title="Assign User and Vehicle" hint="Who drives the route and in what.">
                 <Select label="User" required={!!route.dispatchedAt} value={draft.driver} options={directory.drivers} onChange={(v) => set({ driver: v })} empty="No user" />
                 <Select label="Vehicle" required={!!route.dispatchedAt} value={draft.vehicle} options={directory.vehicles.map((v) => v.name)} onChange={(v) => set({ vehicle: v })} empty="No vehicle" />
@@ -125,7 +137,7 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
             <section id="settings-Schedule" className="py-4">
               <h3 className="text-lg text-slate-900">Schedule</h3>
               <Setting title="Start Time" hint="When the route should begin.">
-                <input type="date" aria-label="Route Start Date" className={inputClass} value={draft.date} onChange={(e) => set({ date: e.target.value })} />
+                {!profile && <input type="date" aria-label="Route Start Date" className={inputClass} value={draft.date} onChange={(e) => set({ date: e.target.value })} />}
                 <input type="time" aria-label="Route Start Time" className={inputClass} value={toTimeInput(draft.startMinutes)} onChange={(e) => set({ startMinutes: fromTimeInput(e.target.value) })} />
               </Setting>
               <Setting title="Flexible Start Time" hint="Optimization picks when the route leaves, within a range, so that drivers do not wait for a time window to open.">

@@ -4,7 +4,7 @@ import { Button } from '@/shared/ui'
 import { api, type ImportStop, type NewStop, type Plan, type PlanRequest, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
 import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
-import type { Depot, Directory, DirectoryKind, Route, RouteStatus, Vehicle, VisitStatus } from './types'
+import type { Depot, Directory, DirectoryKind, Profile, Route, RouteStatus, Vehicle, VisitStatus } from './types'
 
 interface Store {
   today: string
@@ -16,6 +16,10 @@ interface Store {
   setCapacity: (vehicle: Vehicle) => void
   /** Skills of a driver, or what a vehicle has. */
   setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) => void
+  addProfile: (profile: Profile) => void
+  saveProfile: (name: string, profile: Profile) => void
+  setDefaultProfile: (name: string) => void
+  removeProfile: (name: string) => void
   removeEntry: (kind: DirectoryKind, name: string) => void
   /** Creates the routes of a plan. Resolves to what was made, or null if it was refused. */
   plan: (request: PlanRequest) => Promise<Plan | null>
@@ -23,7 +27,7 @@ interface Store {
   refresh: (id: string) => void
   /** Changes show at once; the server has the last word and a refusal reloads its data. */
   update: (ids: string | string[], patch: RoutePatch) => void
-  create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) => Promise<string | null>
+  create: (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean; profile?: string }) => Promise<string | null>
   /** Adds all the destinations or none. Resolves to whether they were added. */
   addStops: (id: string, stops: ImportStop[]) => Promise<boolean>
   duplicate: (ids: string[]) => void
@@ -142,7 +146,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (list.length === 1) void send(() => api.update(list[0], patch), (r) => replace([r]))
         else void send(() => api.bulk('update', list, patch), (result) => replace(result.routes))
       },
-      create: async (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean }) => {
+      create: async (name: string, date: string, startMinutes: number, extra?: { stops: ImportStop[]; keepOrder: boolean; profile?: string }) => {
         const route = await send(
           () => api.create(name, date, startMinutes, extra),
           (r) => set((all) => [r, ...all]),
@@ -182,6 +186,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addEntry: (kind: DirectoryKind, name: string) => void send(() => api.addEntry(kind, { name }), setDirectory),
       setCapacity: (vehicle: Vehicle) => void send(() => api.setCapacity(vehicle), setDirectory),
       setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) => void send(() => api.setSkills(kind, name, skills), setDirectory),
+      addProfile: (profile: Profile) => void send(() => api.addProfile(profile), setDirectory),
+      saveProfile: (name: string, profile: Profile) => void send(() => api.saveProfile(name, profile), setDirectory),
+      setDefaultProfile: (name: string) => void send(() => api.setDefaultProfile(name), setDirectory),
+      removeProfile: (name: string) => void send(() => api.removeProfile(name), setDirectory),
       removeEntry: (kind: DirectoryKind, name: string) => void send(() => api.removeEntry(kind, name), setDirectory),
       plan: (request: PlanRequest) => send(() => api.plan(request), (done) => set((all) => [...done.created, ...all])),
       refresh: (id: string) =>

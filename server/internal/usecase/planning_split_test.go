@@ -260,3 +260,37 @@ func TestPlanGivesEachVehicleTheSkillsOfItsDriverAndItself(t *testing.T) {
 		t.Fatalf("the truck has %v", got)
 	}
 }
+
+func TestRoutesStartFromAProfileAndKeepWhatTheyGot(t *testing.T) {
+	routes := usecase.NewRoutes(memory.New(), time.Now, domain.NewDestination(0, "Start", "Depot", 29.76, -95.36), usecase.Services{})
+	ctx := context.Background()
+	settings := domain.DefaultSettings()
+	settings.RoundTrip, settings.PreTripMinutes = false, 20
+	if _, err := routes.AddProfile(ctx, domain.Profile{Name: "Early", RoutePrefix: "AM", Settings: settings}); err != nil {
+		t.Fatal(err)
+	}
+	made, err := routes.Create(ctx, usecase.NewRoute{Name: "Monday", Date: "2026-12-07", StartMinutes: 480, Profile: "Early", KeepOrder: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made.Name != "AM Monday" || made.Settings.RoundTrip || made.Settings.PreTripMinutes != 20 || made.Settings.AutoOptimize {
+		t.Fatalf("%q %+v", made.Name, made.Settings)
+	}
+	// The profile changes; the route made from it does not.
+	settings.PreTripMinutes = 45
+	if _, err := routes.SaveProfile(ctx, "Early", domain.Profile{Name: "Early", Settings: settings}); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := routes.Get(ctx, made.ID)
+	if again.Settings.PreTripMinutes != 20 {
+		t.Fatalf("the route followed the profile: %+v", again.Settings)
+	}
+	if _, err := routes.Create(ctx, usecase.NewRoute{Name: "X", Date: "2026-12-07", Profile: "Nobody"}); !errors.As(err, new(domain.NotFoundError)) {
+		t.Fatalf("an unknown profile: %v", err)
+	}
+	// Without a profile the usual settings are used.
+	plain, _ := routes.Create(ctx, usecase.NewRoute{Name: "Plain", Date: "2026-12-07"})
+	if plain.Settings.PreTripMinutes != 0 || !plain.Settings.RoundTrip {
+		t.Fatalf("%+v", plain.Settings)
+	}
+}

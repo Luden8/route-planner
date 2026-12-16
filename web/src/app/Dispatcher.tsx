@@ -8,6 +8,7 @@ import { LivePage } from '@/pages/live'
 import { ManifestPage } from '@/pages/manifest'
 import { RouteEditorPage } from '@/pages/route-editor'
 import { RoutesListPage } from '@/pages/routes-list'
+import { ProfilesPage } from '@/pages/profiles'
 import { TeamPage } from '@/pages/team'
 
 export default function Dispatcher({ hash }: { hash: string }) {
@@ -21,6 +22,7 @@ export default function Dispatcher({ hash }: { hash: string }) {
     if (hash === '#/orders') return <OrdersPage />
     if (hash === '#/territories') return <TerritoriesPage />
     if (hash === '#/avoidance-zones') return <AvoidanceZonesPage />
+    if (hash === '#/profiles') return <ProfilesPage />
     return hash === '#/team' ? <TeamPage /> : <RoutesListPage />
   }
   return <StoreProvider>{page()}</StoreProvider>

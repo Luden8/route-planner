@@ -41,6 +41,8 @@ type PlanRequest struct {
 	// Balance spreads the destinations over all vehicles instead of filling as few as possible.
 	Balance   bool
 	RoundTrip bool
+	// Profile is the name of the profile whose settings the routes start with; empty for the usual ones.
+	Profile string
 	// DryRun shows the plan without creating the routes.
 	DryRun bool
 }
@@ -224,6 +226,14 @@ func (u *Routes) Plan(ctx context.Context, in PlanRequest) (plan Plan, err error
 	if err != nil {
 		return plan, err
 	}
+	var profile *domain.Profile
+	if in.Profile != "" {
+		found, ok := directory.FindProfile(in.Profile)
+		if !ok {
+			return plan, domain.ErrNoEntry
+		}
+		profile = &found
+	}
 	problem, starts, stops, err := u.problem(ctx, in, directory)
 	if err != nil {
 		return plan, err
@@ -247,6 +257,10 @@ func (u *Routes) Plan(ctx context.Context, in PlanRequest) (plan Plan, err error
 			start.ID = 0
 			planned := PlannedRoute{Crewing: in.Crewings[i], Stops: jobs, Start: start.Address}
 			r := u.blank(start, in.Date, in.StartMin)
+			if profile != nil {
+				profile.Start(&r, "")
+				r.Driver = nil
+			}
 			r.Name = fmt.Sprintf("%s · %s", in.Name, crewName(planned.Crewing))
 			r.Driver, r.Vehicle = planned.Crewing.Driver, &planned.Crewing.Vehicle
 			r.Settings.RoundTrip = in.RoundTrip

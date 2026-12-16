@@ -1,7 +1,7 @@
 import { Download, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BLANK_CONTACT, MAX_CONTACTS, MAX_IMPORT, MAX_PLANNED, api, useStore, type Depot, type ImportStop, type NewContact, type NewOrder, type Place, type Plan, type PlanRequest, type Route } from '@/entities/route'
-import { downloadCsv, fromTimeInput, parseCsv } from '@/shared/lib'
+import { downloadCsv, fromTimeInput, parseCsv, toTimeInput } from '@/shared/lib'
 import { Button, Drawer, Field, cx, inputClass } from '@/shared/ui'
 import { FIELDS, FIELD_NAMES, guessMapping, toDrafts, type Draft, type Mapping } from '../model/parse'
 import { PlanPreview, SplitForm, type Crewing } from './SplitForm'
@@ -81,9 +81,29 @@ export function ImportDialog({ route, book, orders, onClose, onDone }: {
   const [until, setUntil] = useState('17:00')
   const [balance, setBalance] = useState(true)
   const [roundTrip, setRoundTrip] = useState(true)
+  /** The profile the routes start with; empty for none. The default one is taken until a choice is made. */
+  const [profile, setProfile] = useState('')
+  const chosenProfile = useRef(false)
+  const profiles = store.directory.profiles
+  const pickProfile = (name: string) => {
+    setProfile(name)
+    const found = profiles.find((p) => p.name === name)
+    if (!found) return
+    setTime(toTimeInput(found.startMinutes))
+    setRoundTrip(found.settings.roundTrip)
+    setOptimize(found.settings.autoOptimize)
+  }
   /** The plan last looked at, with what it was made from: it goes stale when that changes. */
   const [looked, setLooked] = useState<{ of: string; plan: Plan; names: string[] } | null>(null)
   const asked = useRef(new Set<string>())
+
+  useEffect(() => {
+    if (!chosenProfile.current && store.directory.defaultProfile) {
+      chosenProfile.current = true
+      pickProfile(store.directory.defaultProfile)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.directory.defaultProfile])
 
   const drafts = useMemo(() => toDrafts(rows, mapping), [rows, mapping])
   const limit = book || orders ? MAX_CONTACTS : split ? MAX_PLANNED : MAX_IMPORT - (route ? route.destinations.length - 1 : 0)
@@ -170,6 +190,7 @@ export function ImportDialog({ route, book, orders, onClose, onDone }: {
     stops: chosenStops(),
     balance,
     roundTrip,
+    ...(profile ? { profile } : {}),
     dryRun,
   })
   const asking = split ? JSON.stringify(planRequest(true)) : ''
@@ -201,7 +222,7 @@ export function ImportDialog({ route, book, orders, onClose, onDone }: {
     setSaving(true)
     const done = route
       ? store.addStops(route.id, stops).then((ok) => (ok ? route.id : null))
-      : store.create(name.trim() || 'Imported Route', date, fromTimeInput(time), { stops, keepOrder: !optimize })
+      : store.create(name.trim() || 'Imported Route', date, fromTimeInput(time), { stops, keepOrder: !optimize, ...(profile ? { profile } : {}) })
     // A refusal is reported by the store; the file stays here to be corrected.
     void done.then((id) => {
       setSaving(false)
@@ -276,6 +297,22 @@ export function ImportDialog({ route, book, orders, onClose, onDone }: {
             <Field label={split ? 'Plan Name' : 'Route Name'}><input maxLength={200} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
             <Field label="Start Date"><input type="date" required className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             <Field label="Start Time"><input type="time" required className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+            {profiles.length > 0 && (
+              <Field label="Optimization Profile">
+                <select
+                  aria-label="Optimization Profile"
+                  className={inputClass}
+                  value={profile}
+                  onChange={(e) => {
+                    chosenProfile.current = true
+                    pickProfile(e.target.value)
+                  }}
+                >
+                  <option value="">No profile</option>
+                  {profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                </select>
+              </Field>
+            )}
             {!split && (
               <label className="flex items-center gap-2 md:col-span-3">
                 <input type="checkbox" className="size-4 accent-brand-800" checked={optimize} onChange={(e) => setOptimize(e.target.checked)} />

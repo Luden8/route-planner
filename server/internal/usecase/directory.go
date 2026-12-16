@@ -29,6 +29,22 @@ func (u *Routes) AddEntry(ctx context.Context, kind string, entry domain.Vehicle
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.Add(kind, entry) })
 }
 
+func (u *Routes) AddProfile(ctx context.Context, p domain.Profile) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.AddProfile(p) })
+}
+
+func (u *Routes) SaveProfile(ctx context.Context, name string, p domain.Profile) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SaveProfile(name, p) })
+}
+
+func (u *Routes) SetDefaultProfile(ctx context.Context, name string) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetDefaultProfile(name) })
+}
+
+func (u *Routes) RemoveProfile(ctx context.Context, name string) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.RemoveProfile(name) })
+}
+
 func (u *Routes) SetSkills(ctx context.Context, kind, name string, skills []string) (domain.Directory, error) {
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetSkills(kind, name, skills) })
 }

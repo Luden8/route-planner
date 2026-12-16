@@ -23,6 +23,10 @@ type Directory struct {
 	Vehicles                                         []Vehicle
 	// Skills of the drivers by name; a driver with none has no entry.
 	Skills map[string][]string
+	// Profiles are the sets of route settings to start routes from; DefaultProfile is the one the forms
+	// offer first, empty while there are none.
+	Profiles       []Profile
+	DefaultProfile string
 	// Depot is where new routes start; nil until one is chosen.
 	Depot *Depot
 }

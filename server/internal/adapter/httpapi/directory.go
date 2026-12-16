@@ -8,6 +8,14 @@ import (
 	"routeplanner/internal/usecase"
 )
 
+// text is what an optional text holds; empty for none.
+func text(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
 func number(v *float64) float64 {
 	if v == nil {
 		return 0
@@ -26,6 +34,10 @@ func directoryOut(d domain.Directory) Directory {
 		attributes := append([]string{}, v.Attributes...)
 		vehicles[i] = Vehicle{Name: v.Name, Cube: &v.Cube, Pieces: &v.Pieces, Weight: &v.Weight, Revenue: &v.Revenue, Attributes: &attributes}
 	}
+	profiles := make([]Profile, len(d.Profiles))
+	for i, p := range d.Profiles {
+		profiles[i] = profileOut(p)
+	}
 	driverSkills := map[string]Skills{}
 	for name, skills := range d.Skills {
 		driverSkills[name] = append([]string{}, skills...)
@@ -33,7 +45,7 @@ func directoryOut(d domain.Directory) Directory {
 	return Directory{
 		Depot:   (*Depot)(d.Depot),
 		Drivers: names(d.Drivers), Facilities: names(d.Facilities), Contracts: names(d.Contracts),
-		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles, DriverSkills: driverSkills,
+		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles, DriverSkills: driverSkills, Profiles: profiles, DefaultProfile: d.DefaultProfile,
 	}
 }
 
@@ -94,6 +106,50 @@ func (h handler) SetSkills(w http.ResponseWriter, r *http.Request, kind Kind, na
 	respondDirectory(w, http.StatusOK, d, err)
 }
 
+func profileIn(p Profile) domain.Profile {
+	nameOrNil := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	return domain.Profile{
+		Name: p.Name, RoutePrefix: p.RoutePrefix, StartMinutes: p.StartMinutes,
+		Facility: nameOrNil(p.Facility), Driver: nameOrNil(p.Driver), Vehicle: nameOrNil(p.Vehicle), Settings: settingsIn(p.Settings),
+	}
+}
+
+func profileOut(p domain.Profile) Profile {
+	return Profile{
+		Name: p.Name, RoutePrefix: p.RoutePrefix, StartMinutes: p.StartMinutes,
+		Facility: text(p.Facility), Driver: text(p.Driver), Vehicle: text(p.Vehicle), Settings: settingsOut(p.Settings),
+	}
+}
+
+func (h handler) AddProfile(w http.ResponseWriter, r *http.Request) {
+	if body, ok := decode[Profile](w, r); ok {
+		d, err := h.routes.AddProfile(r.Context(), profileIn(body))
+		respondDirectory(w, http.StatusCreated, d, err)
+	}
+}
+
+func (h handler) SaveProfile(w http.ResponseWriter, r *http.Request, name string) {
+	if body, ok := decode[Profile](w, r); ok {
+		d, err := h.routes.SaveProfile(r.Context(), name, profileIn(body))
+		respondDirectory(w, http.StatusOK, d, err)
+	}
+}
+
+func (h handler) SetDefaultProfile(w http.ResponseWriter, r *http.Request, name string) {
+	d, err := h.routes.SetDefaultProfile(r.Context(), name)
+	respondDirectory(w, http.StatusOK, d, err)
+}
+
+func (h handler) RemoveProfile(w http.ResponseWriter, r *http.Request, name string) {
+	d, err := h.routes.RemoveProfile(r.Context(), name)
+	respondDirectory(w, http.StatusOK, d, err)
+}
+
 func (h handler) RemoveEntry(w http.ResponseWriter, r *http.Request, kind Kind, name string) {
 	d, err := h.routes.RemoveEntry(r.Context(), string(kind), name)
 	respondDirectory(w, http.StatusOK, d, err)
@@ -107,7 +163,7 @@ func (h handler) PlanRoutes(w http.ResponseWriter, r *http.Request) {
 	yes := func(v *bool) bool { return v != nil && *v }
 	in := usecase.PlanRequest{
 		Name: body.Name, Date: body.Date, StartMin: body.StartMinutes, EndMin: body.EndMinutes,
-		Stops: arrivalsIn(&body.Stops), Balance: yes(body.Balance), RoundTrip: yes(body.RoundTrip), DryRun: yes(body.DryRun),
+		Stops: arrivalsIn(&body.Stops), Balance: yes(body.Balance), Profile: text(body.Profile), RoundTrip: yes(body.RoundTrip), DryRun: yes(body.DryRun),
 	}
 	for _, v := range body.Vehicles {
 		in.Crewings = append(in.Crewings, usecase.Crewing{Vehicle: v.Vehicle, Driver: assignment(v.Driver).Value, Depot: v.Depot})

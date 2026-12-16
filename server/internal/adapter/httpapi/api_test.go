@@ -335,6 +335,29 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	if got["flexibleStart"] != true || got["startEarliest"] != 480.0 || got["startLatest"] != 720.0 {
 		t.Fatalf("flexible start: %v", got)
 	}
+	// A profile keeps route settings; a route made with it gets a copy.
+	profile := func(name string, roundTrip bool, pre int) string {
+		return fmt.Sprintf(`{"name":%q,"routePrefix":"AM","startMinutes":480,"facility":"","driver":"","vehicle":"","settings":{"roundTrip":%t,"autoOptimize":true,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"preTripMinutes":%d,"postTripMinutes":0,"flexibleStart":false,"startEarliest":0,"startLatest":0}}`, name, roundTrip, pre)
+	}
+	c.do("POST", "/profiles", profile("Early", false, 20), 201)
+	c.do("POST", "/profiles", profile("Early", false, 20), 409)
+	if d := c.do("POST", "/profiles", profile("Late", true, 0), 201); d["defaultProfile"] != "Early" || len(d["profiles"].([]any)) != 2 {
+		t.Fatalf("profiles: %v", d)
+	}
+	early := c.do("POST", "/routes", `{"name":"Monday","date":"2026-12-09","startMinutes":480,"profile":"Early"}`, 201)
+	if early["name"] != "AM Monday" || early["settings"].(map[string]any)["preTripMinutes"] != 20.0 || early["settings"].(map[string]any)["roundTrip"] != false {
+		t.Fatalf("a route from a profile: %v", early)
+	}
+	c.do("POST", "/routes", `{"name":"Monday","date":"2026-12-09","startMinutes":480,"profile":"Nobody"}`, 404)
+	c.do("PUT", "/profiles/Early", profile("Early", false, 45), 200)
+	if again := c.do("GET", "/routes/"+early["id"].(string), "", 200); again["settings"].(map[string]any)["preTripMinutes"] != 20.0 {
+		t.Fatalf("the route followed its profile: %v", again["settings"])
+	}
+	c.do("DELETE", "/profiles/Early", "", 409)
+	c.do("PUT", "/profiles/Late/default", "", 200)
+	c.do("DELETE", "/profiles/Early", "", 200)
+	c.do("DELETE", "/profiles/Early", "", 404)
+	c.do("PUT", "/profiles/Late", profile("Late", true, 0)[:30]+`"startMinutes":1500}`, 400)
 	// Without an address search the application says so.
 	c.do("GET", "/geocode?q=901+Bagby", "", 503)
 	c.do("POST", "/geocode", `{"addresses":["901 Bagby"]}`, 503)
