@@ -81,6 +81,11 @@ func (r *Route) Apply(e Edit) error {
 		}
 	}
 	// Checked first: a refused edit changes nothing.
+	if e.Settings != nil {
+		if err := e.Settings.checkStart(); err != nil {
+			return err
+		}
+	}
 	custom, err := mergeFields(r.Custom, e.Custom)
 	if err != nil {
 		return err
@@ -340,10 +345,6 @@ func (r *Route) OrderStops(ids []int64) error {
 	}
 	r.Destinations = next
 	return nil
-}
-
-func (r *Route) optimize() {
-	r.Destinations = OptimizeRoute(*r)
 }
 
 func (r *Route) Reoptimize() error {

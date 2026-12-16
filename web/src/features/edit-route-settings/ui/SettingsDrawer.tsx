@@ -7,7 +7,7 @@ import { Button, Select, Toggle, inputClass } from '@/shared/ui'
 // The headings of the form; `Setting` titles double as the targets of the sub-items.
 const SECTIONS: Record<string, string[]> = {
   General: ['Route Name', 'Assign User and Vehicle', 'Facility'],
-  Schedule: ['Start Time', 'Service Time'],
+  Schedule: ['Start Time', 'Flexible Start Time', 'Service Time'],
   Optimization: ['Enable Optimization', 'Route End', 'Travel Mode', 'Distance Unit', 'Slowdown'],
   Restrictions: ['Directions', 'Avoid Highways', 'Avoid Tolls', 'Avoidance Zones', 'U-turns', 'Left Turns', 'Right Turns'],
 }
@@ -127,6 +127,29 @@ export function SettingsDrawer({ route, onClose, onSave }: { route: Route; onClo
               <Setting title="Start Time" hint="When the route should begin.">
                 <input type="date" aria-label="Route Start Date" className={inputClass} value={draft.date} onChange={(e) => set({ date: e.target.value })} />
                 <input type="time" aria-label="Route Start Time" className={inputClass} value={toTimeInput(draft.startMinutes)} onChange={(e) => set({ startMinutes: fromTimeInput(e.target.value) })} />
+              </Setting>
+              <Setting title="Flexible Start Time" hint="Optimization picks when the route leaves, within a range, so that drivers do not wait for a time window to open.">
+                <label className="flex items-center gap-2">
+                  <Toggle
+                    label="Flexible Start Time"
+                    checked={draft.settings.flexibleStart}
+                    onChange={(on) => setting(on ? { flexibleStart: true, startEarliest: draft.startMinutes, startLatest: Math.min(1439, draft.startMinutes + 120) } : { flexibleStart: false })}
+                  />
+                  Flexible Start Time
+                </label>
+                {draft.settings.flexibleStart && (
+                  <>
+                    <label className="flex items-center gap-2">
+                      Earliest
+                      <input type="time" aria-label="Earliest Route Start Time" className={inputClass} value={toTimeInput(draft.settings.startEarliest)} onChange={(e) => setting({ startEarliest: fromTimeInput(e.target.value) })} />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      Latest
+                      <input type="time" aria-label="Latest Route Start Time" className={inputClass} value={toTimeInput(draft.settings.startLatest)} onChange={(e) => setting({ startLatest: fromTimeInput(e.target.value) })} />
+                    </label>
+                    <p className="text-xs text-slate-500">Used by the next optimization; without time windows the route leaves at the earliest time.</p>
+                  </>
+                )}
               </Setting>
               <Setting title="Service Time" hint="Time at every destination, instead of their own.">
                 <label className="flex items-center gap-2">

@@ -20,6 +20,10 @@ export function editBlocker(route: Route, patch: RouteEdit = {}): string | null 
     if ('driver' in patch && !patch.driver) return 'A dispatched route needs a user'
     if ('vehicle' in patch && !patch.vehicle) return 'A dispatched route needs a vehicle'
   }
+  const { settings } = patch
+  if (settings?.flexibleStart && (settings.startEarliest < 0 || settings.startLatest > 1439 || settings.startEarliest > settings.startLatest)) {
+    return 'The earliest start must not be later than the latest'
+  }
   if (patch.destinations) {
     const kept = new Set(patch.destinations.map((d) => d.id))
     if (route.destinations.some((d) => isReported(d) && !kept.has(d.id))) {

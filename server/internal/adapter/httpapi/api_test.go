@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -323,6 +324,17 @@ func scenario(t *testing.T, repo usecase.Repository) {
 		t.Fatalf("a pickup comes first: %v", order)
 	}
 	c.do("POST", "/routes", `{"name":"Long","date":"2026-12-09","startMinutes":540,"stops":[{"alias":"X","address":"1 Main","lat":29.77,"lng":-95.36,"details":{"pair":"`+strings.Repeat("x", 51)+`"}}]}`, 400)
+	// A flexible start keeps its range; one that runs backwards is refused.
+	flex := func(on bool, from, to int) string {
+		return fmt.Sprintf(`{"settings":{"roundTrip":true,"autoOptimize":true,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"flexibleStart":%t,"startEarliest":%d,"startLatest":%d}}`, on, from, to)
+	}
+	flexible := "/routes/" + tied["id"].(string)
+	c.do("PATCH", flexible, flex(true, 700, 600), 409)
+	c.do("PATCH", flexible, flex(true, 600, 1440), 400)
+	got := c.do("PATCH", flexible, flex(true, 480, 720), 200)["settings"].(map[string]any)
+	if got["flexibleStart"] != true || got["startEarliest"] != 480.0 || got["startLatest"] != 720.0 {
+		t.Fatalf("flexible start: %v", got)
+	}
 	// Without an address search the application says so.
 	c.do("GET", "/geocode?q=901+Bagby", "", 503)
 	c.do("POST", "/geocode", `{"addresses":["901 Bagby"]}`, 503)

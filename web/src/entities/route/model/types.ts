@@ -336,6 +336,10 @@ export interface RouteSettings {
   rightTurns: TurnRule
   /** Replaces the service time of every stop in estimates; 0 keeps their own. */
   serviceOverrideSeconds: number
+  /** Optimization picks the start time between the earliest and the latest (minutes from midnight). */
+  flexibleStart: boolean
+  startEarliest: number
+  startLatest: number
 }
 
 export const DEFAULT_SETTINGS: RouteSettings = {
@@ -354,6 +358,9 @@ export const DEFAULT_SETTINGS: RouteSettings = {
   leftTurns: 'allow',
   rightTurns: 'allow',
   serviceOverrideSeconds: 0,
+  flexibleStart: false,
+  startEarliest: 8 * 60,
+  startLatest: 10 * 60,
 }
 
 export interface Route {

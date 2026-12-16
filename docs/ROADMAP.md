@@ -22,7 +22,7 @@
 - ~~Несколько складов (planning-routes-with-multiple-depots)~~ сделаны 16.12.2026 (UC-45.7–45.10), в раскладке по водителям. Не сделано: **Max Routes** у склада (у нас машине назначают склад), склады в профиле оптимизации, колонка **Depot** в файле, отдельный список складов, заезд на склад посреди маршрута.
 - ~~Приём и доставка (pick-up-and-drop-off-route-planning)~~ сделан 16.12.2026 (UC-54). Не сделано: совместные пары (**Joint**), забор не последним, проверка окон пары, подсветка парной точки на карте, груз пары на маршруте (загрузка по ходу).
 - Маршрут на несколько дней (multiple-day-route-planning).
-- Гибкое начало маршрута (flexible-start-time).
+- ~~Гибкое начало маршрута (flexible-start-time)~~ сделано 16.12.2026 (UC-16.13–16.18). Не сделано: **Dynamic Start Time** без диапазона, гибкое начало в профиле оптимизации и в раскладке по водителям.
 - Навыки водителей и атрибуты машин (driver-skills-and-vehicle-attributes-with-mixed-fleet-routing, driver-skills-management, mixed-fleet-route-planning).
 - Профили: машин (commercial-vehicle-profiles), перерывов (break-profiles), оборудования (equipment-type-profiles), маршрутизации (routing-profiles).
 - Правила времени обслуживания (dynamic-service-time-rules, service-time-routing), время до и после рейса (pre-and-post-trip-time).

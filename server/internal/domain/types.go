@@ -79,6 +79,10 @@ type Settings struct {
 	AvoidZones []int64
 	// ServiceOverrideSeconds replaces the service time of every stop in estimates; 0 keeps their own.
 	ServiceOverrideSeconds int
+	// FlexibleStart lets optimization pick the start time between StartEarliest and StartLatest
+	// (minutes from midnight) instead of keeping the route's own.
+	FlexibleStart              bool
+	StartEarliest, StartLatest int
 }
 
 // Same tells whether two sets of settings are alike.

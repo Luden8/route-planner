@@ -159,6 +159,10 @@ type settingsDoc struct {
 	AvoidZones      []int64 `json:"avoidZones"`
 
 	ServiceOverrideSeconds int `json:"serviceOverrideSeconds"`
+
+	FlexibleStart bool `json:"flexibleStart"`
+	StartEarliest int  `json:"startEarliest"`
+	StartLatest   int  `json:"startLatest"`
 }
 
 type routeDoc struct {

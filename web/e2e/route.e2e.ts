@@ -137,6 +137,81 @@ test('UC-16.8 one service time is set for every stop but the start', async ({ pa
   expect(departures[0]).toBe(arrivals[0])
 })
 
+const startOf = (request: Request, id: string) => async () => (await getRoute(request, id)).startMinutes
+
+test('UC-16.13 a flexible start time keeps its range, filled in from the start time', async ({ page, request }) => {
+  const route = await openSettings(page, request)
+  await flip(page, 'Flexible Start Time')
+  await expect(settings(page).getByLabel('Earliest Route Start Time')).toHaveValue('09:00')
+  await expect(settings(page).getByLabel('Latest Route Start Time')).toHaveValue('11:00')
+  await settings(page).getByLabel('Earliest Route Start Time').fill('08:00')
+  await settings(page).getByLabel('Latest Route Start Time').fill('12:00')
+  await save(page)
+  await expect.poll(saved(request, route.id)).toMatchObject({ flexibleStart: true, startEarliest: 480, startLatest: 720 })
+  await page.getByRole('button', { name: 'Route settings' }).click()
+  await expect(settings(page).getByLabel('Earliest Route Start Time')).toHaveValue('08:00')
+  await flip(page, 'Flexible Start Time')
+  await expect(settings(page).getByLabel('Earliest Route Start Time')).toHaveCount(0)
+})
+
+test('UC-16.14 re-optimize moves a flexible start so nobody waits for a window to open', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 2 })
+  const api = backdoor(request, route)
+  await api.windows('Stop A', [600, 660])
+  await api.settings({ roundTrip: false, flexibleStart: true, startEarliest: 480, startLatest: 720 })
+  const waiting = (await getSchedule(request, route.id)).durationMin
+  await openEditor(page, route)
+  await choose(page, 'Route', 'Re-Optimize')
+  // The window opens at 10:00 and the first stop is a few minutes away.
+  await expect.poll(startOf(request, route.id)).toBeGreaterThan(590)
+  expect(await startOf(request, route.id)()).toBeLessThanOrEqual(600)
+  expect((await getSchedule(request, route.id)).durationMin).toBeLessThan(waiting - 20)
+  await expect(stopRow(page, 'Stop A').getByText('Late', { exact: true })).toHaveCount(0)
+})
+
+test('UC-16.15 a flexible start never makes a stop late when it can be avoided', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 2, startMinutes: 12 * 60 })
+  const api = backdoor(request, route)
+  await api.windows('Stop A', [480, 500])
+  await api.settings({ roundTrip: false, flexibleStart: true, startEarliest: 420, startLatest: 720 })
+  await openEditor(page, route)
+  await expect(stopRow(page, 'Stop A').getByText('Late', { exact: true })).toBeVisible()
+  await choose(page, 'Route', 'Re-Optimize')
+  await expect.poll(startOf(request, route.id)).toBeLessThan(500)
+  await expect(stopRow(page, 'Stop A').getByText('Late', { exact: true })).toHaveCount(0)
+})
+
+test('UC-16.16 without time windows a flexible start is the earliest', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 2 })
+  await backdoor(request, route).settings({ flexibleStart: true, startEarliest: 450, startLatest: 720 })
+  await openEditor(page, route)
+  await choose(page, 'Route', 'Re-Optimize')
+  await expect.poll(startOf(request, route.id)).toBe(450)
+})
+
+test('UC-16.17 a range that runs backwards cannot be saved', async ({ page, request }) => {
+  const route = await openSettings(page, request)
+  await flip(page, 'Flexible Start Time')
+  await settings(page).getByLabel('Latest Route Start Time').fill('08:00')
+  await expect(settings(page)).toContainText('The earliest start must not be later than the latest')
+  await expect(settings(page).getByRole('button', { name: 'Save' })).toBeDisabled()
+  await settings(page).getByLabel('Latest Route Start Time').fill('09:30')
+  await save(page)
+  await expect.poll(saved(request, route.id)).toMatchObject({ flexibleStart: true, startEarliest: 540, startLatest: 570 })
+})
+
+test('UC-16.18 with the flexible start off the start time stays as it is', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 2 })
+  const api = backdoor(request, route)
+  await api.windows('Stop A', [600, 660])
+  await api.settings({ flexibleStart: false, startEarliest: 450, startLatest: 720 })
+  const before = (await getSchedule(request, route.id)).durationMin
+  await openEditor(page, route)
+  await choose(page, 'Route', 'Re-Optimize')
+  await expect.poll(async () => (await getSchedule(request, route.id)).durationMin).toBeLessThan(before)
+  expect(await startOf(request, route.id)()).toBe(540)
+})
+
 test('UC-16.9 the distance unit is used in Route Info', async ({ page, request }) => {
   await openSettings(page, request)
   await settings(page).getByLabel('Distance Unit').selectOption('mi')

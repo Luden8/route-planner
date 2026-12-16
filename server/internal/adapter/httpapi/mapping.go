@@ -99,6 +99,7 @@ func settingsOut(s domain.Settings) Settings {
 		AvoidZones: append([]int64{}, s.AvoidZones...),
 		UTurns:     SettingsUTurns(s.UTurns), LeftTurns: SettingsLeftTurns(s.LeftTurns), RightTurns: SettingsRightTurns(s.RightTurns),
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
+		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
 	}
 }
 
@@ -111,6 +112,7 @@ func settingsIn(s Settings) domain.Settings {
 		AvoidZones: slices.Clone(s.AvoidZones),
 		UTurns:     string(s.UTurns), LeftTurns: string(s.LeftTurns), RightTurns: string(s.RightTurns),
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
+		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
 	}
 }
 

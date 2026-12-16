@@ -872,7 +872,7 @@ components:
     Settings:
       type: object
       additionalProperties: false
-      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, avoidZones, uTurns, leftTurns, rightTurns, serviceOverrideSeconds]
+      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, avoidZones, uTurns, leftTurns, rightTurns, serviceOverrideSeconds, flexibleStart, startEarliest, startLatest]
       properties:
         roundTrip: { type: boolean }
         autoOptimize: { type: boolean }
@@ -889,6 +889,9 @@ components:
         leftTurns: { type: string, enum: [allow, forbid] }
         rightTurns: { type: string, enum: [allow, forbid] }
         serviceOverrideSeconds: { type: integer, minimum: 0, maximum: 86400, description: 0 keeps each stop's own service time. }
+        flexibleStart: { type: boolean, description: Optimization picks the start time between startEarliest and startLatest. }
+        startEarliest: { type: integer, minimum: 0, maximum: 1439, description: Minutes from midnight. Used when flexibleStart is on. }
+        startLatest: { type: integer, minimum: 0, maximum: 1439, description: Minutes from midnight; not before startEarliest. Used when flexibleStart is on. }
     Proof:
       type: object
       required: [id, kind, by, key, at]
