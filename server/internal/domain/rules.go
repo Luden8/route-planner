@@ -200,6 +200,7 @@ type StopEdit struct {
 	Alias, Address, StopType                      *string
 	ServiceSeconds, Priority                      *int
 	TrackingNumber, OrderNo, InvoiceNo, Reference *string
+	Pair                                          *string
 	Revenue, Cost, Cube, Pieces, Weight           *float64
 	TimeWindows                                   *[]TimeWindow
 	ServiceType, ServiceCode                      *string
@@ -262,6 +263,10 @@ func (r *Route) EditStop(id int64, e StopEdit) error {
 	set(&d.StopType, e.StopType)
 	set(&d.ServiceSeconds, e.ServiceSeconds)
 	set(&d.Priority, e.Priority)
+	if e.Pair != nil {
+		trimmed := strings.TrimSpace(*e.Pair)
+		set(&d.Pair, &trimmed)
+	}
 	set(&d.TrackingNumber, e.TrackingNumber)
 	set(&d.OrderNo, e.OrderNo)
 	set(&d.InvoiceNo, e.InvoiceNo)

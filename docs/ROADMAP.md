@@ -20,7 +20,7 @@
 - Максимальное расстояние между остановками (maximum-distance-between-destinations).
 - Группировка близких адресов (destination-bundling) и умные зоны (smart-zones-routing).
 - ~~Несколько складов (planning-routes-with-multiple-depots)~~ сделаны 16.12.2026 (UC-45.7–45.10), в раскладке по водителям. Не сделано: **Max Routes** у склада (у нас машине назначают склад), склады в профиле оптимизации, колонка **Depot** в файле, отдельный список складов, заезд на склад посреди маршрута.
-- Приём и доставка (pick-up-and-drop-off-route-planning).
+- ~~Приём и доставка (pick-up-and-drop-off-route-planning)~~ сделан 16.12.2026 (UC-54). Не сделано: совместные пары (**Joint**), забор не последним, проверка окон пары, подсветка парной точки на карте, груз пары на маршруте (загрузка по ходу).
 - Маршрут на несколько дней (multiple-day-route-planning).
 - Гибкое начало маршрута (flexible-start-time).
 - Навыки водителей и атрибуты машин (driver-skills-and-vehicle-attributes-with-mixed-fleet-routing, driver-skills-management, mixed-fleet-route-planning).

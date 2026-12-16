@@ -69,3 +69,40 @@ func TestSolveFromSeveralDepots(t *testing.T) {
 		t.Fatalf("routes %v", got.Routes)
 	}
 }
+
+// A pickup and its drop-off are done by one vehicle, the pickup first, however far apart they are.
+func TestSolveShipments(t *testing.T) {
+	url := os.Getenv("SOLVER_URL")
+	if url == "" {
+		t.Skip("SOLVER_URL is not set")
+	}
+	// Positions on a line: the depots at 0 and 100, then stops at 99 (pickup), 1 (drop-off), 2 and 98.
+	at := []float64{0, 100, 99, 1, 2, 98}
+	line := make([][]float64, len(at))
+	for i := range at {
+		line[i] = make([]float64, len(at))
+		for k := range at {
+			line[i][k] = max(at[i]-at[k], at[k]-at[i])
+		}
+	}
+	job := domain.Job{ServiceSeconds: 60, Priority: 1}
+	p := domain.Problem{
+		Km: line, Min: line, StartMin: 540, EndMin: 1020 * 2, Depots: 2,
+		Carts: []domain.Cart{{MaxJobs: 10, Depot: 0}, {MaxJobs: 10, Depot: 1}},
+		Jobs:  []domain.Job{job, job, job, job},
+		Pairs: []domain.Pair{{Pickup: 0, Delivery: 1}},
+	}
+	got, err := New(url).Solve(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range got.Routes {
+		pickup, dropoff := slices.Index(route, 0), slices.Index(route, 1)
+		if (pickup < 0) != (dropoff < 0) || (pickup >= 0 && pickup > dropoff) {
+			t.Fatalf("the pair is split or turned around: %v", got.Routes)
+		}
+	}
+	if left := got.Leftover(len(p.Jobs)); len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
+}

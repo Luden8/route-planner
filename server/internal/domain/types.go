@@ -25,6 +25,9 @@ type Destination struct {
 	Proofs         []Proof
 	ServiceSeconds int
 	Priority       int
+	// Pair ties a PICKUP to the DELIVERY that takes what was picked up: they share the label,
+	// and the pickup comes first. Empty for a stop that is not part of a pair.
+	Pair           string
 	TrackingNumber string
 	OrderNo        string
 	InvoiceNo      string

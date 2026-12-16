@@ -56,15 +56,31 @@ type job struct {
 	Priority int      `json:"priority"`
 }
 
+// stop is one end of a shipment: where something is picked up, or where it is left.
+type stop struct {
+	ID       int      `json:"id"`
+	Location int      `json:"location_index"`
+	Service  int      `json:"service"`
+	Windows  [][2]int `json:"time_windows,omitempty"`
+}
+
+type shipment struct {
+	Pickup   stop     `json:"pickup"`
+	Delivery stop     `json:"delivery"`
+	Amount   [3]int64 `json:"amount"`
+	Priority int      `json:"priority"`
+}
+
 type matrix struct {
 	Durations [][]int `json:"durations"` // seconds
 	Distances [][]int `json:"distances"` // metres
 }
 
 type input struct {
-	Vehicles []vehicle         `json:"vehicles"`
-	Jobs     []job             `json:"jobs"`
-	Matrices map[string]matrix `json:"matrices"`
+	Vehicles  []vehicle         `json:"vehicles"`
+	Jobs      []job             `json:"jobs,omitempty"`
+	Shipments []shipment        `json:"shipments,omitempty"`
+	Matrices  map[string]matrix `json:"matrices"`
 }
 
 func whole(values [][]float64, by float64) [][]int {
@@ -81,6 +97,15 @@ func whole(values [][]float64, by float64) [][]int {
 // priority turns ours, 0 the highest and 1 the usual, into theirs, 100 the highest.
 func priority(ours int) int { return max(0, 100-50*ours) }
 
+func end(p domain.Problem, i int) stop {
+	j := p.Jobs[i]
+	out := stop{ID: i, Location: p.DepotCount() + i, Service: j.ServiceSeconds}
+	for _, w := range j.Windows {
+		out.Windows = append(out.Windows, [2]int{w.From * 60, w.To * 60})
+	}
+	return out
+}
+
 func request(p domain.Problem) input {
 	in := input{Matrices: map[string]matrix{"car": {Durations: whole(p.Min, 60), Distances: whole(p.Km, 1000)}}}
 	for i, c := range p.Carts {
@@ -96,7 +121,18 @@ func request(p domain.Problem) input {
 		}
 		in.Vehicles = append(in.Vehicles, v)
 	}
+	inPair := map[int]bool{}
+	for _, pair := range p.Pairs {
+		inPair[pair.Pickup], inPair[pair.Delivery] = true, true
+		in.Shipments = append(in.Shipments, shipment{
+			Pickup: end(p, pair.Pickup), Delivery: end(p, pair.Delivery), Amount: load(pair.Load),
+			Priority: max(priority(p.Jobs[pair.Pickup].Priority), priority(p.Jobs[pair.Delivery].Priority)),
+		})
+	}
 	for i, j := range p.Jobs {
+		if inPair[i] {
+			continue
+		}
 		out := job{ID: i, Location: p.DepotCount() + i, Service: j.ServiceSeconds, Delivery: load(j.Load), Priority: priority(j.Priority)}
 		for _, w := range j.Windows {
 			out.Windows = append(out.Windows, [2]int{w.From * 60, w.To * 60})
@@ -144,7 +180,7 @@ func (s *Solver) Solve(ctx context.Context, p domain.Problem) (domain.Solution, 
 			return domain.Solution{}, fmt.Errorf("solver: unknown vehicle %d", r.Vehicle)
 		}
 		for _, step := range r.Steps {
-			if step.Type == "job" && step.ID >= 0 && step.ID < len(p.Jobs) {
+			if (step.Type == "job" || step.Type == "pickup" || step.Type == "delivery") && step.ID >= 0 && step.ID < len(p.Jobs) {
 				out.Routes[r.Vehicle] = append(out.Routes[r.Vehicle], step.ID)
 			}
 		}

@@ -910,7 +910,7 @@ components:
         data: { type: string, format: byte, maxLength: 2800000, description: A JPEG or PNG picture of at most 2 MB. }
     Destination:
       type: object
-      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, proofs, serviceSeconds, priority, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight, serviceType, serviceCode, customerName, phone, email, custom, arrivedAt, departedAt]
+      required: [id, alias, address, isDepot, lat, lng, stopType, visitStatus, timeWindows, notes, proofs, serviceSeconds, priority, pair, trackingNumber, orderNo, invoiceNo, referenceNo, revenue, cost, cube, pieces, weight, serviceType, serviceCode, customerName, phone, email, custom, arrivedAt, departedAt]
       properties:
         id: { type: integer, format: int64 }
         alias: { $ref: '#/components/schemas/Text' }
@@ -925,6 +925,7 @@ components:
         proofs: { type: array, items: { $ref: '#/components/schemas/Proof' } }
         serviceSeconds: { type: integer, minimum: 0 }
         priority: { type: integer, minimum: 0 }
+        pair: { $ref: '#/components/schemas/PairLabel' }
         trackingNumber: { $ref: '#/components/schemas/Text' }
         orderNo: { $ref: '#/components/schemas/Text' }
         invoiceNo: { $ref: '#/components/schemas/Text' }
@@ -1267,6 +1268,7 @@ components:
         contactId: { type: integer, format: int64, description: The address book contact it is made from. }
         orderId: { type: integer, format: int64, description: The order it is made from; like contactId it takes the details with it. }
         details: { $ref: '#/components/schemas/StopPatch', description: Taken together with contactId, or after `after`. }
+    PairLabel: { type: string, maxLength: 50, description: 'A pickup and the drop-off that takes what it picked up share a label; the pickup comes first. Empty for none.' }
     StopPatch:
       type: object
       additionalProperties: false
@@ -1276,6 +1278,7 @@ components:
         stopType: { $ref: '#/components/schemas/StopType' }
         serviceSeconds: { type: integer, minimum: 0 }
         priority: { type: integer, minimum: 0 }
+        pair: { $ref: '#/components/schemas/PairLabel' }
         trackingNumber: { $ref: '#/components/schemas/Text' }
         orderNo: { $ref: '#/components/schemas/Text' }
         invoiceNo: { $ref: '#/components/schemas/Text' }

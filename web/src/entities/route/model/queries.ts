@@ -1,6 +1,6 @@
 import { formatTime } from '@/shared/lib'
 import { scheduleOf } from './math'
-import type { Route, TimeWindow } from './types'
+import type { Destination, Route, TimeWindow } from './types'
 
 /** Label for a route without a user or a vehicle. */
 export const UNASSIGNED = 'Unassigned'
@@ -32,6 +32,15 @@ export function outOfSequence(route: Route): boolean[] {
     if (d.arrivedAt !== null) latest = Math.max(latest, d.arrivedAt)
     return skippedOver || early
   })
+}
+
+/** Ids of the drop-offs the route reaches before a pickup of their pair. */
+export function earlyDropoffs(stops: Destination[]): Set<number> {
+  const early = new Set<number>()
+  stops.forEach((d, i) => {
+    if (d.pair && d.stopType === 'DELIVERY' && stops.some((other, k) => k > i && other.pair === d.pair && other.stopType === 'PICKUP')) early.add(d.id)
+  })
+  return early
 }
 
 export function exceptionOf(route: Route, today: string): string | null {

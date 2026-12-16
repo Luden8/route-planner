@@ -1,5 +1,5 @@
 // From the cells of a file to destinations that can be added.
-import { MAX_WINDOWS, STOP_TYPE_LABELS, windowsBlocker, type StopPatch, type StopType, type TimeWindow } from '@/entities/route'
+import { MAX_PAIR_LABEL, MAX_WINDOWS, STOP_TYPE_LABELS, windowsBlocker, type StopPatch, type StopType, type TimeWindow } from '@/entities/route'
 import { parsePoint } from '@/shared/lib'
 
 /** What a column can hold, with the headings that are recognized by themselves. */
@@ -29,6 +29,8 @@ export const FIELDS = {
   revenue: ['Revenue', 'revenue'],
   cost: ['Cost', 'cost'],
   priority: ['Priority', 'priority'],
+  pickup: ['Pickup', 'pickup', 'pick up', 'pickup id'],
+  dropoff: ['Dropoff', 'dropoff', 'drop off', 'drop-off', 'dropoff id'],
   scheduled: ['Scheduled For', 'scheduled for', 'scheduled', 'scheduled date', 'schedule', 'date', 'delivery date'],
   note: ['Notes', 'notes', 'note', 'instructions', 'comment'],
 } as const
@@ -130,6 +132,16 @@ export function toDrafts(rows: string[][], mapping: Mapping): Draft[] {
       const known = (Object.keys(STOP_TYPE_LABELS) as StopType[]).find((k) => plain(k) === plain(type) || plain(STOP_TYPE_LABELS[k]) === plain(type))
       if (known) details.stopType = known
       else problems.push('type')
+    }
+
+    // The line is one end of a pair: the pickup and its drop-off name the same label.
+    const [pickup, dropoff] = [get('pickup'), get('dropoff')]
+    if (pickup && dropoff) problems.push('pickup and drop-off in one line')
+    else if (pickup || dropoff) {
+      if ((pickup || dropoff).length <= MAX_PAIR_LABEL) {
+        details.stopType = pickup ? 'PICKUP' : 'DELIVERY'
+        details.pair = pickup || dropoff
+      } else problems.push('pair label')
     }
 
     const service = get('service')

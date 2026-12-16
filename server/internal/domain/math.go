@@ -200,17 +200,25 @@ func shortest(stops []Destination, roundTrip, lockLast bool, cost costFunc) []De
 		end = &stops[0]
 	}
 	path := []Destination{fixed[len(fixed)-1]}
-	tiers := priorities(rest)
-	for k, tier := range tiers {
+	// A pickup and its drop-off are of one tier, so that priority cannot split them.
+	tier := pairPriorities(rest)
+	numbers := make([]int, 0, len(rest))
+	for _, d := range rest {
+		if !slices.Contains(numbers, tier[d.ID]) {
+			numbers = append(numbers, tier[d.ID])
+		}
+	}
+	slices.Sort(numbers)
+	for k, number := range numbers {
 		var group []Destination
 		for _, d := range rest {
-			if d.Priority == tier {
+			if tier[d.ID] == number {
 				group = append(group, d)
 			}
 		}
 		// Only the last tier knows where the route ends.
 		var to *Destination
-		if k == len(tiers)-1 {
+		if k == len(numbers)-1 {
 			to = end
 		}
 		path = shortestPath(path, group, to, cost)
@@ -235,11 +243,16 @@ func shortestPath(path, rest []Destination, end *Destination, cost costFunc) []D
 	first := len(path) - 1
 	rest = slices.Clone(rest)
 	path = slices.Clone(path)
+	paired := hasPairs(rest)
 	for len(rest) > 0 {
 		from := path[len(path)-1]
-		best := 0
-		for i := 1; i < len(rest); i++ {
-			if cost(from, rest[i]) < cost(from, rest[best]) {
+		best := -1
+		for i := range rest {
+			// A drop-off has to wait until its pickups are done.
+			if paired && rest[i].dropoff() && slices.ContainsFunc(rest, func(d Destination) bool { return d.pickup() && d.Pair == rest[i].Pair }) {
+				continue
+			}
+			if best < 0 || cost(from, rest[i]) < cost(from, rest[best]) {
 				best = i
 			}
 		}
@@ -254,6 +267,9 @@ func shortestPath(path, rest []Destination, end *Destination, cost costFunc) []D
 			for j := i + 1; j < len(path); j++ {
 				candidate := slices.Clone(path)
 				slices.Reverse(candidate[i : j+1])
+				if paired && !inOrder(candidate) {
+					continue
+				}
 				if pathCost(candidate[first:], end, cost)+1e-9 < pathCost(path[first:], end, cost) {
 					path = candidate
 					improved = true

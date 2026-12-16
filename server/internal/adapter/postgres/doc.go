@@ -19,6 +19,7 @@ type destinationDoc struct {
 	Visited        bool    `json:"visited,omitempty"`
 	ServiceSeconds int     `json:"serviceSeconds"`
 	Priority       int     `json:"priority"`
+	Pair           string  `json:"pair,omitempty"`
 	TrackingNumber string  `json:"trackingNumber"`
 	OrderNo        string  `json:"orderNo"`
 	InvoiceNo      string  `json:"invoiceNo"`
@@ -103,7 +104,7 @@ func destinationToDoc(d domain.Destination) destinationDoc {
 	return destinationDoc{
 		ID: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
 		StopType: d.StopType, VisitStatus: d.VisitStatus, TimeWindows: windows, Notes: notes,
-		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,
+		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
@@ -132,7 +133,7 @@ func (d destinationDoc) toDomain() domain.Destination {
 	return domain.Destination{
 		ID: d.ID, Alias: d.Alias, Address: d.Address, IsDepot: d.IsDepot, Lat: d.Lat, Lng: d.Lng,
 		StopType: d.StopType, VisitStatus: status, TimeWindows: windows, Notes: notes,
-		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority,
+		ServiceSeconds: d.ServiceSeconds, Priority: d.Priority, Pair: d.Pair,
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,

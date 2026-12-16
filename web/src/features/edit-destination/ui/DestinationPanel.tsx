@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react'
 import { useState, type InputHTMLAttributes } from 'react'
-import { STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
+import { MAX_PAIR_LABEL, STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
 import { formatTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
 import { CustomFields, Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
 import { AddressField } from './AddressField'
@@ -116,6 +116,14 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
+          </Row>
+          <Row label="Pair">
+            <DraftInput
+              maxLength={MAX_PAIR_LABEL}
+              placeholder="Same as its pickup or drop-off"
+              value={d.pair}
+              onCommit={(v) => onChange({ pair: v.trim() })}
+            />
           </Row>
           {text('Service Type', 'serviceType')}
           {text('Service Code', 'serviceCode')}

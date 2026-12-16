@@ -41,12 +41,30 @@ func OptimizeRoute(r Route) []Destination {
 	slices.SortStableFunc(byDeadline[low:high], func(a, b int) int {
 		return cmp.Compare(deadline(r.Destinations[a]), deadline(r.Destinations[b]))
 	})
+	var before [][]int
+	if hasPairs(r.Destinations[low:high]) {
+		before = make([][]int, len(r.Destinations))
+		for i, list := range pickupsBefore(r.Destinations[low:high]) {
+			for _, k := range list {
+				before[low+i] = append(before[low+i], low+k)
+			}
+		}
+		byDeadline = repair(byDeadline, before, low, high)
+		// What stands now may have a drop-off ahead of its pickup; that is no place to start.
+		if !ordered(current, before, make([]int, len(current))) {
+			current = nil
+		}
+	}
 
 	// A local search only finds what is near its start, so it gets three of them. The current
 	// order is one: optimizing never makes more stops late than there were.
 	s := newSearch(r)
+	s.before = before
 	best, bestScore := s.improve(first, low, high)
 	for _, start := range [][]int{byDeadline, current} {
+		if start == nil {
+			continue
+		}
 		if order, score := s.improve(start, low, high); score.beats(bestScore) {
 			best, bestScore = order, score
 		}
@@ -93,6 +111,8 @@ type search struct {
 	km, min [][]float64 // from any destination to any other
 	service []float64
 	urgency []int // 0 for the least important priority number, higher for the more important ones
+	// before lists, for a drop-off, the pickups that must come first; nil when there are none.
+	before [][]int
 }
 
 func newSearch(r Route) search {
@@ -149,8 +169,12 @@ func (s search) improve(start []int, low, high int) ([]int, score) {
 	order := slices.Clone(start)
 	best := s.score(order)
 	candidate := make([]int, len(order))
+	at := make([]int, len(s.route.Destinations))
 	improved := true
 	try := func() {
+		if s.before != nil && !ordered(candidate, s.before, at) {
+			return
+		}
 		if next := s.score(candidate); next.beats(best) {
 			copy(order, candidate)
 			best, improved = next, true

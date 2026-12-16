@@ -15,6 +15,13 @@ type Job struct {
 	Priority       int // 0 is the highest
 }
 
+// Pair is a pickup and the drop-off that takes what it picked up: one cart does both, the pickup first.
+// Both are jobs of the problem; Load is what is carried between them.
+type Pair struct {
+	Pickup, Delivery int
+	Load             Load
+}
+
 // Cart is a vehicle as the solver sees it.
 type Cart struct {
 	Capacity Load // 0 means no limit
@@ -26,6 +33,7 @@ type Cart struct {
 type Problem struct {
 	Km, Min          [][]float64
 	Jobs             []Job
+	Pairs            []Pair
 	Carts            []Cart
 	Depots           int // how many there are; none given means one
 	StartMin, EndMin int // working hours, minutes from midnight
@@ -63,8 +71,14 @@ func (c Cart) holds(l Load) bool {
 // WhyLeft is the most likely reason a job was left over.
 func (p Problem) WhyLeft(job int) string {
 	j := p.Jobs[job]
+	need := j.Load
+	for _, pair := range p.Pairs {
+		if job == pair.Pickup || job == pair.Delivery {
+			need = pair.Load
+		}
+	}
 	switch {
-	case !slices.ContainsFunc(p.Carts, func(c Cart) bool { return c.holds(j.Load) }):
+	case !slices.ContainsFunc(p.Carts, func(c Cart) bool { return c.holds(need) }):
 		return "Too big for every vehicle"
 	case len(j.Windows) > 0 && !slices.ContainsFunc(j.Windows, func(w TimeWindow) bool { return w.To >= p.StartMin && w.From <= p.EndMin }):
 		return "Its time window is outside the working hours"

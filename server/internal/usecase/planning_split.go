@@ -122,6 +122,9 @@ func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.D
 		stops[i] = d
 		p.Jobs = append(p.Jobs, domain.Job{ServiceSeconds: d.ServiceSeconds, Windows: d.TimeWindows, Load: loadOf(d), Priority: d.Priority})
 	}
+	if p.Pairs, err = pairsOf(stops); err != nil {
+		return p, nil, nil, err
+	}
 	used := map[string]bool{}
 	for _, c := range in.Crewings {
 		if used[c.Vehicle] {
@@ -146,6 +149,43 @@ func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.D
 	u.survey(ctx, &world)
 	p.Km, p.Min = world.Matrix()
 	return p, starts, stops, nil
+}
+
+// pairsOf finds the stops that go together: a pickup and the drop-off that takes what it picked up.
+// A pair is one of each; anything else would leave a stop waiting for a partner that is not there.
+func pairsOf(stops []domain.Destination) ([]domain.Pair, error) {
+	type ends struct{ pickups, dropoffs []int }
+	var labels []string
+	by := map[string]*ends{}
+	for i, d := range stops {
+		if d.Pair == "" || (d.StopType != "PICKUP" && d.StopType != "DELIVERY") {
+			continue
+		}
+		e := by[d.Pair]
+		if e == nil {
+			e = &ends{}
+			by[d.Pair] = e
+			labels = append(labels, d.Pair)
+		}
+		if d.StopType == "PICKUP" {
+			e.pickups = append(e.pickups, i)
+		} else {
+			e.dropoffs = append(e.dropoffs, i)
+		}
+	}
+	var out []domain.Pair
+	for _, label := range labels {
+		e := by[label]
+		if len(e.pickups) != 1 || len(e.dropoffs) != 1 {
+			return nil, domain.RuleError(fmt.Sprintf("Pair %q needs one pickup and one drop-off", label))
+		}
+		a, b := loadOf(stops[e.pickups[0]]), loadOf(stops[e.dropoffs[0]])
+		out = append(out, domain.Pair{
+			Pickup: e.pickups[0], Delivery: e.dropoffs[0],
+			Load: domain.Load{Pieces: max(a.Pieces, b.Pieces), Weight: max(a.Weight, b.Weight), Cube: max(a.Cube, b.Cube)},
+		})
+	}
+	return out, nil
 }
 
 // share solves the problem. When the work is to be even, every cart takes at most its share,

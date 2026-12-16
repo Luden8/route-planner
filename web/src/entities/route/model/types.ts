@@ -113,6 +113,8 @@ export interface Place {
 export const MAX_IMPORT = 200
 /** How many destinations one plan shares between drivers. */
 export const MAX_PLANNED = 500
+/** How long the label that ties a pickup to its drop-off may be. */
+export const MAX_PAIR_LABEL = 50
 /** Starting places a plan takes besides the start of new routes. */
 export const MAX_DEPOTS = 10
 
@@ -268,6 +270,8 @@ export interface Destination {
   serviceSeconds: number
   /** 0 is the highest priority. */
   priority: number
+  /** Ties a PICKUP to the DELIVERY that takes what it picked up: the same label, the pickup first. Empty for none. */
+  pair: string
   trackingNumber: string
   orderNo: string
   invoiceNo: string

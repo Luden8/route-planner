@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -314,6 +315,14 @@ func scenario(t *testing.T, repo usecase.Repository) {
 		t.Fatalf("added: %v", after["destinations"])
 	}
 	c.do("POST", more, `{"stops":[]}`, 400)
+	// A pickup and its drop-off are tied by a label, kept as given and not longer than 50 characters.
+	tied := c.do("POST", "/routes", `{"name":"Tied","date":"2026-12-09","startMinutes":540,"stops":[
+		{"alias":"Leave","address":"1 Main","lat":29.77,"lng":-95.36,"details":{"stopType":"DELIVERY","pair":" order 7 "}},
+		{"alias":"Fetch","address":"2 Main","lat":29.95,"lng":-95.36,"details":{"stopType":"PICKUP","pair":"order 7"}}]}`, 201)
+	if order := tied["destinations"].([]any); order[1].(map[string]any)["alias"] != "Fetch" || order[1].(map[string]any)["pair"] != "order 7" || order[2].(map[string]any)["pair"] != "order 7" {
+		t.Fatalf("a pickup comes first: %v", order)
+	}
+	c.do("POST", "/routes", `{"name":"Long","date":"2026-12-09","startMinutes":540,"stops":[{"alias":"X","address":"1 Main","lat":29.77,"lng":-95.36,"details":{"pair":"`+strings.Repeat("x", 51)+`"}}]}`, 400)
 	// Without an address search the application says so.
 	c.do("GET", "/geocode?q=901+Bagby", "", 503)
 	c.do("POST", "/geocode", `{"addresses":["901 Bagby"]}`, 503)

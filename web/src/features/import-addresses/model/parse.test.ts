@@ -53,4 +53,16 @@ describe('reading a file', () => {
     expect(drafts.map((d) => d.scheduledFor)).toEqual(['2026-12-20', '', ''])
     expect(drafts.map((d) => d.problems)).toEqual([[], ['scheduled date'], []])
   })
+
+  it('ties a pickup to its drop-off by the label in either column', () => {
+    const rows = parseCsv('Name,Lat,Lng,Pickup,Dropoff\nFetch,29.8,-95.3,Stop_1,\nLeave,29.9,-95.3,,Stop_1\nPlain,29.7,-95.3,,\nBoth,29.6,-95.3,a,b\nLong,29.5,-95.3,'+'x'.repeat(51)+',')
+    const drafts = toDrafts(rows, guessMapping(rows[0]))
+    expect(drafts.map((d) => [d.details.stopType, d.details.pair, d.problems])).toEqual([
+      ['PICKUP', 'Stop_1', []],
+      ['DELIVERY', 'Stop_1', []],
+      [undefined, undefined, []],
+      [undefined, undefined, ['pickup and drop-off in one line']],
+      [undefined, undefined, ['pair label']],
+    ])
+  })
 })

@@ -191,3 +191,35 @@ func TestPlanRefusesBadDepots(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanSendsPickupsAndDropoffsAsPairs(t *testing.T) {
+	var asked domain.Problem
+	routes := usecase.NewRoutes(memory.New(), time.Now, domain.NewDestination(0, "Start", "Depot", 29.76, -95.36), usecase.Services{Solver: fixed{domain.Solution{Routes: [][]int{{0, 2}}}, &asked}})
+	end := func(alias, kind, pair string, weight float64) domain.Arrival {
+		return domain.Arrival{
+			Stop:    domain.NewDestination(0, alias, alias, 29.8, -95.3),
+			Details: domain.StopEdit{StopType: &kind, Pair: &pair, Weight: &weight},
+		}
+	}
+	plain := domain.Arrival{Stop: domain.NewDestination(0, "Plain", "Plain", 29.9, -95.3)}
+	in := usecase.PlanRequest{Name: "P", Date: "2026-12-07", StartMin: 540, EndMin: 1020, DryRun: true,
+		Crewings: []usecase.Crewing{{Vehicle: "Van"}},
+		Stops:    []domain.Arrival{end("Fetch", "PICKUP", " a ", 30), plain, end("Leave", "DELIVERY", "a", 50)}}
+	if _, err := routes.Plan(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	// The label is trimmed; what is carried is the larger of the two loads.
+	if len(asked.Pairs) != 1 || asked.Pairs[0].Pickup != 0 || asked.Pairs[0].Delivery != 2 || asked.Pairs[0].Load.Weight != 50 {
+		t.Fatalf("pairs %+v", asked.Pairs)
+	}
+	for name, stops := range map[string][]domain.Arrival{
+		"a pickup alone":          {end("Fetch", "PICKUP", "a", 1), plain},
+		"a drop-off alone":        {end("Leave", "DELIVERY", "a", 1), plain},
+		"two pickups of one pair": {end("F1", "PICKUP", "a", 1), end("F2", "PICKUP", "a", 1), end("Leave", "DELIVERY", "a", 1)},
+	} {
+		in.Stops = stops
+		if _, err := routes.Plan(context.Background(), in); !errors.As(err, new(domain.RuleError)) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

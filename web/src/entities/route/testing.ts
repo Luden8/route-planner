@@ -44,6 +44,7 @@ export function createDestination(id: number, alias: string, address: string, la
     proofs: [],
     serviceSeconds: 300,
     priority: 1,
+    pair: '',
     trackingNumber: `TRK${id}`,
     orderNo: `Order ${tail}`,
     invoiceNo: `Invoice ${tail}`,

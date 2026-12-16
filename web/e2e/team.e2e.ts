@@ -1,4 +1,4 @@
-// UC-35 and UC-45 (sharing a file between drivers, also from several depots): the lists routes are assigned to, and sharing a file between drivers.
+// UC-35, UC-45 and UC-54.5–54.6 (sharing a file between drivers, also from several depots, pickups with their drop-offs): the lists routes are assigned to, and sharing a file between drivers.
 import type { APIRequestContext, Page } from '@playwright/test'
 import { allRoutes, backdoor, choose, dialog, expect, makeRoute, newTag, openEditor, openList, test, visit, type Route } from './fixtures'
 
@@ -265,4 +265,32 @@ test('UC-45.10 a plan takes ten depots, no more', async ({ page, request }) => {
   for (let i = 0; i < 10; i++) await addDepot(page, `${10 + i} Known St`)
   await expect(importer(page).getByRole('region', { name: 'Depots' }).getByRole('listitem')).toHaveCount(10)
   await expect(importer(page).getByRole('button', { name: 'Add depot' })).toBeDisabled()
+})
+
+// Fetch (far north) is taken to Leave (near the start); Plain stops are not part of a pair.
+const WITH_PAIRS = ['Name,Lat,Lng,Weight,Pickup,Dropoff', 'Leave,29.71,-95.36,10,,a', 'P1,29.72,-95.36,10,,', 'Fetch,29.95,-95.36,10,a,', 'P2,29.96,-95.36,10,,']
+
+test('UC-54.5 a pickup and its drop-off go to one vehicle, the pickup first', async ({ page, request }) => {
+  const [one, two] = [await vehicle(request, 100), await vehicle(request, 100)]
+  const name = await split(page, WITH_PAIRS, one, two)
+  await importer(page).getByRole('checkbox', { name: 'Share the work evenly' }).uncheck()
+  await act(page, /^Plan 4 destinations$/)
+  await expect(planned(page).getByRole('row')).toHaveCount(3)
+  await act(page, /^Create 2 routes$/)
+  await expect(importer(page)).toHaveCount(0)
+  const routes = await made(request, name)
+  const together = routes.find((r: Route) => r.destinations.some((d) => d.alias === 'Fetch'))!
+  const order = together.destinations.slice(1).map((d) => d.alias)
+  expect(order).toContain('Leave')
+  expect(order.indexOf('Fetch')).toBeLessThan(order.indexOf('Leave'))
+  expect(routes.flatMap((r: Route) => r.destinations.slice(1)).map((d) => d.alias).sort()).toEqual(['Fetch', 'Leave', 'P1', 'P2'])
+})
+
+test('UC-54.6 a label without exactly one pickup and one drop-off is refused with the reason', async ({ page, request, errors }) => {
+  const van = await vehicle(request, 100)
+  await split(page, ['Name,Lat,Lng,Pickup,Dropoff', 'Fetch,29.95,-95.36,lone,', 'Plain,29.72,-95.36,,'], van)
+  await act(page, /^Plan 2 destinations$/)
+  await expect(page.getByRole('alert').filter({ hasText: 'Pair "lone" needs one pickup and one drop-off' })).toBeVisible()
+  await expect(planned(page)).toHaveCount(0)
+  errors.length = 0
 })
