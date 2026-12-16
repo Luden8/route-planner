@@ -94,7 +94,12 @@ func (h handler) PlanRoutes(w http.ResponseWriter, r *http.Request) {
 		Stops: arrivalsIn(&body.Stops), Balance: yes(body.Balance), RoundTrip: yes(body.RoundTrip), DryRun: yes(body.DryRun),
 	}
 	for _, v := range body.Vehicles {
-		in.Crewings = append(in.Crewings, usecase.Crewing{Vehicle: v.Vehicle, Driver: assignment(v.Driver).Value})
+		in.Crewings = append(in.Crewings, usecase.Crewing{Vehicle: v.Vehicle, Driver: assignment(v.Driver).Value, Depot: v.Depot})
+	}
+	if body.Depots != nil {
+		for _, d := range *body.Depots {
+			in.Depots = append(in.Depots, domain.Depot{Address: d.Address, Lat: d.Lat, Lng: d.Lng})
+		}
 	}
 	plan, err := h.routes.Plan(r.Context(), in)
 	if err != nil {
@@ -109,6 +114,7 @@ type plannedOut struct {
 	Name        string  `json:"name"`
 	Vehicle     string  `json:"vehicle"`
 	Driver      *string `json:"driver"`
+	Start       string  `json:"start"`
 	Stops       []int   `json:"stops"`
 	DistanceKm  float64 `json:"distanceKm"`
 	DurationMin float64 `json:"durationMin"`
@@ -134,7 +140,7 @@ func planOut(plan usecase.Plan, dryRun bool) any {
 			}
 		}
 		routes[i] = plannedOut{
-			Name: p.Route.Name, Vehicle: p.Crewing.Vehicle, Driver: p.Crewing.Driver, Stops: p.Stops,
+			Name: p.Route.Name, Vehicle: p.Crewing.Vehicle, Driver: p.Crewing.Driver, Start: p.Start, Stops: p.Stops,
 			DistanceKm: p.Schedule.DistanceKm, DurationMin: p.Schedule.DurationMin, Late: late,
 			Pieces: p.Load.Pieces, Weight: p.Load.Weight, Cube: p.Load.Cube,
 		}

@@ -19,7 +19,10 @@ export interface PlanRequest {
   date: string
   startMinutes: number
   endMinutes: number
-  vehicles: { vehicle: string; driver: string | null }[]
+  /** `depot` is a position in `depots`; left out, the vehicle starts at the start of new routes. */
+  vehicles: { vehicle: string; driver: string | null; depot?: number }[]
+  /** More places to start from than the start of new routes. */
+  depots?: Depot[]
   stops: ImportStop[]
   /** Spread the destinations over all vehicles. */
   balance: boolean

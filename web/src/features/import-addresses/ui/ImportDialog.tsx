@@ -1,6 +1,6 @@
 import { Download, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BLANK_CONTACT, MAX_CONTACTS, MAX_IMPORT, MAX_PLANNED, api, useStore, type ImportStop, type NewContact, type NewOrder, type Place, type Plan, type PlanRequest, type Route } from '@/entities/route'
+import { BLANK_CONTACT, MAX_CONTACTS, MAX_IMPORT, MAX_PLANNED, api, useStore, type Depot, type ImportStop, type NewContact, type NewOrder, type Place, type Plan, type PlanRequest, type Route } from '@/entities/route'
 import { downloadCsv, fromTimeInput, parseCsv } from '@/shared/lib'
 import { Button, Drawer, Field, cx, inputClass } from '@/shared/ui'
 import { FIELDS, FIELD_NAMES, guessMapping, toDrafts, type Draft, type Mapping } from '../model/parse'
@@ -77,6 +77,7 @@ export function ImportDialog({ route, book, orders, onClose, onDone }: {
   const [columnsOpen, setColumnsOpen] = useState(false)
   const [split, setSplit] = useState(false)
   const [crewings, setCrewings] = useState<Crewing[]>([])
+  const [depots, setDepots] = useState<Depot[]>([])
   const [until, setUntil] = useState('17:00')
   const [balance, setBalance] = useState(true)
   const [roundTrip, setRoundTrip] = useState(true)
@@ -164,7 +165,8 @@ export function ImportDialog({ route, book, orders, onClose, onDone }: {
     date,
     startMinutes: fromTimeInput(time),
     endMinutes: fromTimeInput(until),
-    vehicles: crewings,
+    vehicles: crewings.map(({ vehicle, driver, depot }) => ({ vehicle, driver, ...(depot === null ? {} : { depot }) })),
+    depots,
     stops: chosenStops(),
     balance,
     roundTrip,
@@ -285,7 +287,7 @@ export function ImportDialog({ route, book, orders, onClose, onDone }: {
 
         {searchError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-700">{searchError}. Only lines with coordinates can be imported.</p>}
         {split && (
-          <SplitForm crewings={crewings} onCrewings={setCrewings} until={until} onUntil={setUntil} balance={balance} onBalance={setBalance} roundTrip={roundTrip} onRoundTrip={setRoundTrip} />
+          <SplitForm crewings={crewings} onCrewings={setCrewings} depots={depots} onDepots={setDepots} until={until} onUntil={setUntil} balance={balance} onBalance={setBalance} roundTrip={roundTrip} onRoundTrip={setRoundTrip} />
         )}
         {preview && <PlanPreview plan={preview.plan} nameOf={(i) => preview.names[i]} />}
         {tooMany && (

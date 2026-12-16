@@ -37,3 +37,35 @@ func TestSolve(t *testing.T) {
 		t.Error(p.WhyLeft(3))
 	}
 }
+
+// Two depots a long way apart: each vehicle takes the stops by its own depot.
+func TestSolveFromSeveralDepots(t *testing.T) {
+	url := os.Getenv("SOLVER_URL")
+	if url == "" {
+		t.Skip("SOLVER_URL is not set")
+	}
+	// Positions on a line: the depots at 0 and 100, then stops at 1, 2, 99 and 98.
+	at := []float64{0, 100, 1, 2, 99, 98}
+	line := make([][]float64, len(at))
+	for i := range at {
+		line[i] = make([]float64, len(at))
+		for k := range at {
+			line[i][k] = max(at[i]-at[k], at[k]-at[i])
+		}
+	}
+	job := domain.Job{ServiceSeconds: 60, Priority: 1}
+	p := domain.Problem{
+		Km: line, Min: line, StartMin: 540, EndMin: 1020 * 2, RoundTrip: true, Depots: 2,
+		Carts: []domain.Cart{{MaxJobs: 10, Depot: 0}, {MaxJobs: 10, Depot: 1}},
+		Jobs:  []domain.Job{job, job, job, job},
+	}
+	got, err := New(url).Solve(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got.Routes[0])
+	slices.Sort(got.Routes[1])
+	if !slices.Equal(got.Routes[0], []int{0, 1}) || !slices.Equal(got.Routes[1], []int{2, 3}) {
+		t.Fatalf("routes %v", got.Routes)
+	}
+}

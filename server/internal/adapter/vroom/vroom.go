@@ -84,7 +84,7 @@ func priority(ours int) int { return max(0, 100-50*ours) }
 func request(p domain.Problem) input {
 	in := input{Matrices: map[string]matrix{"car": {Durations: whole(p.Min, 60), Distances: whole(p.Km, 1000)}}}
 	for i, c := range p.Carts {
-		v := vehicle{ID: i, TimeWindow: [2]int{p.StartMin * 60, p.EndMin * 60}, MaxTasks: c.MaxJobs, Capacity: load(c.Capacity)}
+		v := vehicle{ID: i, Start: c.Depot, TimeWindow: [2]int{p.StartMin * 60, p.EndMin * 60}, MaxTasks: c.MaxJobs, Capacity: load(c.Capacity)}
 		for k := range v.Capacity {
 			if v.Capacity[k] == 0 {
 				v.Capacity[k] = unlimited
@@ -92,11 +92,12 @@ func request(p domain.Problem) input {
 		}
 		if p.RoundTrip {
 			v.End = new(int)
+			*v.End = c.Depot
 		}
 		in.Vehicles = append(in.Vehicles, v)
 	}
 	for i, j := range p.Jobs {
-		out := job{ID: i, Location: i + 1, Service: j.ServiceSeconds, Delivery: load(j.Load), Priority: priority(j.Priority)}
+		out := job{ID: i, Location: p.DepotCount() + i, Service: j.ServiceSeconds, Delivery: load(j.Load), Priority: priority(j.Priority)}
 		for _, w := range j.Windows {
 			out.Windows = append(out.Windows, [2]int{w.From * 60, w.To * 60})
 		}

@@ -19,16 +19,21 @@ type Job struct {
 type Cart struct {
 	Capacity Load // 0 means no limit
 	MaxJobs  int
+	Depot    int // where it starts, and ends if the trip is round: a position among the depots
 }
 
-// Problem is a day to be planned. Locations are the start followed by the jobs.
+// Problem is a day to be planned. Locations are the depots followed by the jobs.
 type Problem struct {
 	Km, Min          [][]float64
 	Jobs             []Job
 	Carts            []Cart
+	Depots           int // how many there are; none given means one
 	StartMin, EndMin int // working hours, minutes from midnight
 	RoundTrip        bool
 }
+
+// DepotCount is how many locations come before the jobs.
+func (p Problem) DepotCount() int { return max(1, p.Depots) }
 
 // Solution lists, for every cart, its jobs in driving order. Jobs on no cart are left over.
 type Solution struct{ Routes [][]int }

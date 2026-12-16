@@ -1,4 +1,4 @@
-// UC-35 and UC-45: the lists routes are assigned to, and sharing a file between drivers.
+// UC-35 and UC-45 (sharing a file between drivers, also from several depots): the lists routes are assigned to, and sharing a file between drivers.
 import type { APIRequestContext, Page } from '@playwright/test'
 import { allRoutes, backdoor, choose, dialog, expect, makeRoute, newTag, openEditor, openList, test, visit, type Route } from './fixtures'
 
@@ -175,4 +175,94 @@ test('UC-45.6 a file too long for one route can still be split', async ({ page, 
   for (const van of [one, two]) await importer(page).getByRole('checkbox', { name: van }).check()
   await act(page, /^Plan 201 destinations$/)
   await expect(planned(page).getByRole('row')).toHaveCount(3)
+})
+
+/** Puts a depot on the plan: found by its address, which a test of its own makes up. */
+async function addDepot(page: Page, address: string) {
+  const form = importer(page).getByRole('region', { name: 'Depots' })
+  await form.getByRole('button', { name: 'Add depot' }).click()
+  await form.getByLabel('Search address').fill(address)
+  await form.getByLabel('Search address').press('Enter')
+  await form.getByRole('list', { name: 'Found addresses' }).getByRole('button').click()
+}
+// Two stops by the start of new routes, two by the north depot (90 Known St is at latitude 29.86).
+const TWO_YARDS = ['Name,Lat,Lng,Weight', 'S1,29.71,-95.36,10', 'S2,29.72,-95.36,10', 'N1,29.90,-95.36,10', 'N2,29.91,-95.36,10']
+
+/** The start of new routes is the test's own for as long as `body` takes. */
+async function fromSouth(request: APIRequestContext, body: () => Promise<void>) {
+  expect((await request.put('/api/v1/directory/depot', { data: { address: 'South yard', lat: 29.7, lng: -95.36 } })).ok()).toBe(true)
+  try {
+    await body()
+  } finally {
+    expect((await request.delete('/api/v1/directory/depot')).ok()).toBe(true)
+  }
+}
+
+test('UC-45.7 a depot is found by its address and a vehicle can start from it', async ({ page, request }) => {
+  const [one, two] = [await vehicle(request, 100), await vehicle(request, 100)]
+  await split(page, TWO_YARDS, one, two)
+  // Without a depot a vehicle has nowhere else to start.
+  await expect(importer(page).getByLabel(`Start of ${one}`)).toHaveCount(0)
+  await addDepot(page, '90 Known St')
+  const depots = importer(page).getByRole('region', { name: 'Depots' })
+  await expect(depots).toContainText('90 Known St, Houston, TX')
+  const start = importer(page).getByLabel(`Start of ${two}`)
+  await expect(start.locator('option')).toHaveText(['Start of new routes', '90 Known St, Houston, TX'])
+  await expect(start).toHaveValue('')
+  await start.selectOption({ label: '90 Known St, Houston, TX' })
+  await expect(start).toHaveValue('0')
+  await depots.getByRole('button', { name: /^Remove depot 90 Known St/ }).click()
+  await expect(depots).not.toContainText('90 Known St')
+  await expect(importer(page).getByLabel(`Start of ${two}`)).toHaveCount(0)
+})
+
+test('UC-45.8 a destination goes to the vehicle whose depot suits it, and the route begins there', async ({ page, request }) => {
+  await fromSouth(request, async () => {
+    const [one, two] = [await vehicle(request, 100), await vehicle(request, 100)]
+    const name = await split(page, TWO_YARDS, one, two)
+    await addDepot(page, '90 Known St')
+    await importer(page).getByLabel(`Start of ${two}`).selectOption({ label: '90 Known St, Houston, TX' })
+    await act(page, /^Plan 4 destinations$/)
+    const rows = planned(page).getByRole('row')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.filter({ hasText: one })).toContainText('South yard')
+    await expect(rows.filter({ hasText: two })).toContainText('90 Known St, Houston, TX')
+    await act(page, /^Create 2 routes$/)
+    await expect(importer(page)).toHaveCount(0)
+    const routes = await made(request, name)
+    const by = (vehicleName: string) => routes.find((r: Route) => r.vehicle === vehicleName)!
+    expect(by(one).destinations.map((d) => d.alias).slice(1)).toEqual(['S1', 'S2'])
+    expect(by(two).destinations.map((d) => d.alias).slice(1)).toEqual(['N1', 'N2'])
+    expect(by(one).destinations[0]).toMatchObject({ address: 'South yard', isDepot: true })
+    expect(by(two).destinations[0]).toMatchObject({ address: '90 Known St, Houston, TX', isDepot: true, lat: 29.86 })
+  })
+})
+
+test('UC-45.9 a depot taken away sends its vehicles back and discards the plan', async ({ page, request }) => {
+  await fromSouth(request, async () => {
+    const [one, two] = [await vehicle(request, 100), await vehicle(request, 100)]
+    await split(page, TWO_YARDS, one, two)
+    await addDepot(page, '90 Known St')
+    await addDepot(page, '70 Known St')
+    const start = importer(page).getByLabel(`Start of ${two}`)
+    await start.selectOption({ label: '70 Known St, Houston, TX' })
+    await act(page, /^Plan 4 destinations$/)
+    await expect(planned(page)).toBeVisible()
+    await importer(page).getByRole('region', { name: 'Depots' }).getByRole('button', { name: /^Remove depot 90 Known St/ }).click()
+    await expect(planned(page)).toHaveCount(0)
+    // The vehicle keeps its depot, which has moved up the list.
+    await expect(start.locator('option:checked')).toHaveText('70 Known St, Houston, TX')
+    await importer(page).getByRole('region', { name: 'Depots' }).getByRole('button', { name: /^Remove depot 70 Known St/ }).click()
+    await expect(importer(page).getByLabel(`Start of ${two}`)).toHaveCount(0)
+    await act(page, /^Plan 4 destinations$/)
+    await expect(planned(page).getByRole('row').filter({ hasText: two })).toContainText('South yard')
+  })
+})
+
+test('UC-45.10 a plan takes ten depots, no more', async ({ page, request }) => {
+  const van = await vehicle(request, 100)
+  await split(page, TWO_YARDS, van)
+  for (let i = 0; i < 10; i++) await addDepot(page, `${10 + i} Known St`)
+  await expect(importer(page).getByRole('region', { name: 'Depots' }).getByRole('listitem')).toHaveCount(10)
+  await expect(importer(page).getByRole('button', { name: 'Add depot' })).toBeDisabled()
 })

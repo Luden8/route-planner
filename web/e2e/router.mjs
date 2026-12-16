@@ -8,7 +8,8 @@
 //  - "<number> Twin Ave": two houses, in Houston and in Pasadena.
 //  - nothing else.
 // And for VROOM (POST /): jobs go in the order given to the vehicles in turn, skipping a
-// vehicle that has no room for the load or has all the jobs it may take.
+// vehicle that has no room for the load or has all the jobs it may take. Where vehicles start
+// at different depots, a job goes to the nearest of those that have room.
 import { createServer } from 'node:http'
 
 const DEPOT = { lat: 29.7648, lng: -95.3604 }
@@ -33,12 +34,15 @@ function search(query) {
   return [place('Houston', -95.36, true)]
 }
 
-function solve({ vehicles, jobs }) {
+function solve({ vehicles, jobs, matrices }) {
   const routes = vehicles.map((v) => ({ vehicle: v.id, load: [0, 0, 0], jobs: [] }))
+  const apart = new Set(vehicles.map((v) => v.start_index)).size > 1
+  const far = (i, job) => matrices.car.distances[vehicles[i].start_index][job.location_index]
   let turn = 0
   for (const job of jobs) {
-    for (let tried = 0; tried < vehicles.length; tried++) {
-      const i = (turn + tried) % vehicles.length
+    const order = vehicles.map((_, tried) => (turn + tried) % vehicles.length)
+    if (apart) order.sort((a, b) => far(a, job) - far(b, job))
+    for (const i of order) {
       const route = routes[i]
       const fits = route.jobs.length < vehicles[i].max_tasks && job.delivery.every((n, d) => route.load[d] + n <= vehicles[i].capacity[d])
       if (!fits) continue

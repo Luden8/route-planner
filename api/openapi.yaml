@@ -1050,6 +1050,12 @@ components:
             properties:
               vehicle: { type: string, minLength: 1 }
               driver: { type: string, nullable: true, minLength: 1 }
+              depot: { type: integer, minimum: 0, maximum: 9, description: Where it starts, a position in depots; left out it starts at the start of new routes. }
+        depots:
+          type: array
+          maxItems: 10
+          description: More places routes may start from than the start of new routes.
+          items: { $ref: '#/components/schemas/Depot' }
         stops: { type: array, minItems: 1, maxItems: 500, items: { $ref: '#/components/schemas/ImportStop' } }
         balance: { type: boolean }
         roundTrip: { type: boolean }
@@ -1062,12 +1068,13 @@ components:
           type: array
           items:
             type: object
-            required: [routeId, name, vehicle, driver, stops, distanceKm, durationMin, late, pieces, weight, cube]
+            required: [routeId, name, vehicle, driver, start, stops, distanceKm, durationMin, late, pieces, weight, cube]
             properties:
               routeId: { type: string, nullable: true, description: Null in a dry run. }
               name: { type: string }
               vehicle: { type: string }
               driver: { type: string, nullable: true }
+              start: { type: string, description: The address the route begins at. }
               stops: { type: array, items: { type: integer }, description: Positions in the request, in driving order. }
               distanceKm: { type: number, format: double }
               durationMin: { type: number, format: double }

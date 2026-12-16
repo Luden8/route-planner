@@ -2,6 +2,7 @@ package usecase_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -104,5 +105,89 @@ func TestEvenSharingNeverLeavesMoreBehind(t *testing.T) {
 	// An even share is 12; the small cart takes 2, so the big one has to take the other 18.
 	if len(plan.Left) != 0 {
 		t.Fatalf("left behind %d", len(plan.Left))
+	}
+}
+
+func TestPlanStartsEachVehicleAtItsOwnDepot(t *testing.T) {
+	var asked domain.Problem
+	// The first vehicle takes B, the second takes A: each from where it starts.
+	solver := fixed{domain.Solution{Routes: [][]int{{1}, {0}}}, &asked}
+	teamStart := domain.NewDestination(0, "Start", "Main depot", 29.76, -95.36)
+	teamStart.IsDepot = true
+	routes := usecase.NewRoutes(memory.New(), time.Now, teamStart, usecase.Services{Solver: solver})
+	ctx := context.Background()
+	second := 0
+	stop := func(alias string, lat float64) domain.Arrival {
+		return domain.Arrival{Stop: domain.NewDestination(0, alias, alias, lat, -95.36)}
+	}
+	in := usecase.PlanRequest{
+		Name: "Monday", Date: "2026-12-07", StartMin: 540, EndMin: 1020, RoundTrip: true, DryRun: true,
+		Depots:   []domain.Depot{{Address: " North depot ", Lat: 30.1, Lng: -95.4}},
+		Crewings: []usecase.Crewing{{Vehicle: "Van"}, {Vehicle: "Truck", Depot: &second}},
+		Stops:    []domain.Arrival{stop("A", 29.8), stop("B", 30.0)},
+	}
+	plan, err := routes.Plan(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Locations are the start of new routes, the depot, then the two stops.
+	if asked.DepotCount() != 2 || asked.Carts[0].Depot != 0 || asked.Carts[1].Depot != 1 || len(asked.Min) != 4 {
+		t.Fatalf("asked %+v", asked)
+	}
+	if asked.Km[1][2] < 30 || asked.Km[1][2] > 60 {
+		t.Errorf("the depot is %.1f km from A, the matrix has it somewhere else", asked.Km[1][2])
+	}
+	if len(plan.Routes) != 2 || plan.Routes[0].Start != "Main depot" || plan.Routes[1].Start != "North depot" {
+		t.Fatalf("plan %+v", plan)
+	}
+	if first := plan.Routes[1].Route.Destinations[0]; !first.IsDepot || first.Lat != 30.1 || first.Address != "North depot" {
+		t.Errorf("the route starts at %+v", first)
+	}
+	if last := plan.Routes[1].Route.Destinations; last[len(last)-1].Alias != "A" {
+		t.Errorf("destinations %+v", last)
+	}
+
+	in.DryRun = false
+	if plan, err = routes.Plan(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := routes.List(ctx)
+	if len(saved) != 2 {
+		t.Fatalf("saved %d routes", len(saved))
+	}
+	for _, r := range saved {
+		if r.Destinations[0].ID == 0 || (r.Destinations[0].Address != "Main depot" && r.Destinations[0].Address != "North depot") {
+			t.Errorf("the start of %q is %+v", r.Name, r.Destinations[0])
+		}
+	}
+}
+
+func TestPlanRefusesBadDepots(t *testing.T) {
+	routes := usecase.NewRoutes(memory.New(), time.Now, domain.NewDestination(0, "Start", "Depot", 29.76, -95.36), usecase.Services{Solver: greedy{}})
+	stops := []domain.Arrival{{Stop: domain.NewDestination(0, "s", "s", 29.8, -95.3)}}
+	base := usecase.PlanRequest{Name: "P", Date: "2026-12-07", StartMin: 540, EndMin: 1020, DryRun: true, Stops: stops}
+	elsewhere := 1
+	tests := map[string]func(in *usecase.PlanRequest){
+		"a vehicle at a depot nobody listed": func(in *usecase.PlanRequest) {
+			in.Depots = []domain.Depot{{Address: "North", Lat: 30, Lng: -95}}
+			in.Crewings = []usecase.Crewing{{Vehicle: "Van", Depot: &elsewhere}}
+		},
+		"a depot without an address": func(in *usecase.PlanRequest) {
+			in.Depots = []domain.Depot{{Address: "  ", Lat: 30, Lng: -95}}
+			in.Crewings = []usecase.Crewing{{Vehicle: "Van"}}
+		},
+		"too many depots": func(in *usecase.PlanRequest) {
+			for range usecase.MaxDepots + 1 {
+				in.Depots = append(in.Depots, domain.Depot{Address: "North", Lat: 30, Lng: -95})
+			}
+			in.Crewings = []usecase.Crewing{{Vehicle: "Van"}}
+		},
+	}
+	for name, change := range tests {
+		in := base
+		change(&in)
+		if _, err := routes.Plan(context.Background(), in); !errors.As(err, new(domain.RuleError)) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

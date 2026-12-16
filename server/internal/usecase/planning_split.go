@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"routeplanner/internal/domain"
 )
@@ -22,14 +23,21 @@ const MaxPlanned = 500
 type Crewing struct {
 	Driver  *string
 	Vehicle string
+	// Depot is where it starts: a position in the request's depots, or nil for the start of new routes.
+	Depot *int
 }
+
+// MaxDepots is how many extra starting places one plan takes.
+const MaxDepots = 10
 
 type PlanRequest struct {
 	Name             string // of the plan; each route adds who drives it
 	Date             string
 	StartMin, EndMin int
 	Crewings         []Crewing
-	Stops            []domain.Arrival
+	// Depots are starting places besides the start of new routes.
+	Depots []domain.Depot
+	Stops  []domain.Arrival
 	// Balance spreads the destinations over all vehicles instead of filling as few as possible.
 	Balance   bool
 	RoundTrip bool
@@ -39,6 +47,8 @@ type PlanRequest struct {
 
 type PlannedRoute struct {
 	Crewing Crewing
+	// Start is the address the route begins at.
+	Start string
 	// Stops are positions in the request, in driving order.
 	Stops    []int
 	Route    domain.Route
@@ -70,16 +80,43 @@ func withDetails(a domain.Arrival) (domain.Destination, error) {
 	return r.Destinations[1], nil
 }
 
-func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.Directory) (domain.Problem, []domain.Destination, error) {
-	p := domain.Problem{StartMin: in.StartMin, EndMin: in.EndMin, RoundTrip: in.RoundTrip}
-	if in.EndMin <= in.StartMin {
-		return p, nil, domain.RuleError("The working day must end after it starts")
+// starts are the places a route may begin at: the start of new routes, then the plan's depots.
+func (u *Routes) starts(in PlanRequest, directory domain.Directory) ([]domain.Destination, error) {
+	if len(in.Depots) > MaxDepots {
+		return nil, domain.RuleError(fmt.Sprintf("A plan takes at most %d depots", MaxDepots))
 	}
-	stops := make([]domain.Destination, len(in.Stops))
+	first := u.start(directory)
+	first.ID = -1
+	out := []domain.Destination{first}
+	for i, d := range in.Depots {
+		address := strings.TrimSpace(d.Address)
+		if address == "" {
+			return nil, domain.RuleError("A depot needs an address")
+		}
+		depot := domain.NewDestination(-int64(depotIDs+i), "Start", address, d.Lat, d.Lng)
+		depot.IsDepot = true
+		out = append(out, depot)
+	}
+	return out, nil
+}
+
+// depotIDs keeps the depots' ids clear of the destinations', which count down from -2.
+const depotIDs = 1_000_000
+
+func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.Directory) (p domain.Problem, starts, stops []domain.Destination, err error) {
+	p = domain.Problem{StartMin: in.StartMin, EndMin: in.EndMin, RoundTrip: in.RoundTrip}
+	if in.EndMin <= in.StartMin {
+		return p, nil, nil, domain.RuleError("The working day must end after it starts")
+	}
+	if starts, err = u.starts(in, directory); err != nil {
+		return p, nil, nil, err
+	}
+	p.Depots = len(starts)
+	stops = make([]domain.Destination, len(in.Stops))
 	for i, a := range in.Stops {
 		d, err := withDetails(a)
 		if err != nil {
-			return p, nil, err
+			return p, nil, nil, err
 		}
 		d.ID = int64(-i - 2) // no stored destination has such an id
 		stops[i] = d
@@ -88,10 +125,16 @@ func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.D
 	used := map[string]bool{}
 	for _, c := range in.Crewings {
 		if used[c.Vehicle] {
-			return p, nil, domain.RuleError("A vehicle is listed twice")
+			return p, nil, nil, domain.RuleError("A vehicle is listed twice")
 		}
 		used[c.Vehicle] = true
 		cart := domain.Cart{MaxJobs: domain.MaxImport}
+		if c.Depot != nil {
+			if *c.Depot < 0 || *c.Depot >= len(in.Depots) {
+				return p, nil, nil, domain.RuleError("A vehicle starts at a depot that is not listed")
+			}
+			cart.Depot = *c.Depot + 1
+		}
 		for _, v := range directory.Vehicles {
 			if v.Name == c.Vehicle {
 				cart.Capacity = domain.Load{Pieces: v.Pieces, Weight: v.Weight, Cube: v.Cube}
@@ -99,12 +142,10 @@ func (u *Routes) problem(ctx context.Context, in PlanRequest, directory domain.D
 		}
 		p.Carts = append(p.Carts, cart)
 	}
-	depot := u.start(directory)
-	depot.ID = -1
-	world := domain.Route{Settings: domain.DefaultSettings(), Destinations: append([]domain.Destination{depot}, stops...)}
+	world := domain.Route{Settings: domain.DefaultSettings(), Destinations: append(slices.Clone(starts), stops...)}
 	u.survey(ctx, &world)
 	p.Km, p.Min = world.Matrix()
-	return p, stops, nil
+	return p, starts, stops, nil
 }
 
 // share solves the problem. When the work is to be even, every cart takes at most its share,
@@ -142,7 +183,7 @@ func (u *Routes) Plan(ctx context.Context, in PlanRequest) (plan Plan, err error
 	if err != nil {
 		return plan, err
 	}
-	problem, stops, err := u.problem(ctx, in, directory)
+	problem, starts, stops, err := u.problem(ctx, in, directory)
 	if err != nil {
 		return plan, err
 	}
@@ -161,8 +202,10 @@ func (u *Routes) Plan(ctx context.Context, in PlanRequest) (plan Plan, err error
 			if len(jobs) == 0 {
 				continue
 			}
-			planned := PlannedRoute{Crewing: in.Crewings[i], Stops: jobs}
-			r := u.blank(u.start(directory), in.Date, in.StartMin)
+			start := starts[problem.Carts[i].Depot]
+			start.ID = 0
+			planned := PlannedRoute{Crewing: in.Crewings[i], Stops: jobs, Start: start.Address}
+			r := u.blank(start, in.Date, in.StartMin)
 			r.Name = fmt.Sprintf("%s · %s", in.Name, crewName(planned.Crewing))
 			r.Driver, r.Vehicle = planned.Crewing.Driver, &planned.Crewing.Vehicle
 			r.Settings.RoundTrip = in.RoundTrip

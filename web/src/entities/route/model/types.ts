@@ -113,6 +113,8 @@ export interface Place {
 export const MAX_IMPORT = 200
 /** How many destinations one plan shares between drivers. */
 export const MAX_PLANNED = 500
+/** Starting places a plan takes besides the start of new routes. */
+export const MAX_DEPOTS = 10
 
 /** What a vehicle can carry; 0 means no limit. Revenue is what a run should bring in. */
 export interface Vehicle {
@@ -149,6 +151,8 @@ export interface PlannedRoute {
   name: string
   vehicle: string
   driver: string | null
+  /** The address the route begins at. */
+  start: string
   /** Positions in the request, in driving order. */
   stops: number[]
   distanceKm: number
