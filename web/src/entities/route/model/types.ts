@@ -474,6 +474,8 @@ export interface Route {
   recurrence?: Recurrence
   /** The template a route was made from. */
   templateId?: string
+  /** What the office told the driver, oldest first. The driver cannot answer. */
+  messages?: Message[]
 }
 
 export type Frequency = 'daily' | 'weekly' | 'monthly' | 'annually'
@@ -517,3 +519,11 @@ export interface Recurrence extends RecurrenceInput {
   upcoming: string[]
   summary: string
 }
+
+export interface Message {
+  id: number
+  at: string
+  text: string
+  by: string
+}
+export const MAX_MESSAGE_LENGTH = 1000

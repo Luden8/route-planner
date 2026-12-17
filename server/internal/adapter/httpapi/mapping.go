@@ -173,8 +173,19 @@ func routeOut(r domain.Route) Route {
 		Facility: nullableOf(r.Facility), Contract: nullableOf(r.Contract),
 		Status: RouteStatus(r.Status), DispatchedAt: nullableOf(r.DispatchedAt), Locked: r.Locked,
 		Settings: settingsOut(r.Settings), Destinations: stops,
-		Recurrence: recurrenceOut(r.Recurrence, time.Now().Format(time.DateOnly)), TemplateId: templateIDOut(r.TemplateID),
+		Recurrence: recurrenceOut(r.Recurrence, time.Now().Format(time.DateOnly)), TemplateId: templateIDOut(r.TemplateID), Messages: messagesOut(r.Messages),
 	}
+}
+
+func messagesOut(list []domain.Message) *[]Message {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]Message, len(list))
+	for i, m := range list {
+		out[i] = Message{Id: m.ID, At: m.At, Text: m.Text, By: m.By}
+	}
+	return &out
 }
 
 func templateIDOut(id string) *string {

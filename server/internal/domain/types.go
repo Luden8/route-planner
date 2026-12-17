@@ -144,6 +144,8 @@ type Route struct {
 	Events []Event
 	// Recurrence is set on a route template, which is never driven; TemplateID names the template a route came from.
 	Recurrence *Recurrence
+	// Messages are what the office told the driver, oldest first.
+	Messages   []Message
 	TemplateID string
 }
 

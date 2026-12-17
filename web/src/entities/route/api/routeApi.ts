@@ -51,6 +51,7 @@ const at = (id: string) => `/routes/${encodeURIComponent(id)}`
 export const api = {
   list: () => request<Route[]>('GET', '/routes'),
   templates: () => request<Route[]>('GET', '/templates'),
+  sendMessage: (id: string, text: string) => request<Route>('POST', `${at(id)}/messages`, { text }),
   createTemplate: (id: string, name: string) => request<Route>('POST', `${at(id)}/template`, { name }),
   removeTemplate: (id: string) => request<void>('DELETE', `/templates/${encodeURIComponent(id)}`),
   setRecurrence: (id: string, input: RecurrenceInput) => request<Route>('PUT', `/templates/${encodeURIComponent(id)}/recurrence`, input),

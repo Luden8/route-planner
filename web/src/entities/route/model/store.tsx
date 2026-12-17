@@ -67,6 +67,8 @@ interface Store {
   /** Asks the road server about the routes again. */
   refreshRoads: (ids: string[]) => void
   repeat: (id: string, everyDays: number, times: number) => void
+  /** Tells the driver of the route something. Resolves to whether it was sent. */
+  sendMessage: (id: string, text: string) => Promise<boolean>
   /** Keeps a copy of the route as a template. Resolves to its id, or null if it was refused. */
   createTemplate: (id: string, name: string) => Promise<string | null>
   removeTemplate: (id: string) => void
@@ -242,6 +244,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         one(id, (r) => applyVisitStatus(r, stopId, status, times), () => api.setVisitStatus(id, stopId, status, times)),
       merge: (ids: string[]) => void send(() => api.bulk('merge', ids), (result) => set((all) => [...result.routes, ...all])),
       refreshRoads: (ids: string[]) => void send(() => api.bulk('refresh', ids), (result) => replace(result.routes)),
+      sendMessage: async (id: string, text: string) => (await send(() => api.sendMessage(id, text), (r) => replace([r]))) !== null,
       createTemplate: async (id: string, name: string) => {
         const made = await send(() => api.createTemplate(id, name), (r) => set((all) => [...all, r]))
         return made?.id ?? null

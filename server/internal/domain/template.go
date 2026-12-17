@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -180,4 +181,31 @@ func (s Recurrence) Summary() string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// Follows tells whether a route made from a template still takes its changes: it is dated today or later and
+// nothing was done to it yet.
+func (r Route) Follows(today string) bool {
+	return r.TemplateID != "" && r.Date >= today && r.Status == Planned && !r.Locked && r.DispatchedAt == nil &&
+		!slices.ContainsFunc(r.Destinations, func(d Destination) bool { return d.Reported() })
+}
+
+// TakeFrom makes the route what its template is, with new ids for the stops; the name, day and history stay.
+func (r *Route) TakeFrom(t Route, stopIDs []int64) {
+	r.StartMinutes, r.Settings = t.StartMinutes, t.Settings
+	r.Driver, r.Vehicle, r.Facility, r.Contract, r.Customer, r.Crew = t.Driver, t.Vehicle, t.Facility, t.Contract, t.Customer, t.Crew
+	r.Equipment, r.Custom, r.Breaks = slices.Clone(t.Equipment), slices.Clone(t.Custom), slices.Clone(t.Breaks)
+	r.Roads = nil
+	r.Destinations = slices.Clone(t.Destinations)
+	for i := range r.Destinations {
+		r.Destinations[i].ID = stopIDs[i]
+		r.Destinations[i].Notes, r.Destinations[i].Proofs = []Note{}, []Proof{}
+	}
+}
+
+// SameWork tells whether two versions of a route have the same stops, settings and assignments:
+// what a route made from it would copy.
+func (r Route) SameWork(o Route) bool {
+	r.Recurrence, o.Recurrence, r.Events, o.Events, r.Roads, o.Roads = nil, nil, nil, nil, nil, nil
+	return reflect.DeepEqual(r, o)
 }

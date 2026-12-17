@@ -49,6 +49,8 @@ type Tx interface {
 	// ForUpdate reads a route and keeps others from changing it until the transaction ends.
 	ForUpdate(id string) (domain.Route, error)
 	Insert(domain.Route) error
+	// MadeFrom reads the routes made from a template and keeps others from changing them.
+	MadeFrom(templateID string) ([]domain.Route, error)
 	Save(domain.Route) error
 	Delete(id string) error
 	NewRouteID() (string, error)
@@ -195,8 +197,16 @@ func snapshot(r domain.Route) domain.Route {
 // save completes the roads of a changed route, writes down what changed and stores it.
 func (u *Routes) save(ctx context.Context, tx Tx, before domain.Route, r *domain.Route) error {
 	u.settle(ctx, r)
+	// A template that changed in what is driven passes it on to the routes that are still to be driven.
+	passes := r.Recurrence != nil && !r.SameWork(before)
 	r.Record(before, u.timestamp(), actor(ctx))
-	return tx.Save(*r)
+	if err := tx.Save(*r); err != nil {
+		return err
+	}
+	if passes {
+		return u.followTemplate(ctx, tx, *r)
+	}
+	return nil
 }
 
 // change loads a route, lets a domain rule modify it and saves it.

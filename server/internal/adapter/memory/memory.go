@@ -215,8 +215,18 @@ func (t *tx) DirectoryForUpdate() (domain.Directory, error) { return t.directory
 func (t *tx) SaveDirectory(d domain.Directory) error        { t.directory = d; return nil }
 
 func (t *tx) ForUpdate(id string) (domain.Route, error) { return t.get(id) }
-func (t *tx) Insert(r domain.Route) error               { t.routes[r.ID] = clone(r); return nil }
-func (t *tx) Save(r domain.Route) error                 { return t.Insert(r) }
+func (t *tx) MadeFrom(templateID string) (out []domain.Route, _ error) {
+	for _, r := range t.routes {
+		if r.TemplateID == templateID {
+			out = append(out, clone(r))
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Route) int { return cmp.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+func (t *tx) Insert(r domain.Route) error { t.routes[r.ID] = clone(r); return nil }
+func (t *tx) Save(r domain.Route) error   { return t.Insert(r) }
 func (t *tx) Delete(id string) error {
 	delete(t.routes, id)
 	delete(t.tracks, id)

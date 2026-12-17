@@ -214,6 +214,22 @@ func (t tx) ForUpdate(id string) (domain.Route, error) {
 	return scan(t.tx.QueryRow(t.ctx, `SELECT doc FROM routes WHERE id = $1 FOR UPDATE`, id))
 }
 
+func (t tx) MadeFrom(templateID string) ([]domain.Route, error) {
+	rows, err := t.tx.Query(t.ctx, `SELECT doc FROM routes WHERE doc->>'templateId' = $1 ORDER BY id FOR UPDATE`, templateID)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := pgx.CollectRows(rows, pgx.RowTo[routeDoc])
+	if err != nil {
+		return nil, err
+	}
+	routes := make([]domain.Route, len(docs))
+	for i, d := range docs {
+		routes[i] = d.toDomain()
+	}
+	return routes, nil
+}
+
 func (t tx) Insert(r domain.Route) error {
 	return t.exec(`INSERT INTO routes (id, doc) VALUES ($1, $2)`, r.ID, toDoc(r))
 }

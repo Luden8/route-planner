@@ -9,6 +9,7 @@ import { pictures } from '../model/pictures'
 import { saved } from '../model/saved'
 import { useLocationSharing, type Sharing } from '../model/useLocationSharing'
 import { useOutbox } from '../model/useOutbox'
+import { Messages } from './Messages'
 import { StopCard } from './StopCard'
 
 const SHARING: Record<Exclude<Sharing, 'off'>, string> = {
@@ -152,6 +153,7 @@ export function DriverPage({ account, onLogout }: { account: Account; onLogout: 
 
         {route && schedule && (
           <>
+            <Messages key={route.id} route={route} />
             <section aria-label="Route" className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
               <div className="flex items-start justify-between gap-2">
                 <div>

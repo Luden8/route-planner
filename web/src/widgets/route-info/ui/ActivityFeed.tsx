@@ -10,6 +10,7 @@ const FILTERS = {
   visits: { label: 'Visits', kinds: ['visit', 'late', 'proof'] },
   stops: { label: 'Destinations', kinds: ['stops'] },
   notes: { label: 'Notes', kinds: ['note'] },
+  messages: { label: 'Messages to the driver', kinds: ['voice'] },
   route: { label: 'Route changes', kinds: ['route', 'status', 'schedule', 'assignment', 'dispatch', 'lock', 'settings', 'share'] },
 }
 

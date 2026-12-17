@@ -1,7 +1,8 @@
-import { ArrowLeft, Building2, CalendarClock, CalendarDays, CheckCircle2, FileText, Lock, Truck, User } from 'lucide-react'
+import { ArrowLeft, Building2, CalendarClock, CalendarDays, MessageSquareText, CheckCircle2, FileText, Lock, Truck, User } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { LOCKED, dispatchBlocker, reverseBlocker, reverseEntireBlocker, useStore, type Route, type RoutePatch } from '@/entities/route'
 import { StatusMenu } from '@/features/change-route-status'
+import { MessageDriverDialog } from '@/features/message-driver'
 import { DeleteRouteDialog, exportRoute, type DialogState } from '@/features/manage-routes'
 import { TIME_ZONE } from '@/shared/config'
 import { formatDate, formatTime, openManifest, openRouteList, timeZoneName } from '@/shared/lib'
@@ -25,6 +26,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
 }) {
   const store = useStore()
   const [deleting, setDeleting] = useState(false)
+  const [messaging, setMessaging] = useState(false)
   const locked = route.locked
   const lock = { disabled: locked, hint: locked ? LOCKED : undefined }
   const blocker = dispatchBlocker(route)
@@ -133,6 +135,10 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
             <span className="block whitespace-nowrap">{formatDate(route.date)} {formatTime(route.startMinutes)}</span>
           </button>
         </div>
+        <button type="button" aria-label="Message the driver" title="Message the Driver" onClick={() => setMessaging(true)} className="relative rounded p-1.5 hover:bg-slate-100">
+          <MessageSquareText className="size-5" />
+          {!!route.messages?.length && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-brand-800 px-1 text-[10px] leading-4 text-white">{route.messages.length}</span>}
+        </button>
         <div className="flex flex-wrap items-center gap-2">
           {assignment('User', <User className="size-4" />, route.driver, store.directory.drivers, (v) => update({ driver: v }), !!route.dispatchedAt, locked)}
           {assignment('Vehicle', <Truck className="size-4" />, route.vehicle, store.directory.vehicles.map((v) => v.name), (v) => update({ vehicle: v }), !!route.dispatchedAt, locked)}
@@ -169,6 +175,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
         </div>
       )}
       {deleting && <DeleteRouteDialog route={route} onClose={() => setDeleting(false)} />}
+      {messaging && <MessageDriverDialog route={route} onClose={() => setMessaging(false)} />}
     </>
   )
 }

@@ -8,6 +8,11 @@ import (
 	"routeplanner/internal/domain"
 )
 
+// SendMessage tells the driver of a route something; the driver sees it on their phone.
+func (u *Routes) SendMessage(ctx context.Context, id, text string) (domain.Route, error) {
+	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.SendMessage(text, u.timestamp(), actor(ctx)) })
+}
+
 // Templates are the route templates, newest first, with the days they make routes on.
 func (u *Routes) Templates(ctx context.Context) ([]domain.Route, error) { return u.repo.Templates(ctx) }
 
@@ -139,4 +144,30 @@ func (u *Routes) MakeScheduled(ctx context.Context) (count int, err error) {
 		count += len(made)
 	}
 	return count, nil
+}
+
+// followTemplate gives the routes made from a template, that are still to be driven, what the template has now.
+func (u *Routes) followTemplate(ctx context.Context, tx Tx, template domain.Route) error {
+	routes, err := tx.MadeFrom(template.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range routes {
+		if !r.Follows(u.today()) {
+			continue
+		}
+		ids := make([]int64, len(template.Destinations))
+		for i := range ids {
+			if ids[i], err = tx.NewStopID(); err != nil {
+				return err
+			}
+		}
+		r.TakeFrom(template, ids)
+		u.settle(ctx, &r)
+		r.Events = append(r.Events, domain.Event{At: u.timestamp(), Kind: "route", Text: "Updated from template " + template.Name})
+		if err := tx.Save(r); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -181,6 +181,15 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/messages:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: sendMessage
+      description: Tells the driver of the route something, which shows on their phone. The driver cannot answer.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 1000, pattern: '\S' } } } } } }
+      responses:
+        '201': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/template:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     post:
@@ -1102,6 +1111,15 @@ components:
         roads: { type: array, description: The legs of the route known to the router; the others are estimated., items: { $ref: '#/components/schemas/Leg' } }
         recurrence: { $ref: '#/components/schemas/Recurrence' }
         templateId: { type: string, description: The template a route was made from. }
+        messages: { type: array, description: What the office told the driver, oldest first., items: { $ref: '#/components/schemas/Message' } }
+    Message:
+      type: object
+      required: [id, at, text, by]
+      properties:
+        id: { type: integer, format: int64 }
+        at: { type: string }
+        text: { type: string }
+        by: { type: string, description: Who sent it. }
     RecurrenceRule:
       type: object
       additionalProperties: false

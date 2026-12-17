@@ -224,6 +224,15 @@ func (h handler) DuplicateRoute(w http.ResponseWriter, r *http.Request, id Route
 	respond(w, http.StatusCreated, route, err)
 }
 
+func (h handler) SendMessage(w http.ResponseWriter, r *http.Request, id RouteId) {
+	body, ok := decode[SendMessageJSONBody](w, r)
+	if !ok {
+		return
+	}
+	route, err := h.routes.SendMessage(r.Context(), id, body.Text)
+	respond(w, http.StatusCreated, route, err)
+}
+
 func (h handler) CreateTemplate(w http.ResponseWriter, r *http.Request, id RouteId) {
 	body, ok := decode[CreateTemplateJSONBody](w, r)
 	if !ok {

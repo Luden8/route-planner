@@ -178,3 +178,24 @@ test('UC-59.7 a rule repeats every so many days, weeks, months or years from its
   // Every second month from last month's first: at most one of those firsts falls in the 60 days.
   expect((await upcoming([rule('monthly', 12, '2026-01-01')])).every((d) => d.endsWith('-01-01'))).toBe(true)
 })
+
+test('UC-59.8 a change of a template reaches the routes it made that are still to be driven', async ({ page, request }) => {
+  const { id, name } = await template(request, [DAILY], 1)
+  expect((await request.post(`/api/v1/templates/${id}/routes`)).status()).toBe(201)
+  const [early, late] = (await madeFrom(request, id)).sort((a, b) => a.date.localeCompare(b.date))
+  await request.put(`/api/v1/routes/${early.id}/lock`, { data: { locked: true } })
+  // The template is edited like a route: a stop is added, then the route is renamed in the editor of the made one.
+  const added = await request.post(`/api/v1/routes/${id}/stops`, { data: { alias: 'Stop C', address: '9 New St', lat: 29.9, lng: -95.4 } })
+  expect(added.status()).toBe(201)
+  await expect.poll(async () => (await getRoute(request, late.id)).destinations.map((d) => d.alias).slice(1)).toEqual(['Stop A', 'Stop B', 'Stop C'])
+  expect((await getRoute(request, early.id)).destinations.map((d) => d.alias).slice(1)).toEqual(['Stop A', 'Stop B'])
+  // The route keeps its name and its day.
+  expect(await getRoute(request, late.id)).toMatchObject({ name, date: late.date, status: 'planned' })
+  await openEditor(page, await getRoute(request, late.id))
+  await expect(page.getByText('Stop C', { exact: true })).toBeVisible()
+  // A change of the schedule alone leaves the routes as they are.
+  await request.patch(`/api/v1/routes/${late.id}`, { data: { driver: 'Driver 0002' } })
+  await request.put(`/api/v1/templates/${id}/recurrence`, { data: { rules: [DAILY], exceptions: [], advanceDays: 5 } })
+  expect((await getRoute(request, late.id)).driver).toBe('Driver 0002')
+  await request.put(`/api/v1/routes/${early.id}/lock`, { data: { locked: false } })
+})

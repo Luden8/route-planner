@@ -201,7 +201,15 @@ type routeDoc struct {
 	Share        string           `json:"share,omitempty"`
 	Events       []eventDoc       `json:"events,omitempty"`
 	Recurrence   *recurrenceDoc   `json:"recurrence,omitempty"`
+	Messages     []messageDoc     `json:"messages,omitempty"`
 	TemplateID   string           `json:"templateId,omitempty"`
+}
+
+type messageDoc struct {
+	ID   int64  `json:"id"`
+	At   string `json:"at"`
+	Text string `json:"text"`
+	By   string `json:"by,omitempty"`
 }
 
 type recurrenceRuleDoc struct {
@@ -270,7 +278,8 @@ func toDoc(r domain.Route) routeDoc {
 	return routeDoc{
 		Customer: r.Customer, Crew: r.Crew, Equipment: r.Equipment, Share: r.Share, Events: events,
 		Recurrence: recurrenceToDoc(r.Recurrence), TemplateID: r.TemplateID,
-		Custom: each(r.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
+		Messages: each(r.Messages, func(m domain.Message) messageDoc { return messageDoc(m) }),
+		Custom:   each(r.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
 		Breaks: each(r.Breaks, func(b domain.Break) breakDoc {
 			return breakDoc{Type: b.Type, After: b.After, Minutes: b.Minutes, Repeats: b.Repeats}
 		}),
@@ -302,7 +311,8 @@ func (r routeDoc) toDomain() domain.Route {
 	return domain.Route{
 		Customer: r.Customer, Crew: r.Crew, Equipment: equipment, Share: r.Share, Events: events,
 		Recurrence: r.Recurrence.toDomain(), TemplateID: r.TemplateID,
-		Custom: each(r.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }),
+		Messages: each(r.Messages, func(m messageDoc) domain.Message { return domain.Message(m) }),
+		Custom:   each(r.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }),
 		Breaks: each(r.Breaks, func(b breakDoc) domain.Break {
 			if b.Type == "" {
 				return domain.Break{Type: domain.AfterElapsed, After: max(1, b.From-r.StartMinutes), Minutes: b.Minutes, Repeats: 1}

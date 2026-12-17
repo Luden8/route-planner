@@ -695,6 +695,29 @@ func avoidanceZones(t *testing.T, c client) {
 	c.do("POST", "/territories/remove", `{"ids":[`+jsonNumber(zone["id"])+`,`+jsonNumber(c.doList("GET", "/territories", "", 200)[1]["id"])+`]}`, 204)
 
 	templates(t, c)
+	messages(t, c)
+}
+
+// messages: the office tells the driver of a route something, which the driver sees and cannot answer.
+func messages(t *testing.T, c client) {
+	route := c.do("POST", "/routes", `{"name":"Talk","date":"2026-12-07","startMinutes":540}`, 201)
+	id := "/routes/" + route["id"].(string)
+	c.do("POST", id+"/messages", `{"text":"Hello"}`, 409)
+	c.do("PATCH", id, `{"driver":"Driver 0001","vehicle":"Vehicle 0001"}`, 200)
+	c.do("POST", id+"/messages", `{"text":" "}`, 400)
+	c.do("POST", id+"/messages", `{"text":""}`, 400)
+	sent := c.do("POST", id+"/messages", `{"text":"Gate code is 1234"}`, 201)
+	list, _ := sent["messages"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["text"] != "Gate code is 1234" || list[0].(map[string]any)["id"] != float64(1) {
+		t.Fatalf("messages: %v", sent["messages"])
+	}
+	if again := c.do("GET", id, "", 200); len(again["messages"].([]any)) != 1 {
+		t.Fatalf("not kept: %v", again["messages"])
+	}
+	if other := c.do("POST", "/routes", `{"name":"Quiet","date":"2026-12-07","startMinutes":540}`, 201); other["messages"] != nil {
+		t.Fatalf("a route without messages: %v", other["messages"])
+	}
+	c.do("DELETE", id, "", 204)
 }
 
 // templates: a template keeps out of the routes, makes a route for each due day once, and is never driven.
@@ -743,6 +766,17 @@ func templates(t *testing.T, c client) {
 	if got := c.do("GET", "/routes/"+routes[0]["id"].(string), "", 200); len(got["destinations"].([]any)) != 2 {
 		t.Fatalf("a route has the stops of its template: %v", got)
 	}
+	// A change of the template reaches the routes that are still to be driven, not a locked one.
+	first, second := "/routes/"+routes[0]["id"].(string), "/routes/"+routes[1]["id"].(string)
+	c.do("PUT", first+"/lock", `{"locked":true}`, 200)
+	c.do("POST", "/routes/"+made["id"].(string)+"/stops", `{"alias":"C","address":"D","lat":29.9,"lng":-95.5}`, 201)
+	if got := c.do("GET", second, "", 200); len(got["destinations"].([]any)) != 3 || got["date"] != "2026-12-09" || got["name"] != "Weekday run" {
+		t.Fatalf("the route did not follow its template: %v", got)
+	}
+	if got := c.do("GET", first, "", 200); len(got["destinations"].([]any)) != 2 {
+		t.Fatalf("a locked route followed its template: %v", got)
+	}
+	c.do("PUT", first+"/lock", `{"locked":false}`, 200)
 	// What was made is not made again, even when it was deleted.
 	c.do("DELETE", "/routes/"+routes[1]["id"].(string), "", 204)
 	if again := c.doList("POST", tpl+"/routes", "", 201); len(again) != 0 {
