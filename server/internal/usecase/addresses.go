@@ -72,6 +72,18 @@ func (u *Routes) Locate(ctx context.Context, addresses []string) (found [][]doma
 
 // arrive gives the new destinations ids of their own and adds them to the route.
 func (u *Routes) arrive(ctx context.Context, tx Tx, r *domain.Route, list []domain.Arrival) (err error) {
+	if len(list) > 0 {
+		directory, err := tx.Directory()
+		if err != nil {
+			return err
+		}
+		// What a stop takes follows from its service type, unless the file or the book says.
+		for i := range list {
+			if seconds, ok := directory.ServiceSecondsFor(list[i].Stop, list[i].Details); ok {
+				list[i].Details.ServiceSeconds = &seconds
+			}
+		}
+	}
 	stops := make([]domain.Destination, len(list))
 	for i := range list {
 		if list[i].Stop.ID, err = tx.NewStopID(); err != nil {

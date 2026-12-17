@@ -176,6 +176,10 @@ func (p *Repository) Directory(ctx context.Context) (domain.Directory, error) {
 	return scanDirectory(p.pool.QueryRow(ctx, `SELECT doc FROM directory`))
 }
 
+func (t tx) Directory() (domain.Directory, error) {
+	return scanDirectory(t.tx.QueryRow(t.ctx, `SELECT doc FROM directory`))
+}
+
 func (t tx) DirectoryForUpdate() (domain.Directory, error) {
 	return scanDirectory(t.tx.QueryRow(t.ctx, `SELECT doc FROM directory FOR UPDATE`))
 }

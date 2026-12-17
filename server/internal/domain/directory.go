@@ -27,6 +27,8 @@ type Directory struct {
 	// offer first, empty while there are none.
 	Profiles       []Profile
 	DefaultProfile string
+	// ServiceRules work out the service time of a stop from what it is.
+	ServiceRules []ServiceRule
 	// Depot is where new routes start; nil until one is chosen.
 	Depot *Depot
 }

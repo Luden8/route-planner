@@ -29,6 +29,18 @@ func (u *Routes) AddEntry(ctx context.Context, kind string, entry domain.Vehicle
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.Add(kind, entry) })
 }
 
+func (u *Routes) AddServiceRule(ctx context.Context, s domain.ServiceRule) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.AddServiceRule(s) })
+}
+
+func (u *Routes) SaveServiceRule(ctx context.Context, name string, s domain.ServiceRule) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SaveServiceRule(name, s) })
+}
+
+func (u *Routes) RemoveServiceRule(ctx context.Context, name string) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.RemoveServiceRule(name) })
+}
+
 func (u *Routes) AddProfile(ctx context.Context, p domain.Profile) (domain.Directory, error) {
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.AddProfile(p) })
 }

@@ -199,6 +199,7 @@ func (m *Repository) Atomic(_ context.Context, fn func(usecase.Tx) error) error 
 type tx struct{ *state }
 
 // The domain replaces the lists it changes, so sharing them with the stored state is safe.
+func (t *tx) Directory() (domain.Directory, error)          { return t.directory, nil }
 func (t *tx) DirectoryForUpdate() (domain.Directory, error) { return t.directory, nil }
 func (t *tx) SaveDirectory(d domain.Directory) error        { t.directory = d; return nil }
 

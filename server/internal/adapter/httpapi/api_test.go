@@ -365,6 +365,34 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	c.do("DELETE", "/profiles/Early", "", 200)
 	c.do("DELETE", "/profiles/Early", "", 404)
 	c.do("PUT", "/profiles/Late", profile("Late", true, 0)[:30]+`"startMinutes":1500}`, 400)
+	// Service time rules work out what a stop takes; a file that states the time is believed.
+	rule := `{"name":"Install","serviceType":"Install","customer":"","baseSeconds":600,"impactType":"absolute","priority":1,"ranges":[{"min":1,"max":0,"method":"per_unit","impact":60}]}`
+	if d := c.do("POST", "/service-rules", rule, 201); len(d["serviceRules"].([]any)) != 1 {
+		t.Fatalf("service rules: %v", d)
+	}
+	c.do("POST", "/service-rules", rule, 409)
+	c.do("POST", "/service-rules", `{"name":"Bad","serviceType":"","customer":"","baseSeconds":0,"impactType":"absolute","priority":0,"ranges":[]}`, 400)
+	timed := c.do("POST", "/routes", `{"name":"Timed","date":"2026-12-09","startMinutes":540,"keepOrder":true,"stops":[
+		{"alias":"A","address":"1 Main","lat":29.9,"lng":-95.4,"details":{"serviceType":"install","pieces":3}},
+		{"alias":"B","address":"2 Main","lat":29.77,"lng":-95.36,"details":{"serviceType":"Install","pieces":3,"serviceSeconds":45}},
+		{"alias":"C","address":"3 Main","lat":29.8,"lng":-95.36}]}`, 201)
+	var seconds []float64
+	for _, d := range timed["destinations"].([]any)[1:] {
+		seconds = append(seconds, d.(map[string]any)["serviceSeconds"].(float64))
+	}
+	if !slices.Equal(seconds, []float64{780, 45, 300}) {
+		t.Fatalf("service seconds from the rules: %v", seconds)
+	}
+	c.do("PUT", "/service-rules/Install", strings.Replace(rule, `"baseSeconds":600`, `"baseSeconds":1200`, 1), 200)
+	// The route keeps what it had until the rules are applied to it.
+	applied := c.do("POST", "/routes/"+timed["id"].(string)+"/service-rules", "", 200)["destinations"].([]any)
+	if got := []float64{applied[1].(map[string]any)["serviceSeconds"].(float64), applied[2].(map[string]any)["serviceSeconds"].(float64), applied[3].(map[string]any)["serviceSeconds"].(float64)}; !slices.Equal(got, []float64{1380, 1380, 300}) {
+		t.Fatalf("applied: %v", got)
+	}
+	c.do("POST", "/routes/missing/service-rules", "", 404)
+	c.do("PUT", "/service-rules/Nobody", rule, 404)
+	c.do("DELETE", "/service-rules/Install", "", 200)
+	c.do("DELETE", "/service-rules/Install", "", 404)
 	// Without an address search the application says so.
 	c.do("GET", "/geocode?q=901+Bagby", "", 503)
 	c.do("POST", "/geocode", `{"addresses":["901 Bagby"]}`, 503)

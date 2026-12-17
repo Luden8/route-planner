@@ -12,6 +12,7 @@ export const FIELDS = {
   lat: ['Latitude', 'lat', 'latitude'],
   lng: ['Longitude', 'lng', 'lon', 'long', 'longitude'],
   stopType: ['Type', 'type', 'stop type', 'service category'],
+  serviceType: ['Service Type', 'service type'],
   service: ['Service Time, min', 'service time', 'service time, min', 'service time (min)', 'service minutes'],
   windows: ['Time Windows', 'time windows', 'time window'],
   windowFrom: ['Window From', 'window from', 'window start', 'time window start'],
@@ -183,7 +184,7 @@ export function toDrafts(rows: string[][], mapping: Mapping): Draft[] {
       if (Number.isFinite(number) && number >= 0) details[field] = field === 'priority' ? Math.round(number) : number
       else problems.push(field)
     }
-    for (const field of ['customerName', 'phone', 'email', 'orderNo'] as const) {
+    for (const field of ['customerName', 'phone', 'email', 'orderNo', 'serviceType'] as const) {
       if (get(field)) details[field] = get(field).slice(0, 500)
     }
 

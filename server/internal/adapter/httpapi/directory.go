@@ -38,6 +38,10 @@ func directoryOut(d domain.Directory) Directory {
 	for i, p := range d.Profiles {
 		profiles[i] = profileOut(p)
 	}
+	serviceRules := make([]ServiceRule, len(d.ServiceRules))
+	for i, s := range d.ServiceRules {
+		serviceRules[i] = serviceRuleOut(s)
+	}
 	driverSkills := map[string]Skills{}
 	for name, skills := range d.Skills {
 		driverSkills[name] = append([]string{}, skills...)
@@ -45,7 +49,7 @@ func directoryOut(d domain.Directory) Directory {
 	return Directory{
 		Depot:   (*Depot)(d.Depot),
 		Drivers: names(d.Drivers), Facilities: names(d.Facilities), Contracts: names(d.Contracts),
-		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles, DriverSkills: driverSkills, Profiles: profiles, DefaultProfile: d.DefaultProfile,
+		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles, DriverSkills: driverSkills, Profiles: profiles, DefaultProfile: d.DefaultProfile, ServiceRules: serviceRules,
 	}
 }
 
@@ -124,6 +128,51 @@ func profileOut(p domain.Profile) Profile {
 		Name: p.Name, RoutePrefix: p.RoutePrefix, StartMinutes: p.StartMinutes,
 		Facility: text(p.Facility), Driver: text(p.Driver), Vehicle: text(p.Vehicle), Settings: settingsOut(p.Settings),
 	}
+}
+
+func serviceRuleIn(s ServiceRule) domain.ServiceRule {
+	ranges := make([]domain.QuantityRange, len(s.Ranges))
+	for i, q := range s.Ranges {
+		ranges[i] = domain.QuantityRange{Min: q.Min, Max: q.Max, Method: string(q.Method), Impact: q.Impact}
+	}
+	return domain.ServiceRule{
+		Name: s.Name, ServiceType: s.ServiceType, Customer: s.Customer, BaseSeconds: s.BaseSeconds,
+		Relative: s.ImpactType == Relative, Priority: s.Priority, Ranges: ranges,
+	}
+}
+
+func serviceRuleOut(s domain.ServiceRule) ServiceRule {
+	ranges := make([]QuantityRange, len(s.Ranges))
+	for i, q := range s.Ranges {
+		ranges[i] = QuantityRange{Min: q.Min, Max: q.Max, Method: QuantityRangeMethod(q.Method), Impact: q.Impact}
+	}
+	kind := Absolute
+	if s.Relative {
+		kind = Relative
+	}
+	return ServiceRule{
+		Name: s.Name, ServiceType: s.ServiceType, Customer: s.Customer, BaseSeconds: s.BaseSeconds,
+		ImpactType: kind, Priority: s.Priority, Ranges: ranges,
+	}
+}
+
+func (h handler) AddServiceRule(w http.ResponseWriter, r *http.Request) {
+	if body, ok := decode[ServiceRule](w, r); ok {
+		d, err := h.routes.AddServiceRule(r.Context(), serviceRuleIn(body))
+		respondDirectory(w, http.StatusCreated, d, err)
+	}
+}
+
+func (h handler) SaveServiceRule(w http.ResponseWriter, r *http.Request, name string) {
+	if body, ok := decode[ServiceRule](w, r); ok {
+		d, err := h.routes.SaveServiceRule(r.Context(), name, serviceRuleIn(body))
+		respondDirectory(w, http.StatusOK, d, err)
+	}
+}
+
+func (h handler) RemoveServiceRule(w http.ResponseWriter, r *http.Request, name string) {
+	d, err := h.routes.RemoveServiceRule(r.Context(), name)
+	respondDirectory(w, http.StatusOK, d, err)
 }
 
 func (h handler) AddProfile(w http.ResponseWriter, r *http.Request) {

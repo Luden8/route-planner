@@ -146,6 +146,31 @@ export interface Profile {
 }
 export const MAX_PROFILES = 50
 
+/** Adds to the base time of a rule when the pieces of a stop fall in it; max 0 is no upper limit. */
+export interface QuantityRange {
+  min: number
+  max: number
+  /** Flat adds the impact once, per unit for each unit in range, threshold once from min on. */
+  method: 'flat' | 'per_unit' | 'threshold'
+  impact: number
+}
+/** Works out how long a stop takes from its service type, customer and pieces. */
+export interface ServiceRule {
+  name: string
+  serviceType: string
+  /** Empty for any customer. */
+  customer: string
+  baseSeconds: number
+  /** Whether the impact of a range is seconds or a percent of the base time. */
+  impactType: 'absolute' | 'relative'
+  /** Of the rules that fit a stop the higher wins. */
+  priority: number
+  ranges: QuantityRange[]
+}
+export const MAX_SERVICE_RULES = 50
+export const MAX_RULE_RANGES = 5
+export const RANGE_METHODS: Record<QuantityRange['method'], string> = { flat: 'Flat', per_unit: 'Per Unit', threshold: 'Threshold' }
+
 /** Where new routes start. */
 export interface Depot {
   address: string
@@ -168,8 +193,9 @@ export interface Directory {
   profiles: Profile[]
   /** The profile the forms offer first; empty while there are none. */
   defaultProfile: string
+  serviceRules: ServiceRule[]
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules'>
 
 export interface PlannedRoute {
   /** Null while only looking. */

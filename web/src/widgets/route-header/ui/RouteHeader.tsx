@@ -113,6 +113,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
               { label: 'Re-Optimize', onSelect: onOptimize, ...lock },
               { label: 'Reverse Route', onSelect: onReverse, disabled: !!reversal, hint: reversal ?? undefined },
               { label: 'Reverse Entire Route', onSelect: () => store.reverseEntire(route.id), disabled: !!entireReversal, hint: entireReversal ?? undefined },
+              { label: 'Apply Service Time Rules', onSelect: () => store.applyServiceRules(route.id), disabled: route.locked || store.directory.serviceRules.length === 0, hint: route.locked ? LOCKED : store.directory.serviceRules.length === 0 ? 'There are no service time rules' : undefined },
               { label: 'Refresh Directions', onSelect: () => store.refreshRoads([route.id]), ...lock },
             ]} />
             <Menu caret={false} label="Operations" items={[dispatchAction, { label: 'Dynamic Insert', onSelect: onDynamicInsert }]} />

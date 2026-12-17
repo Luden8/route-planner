@@ -173,6 +173,14 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/service-rules:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: applyServiceRules
+      description: Gives the stops that are not reported yet the service time the rules work out for them; stops that no rule fits keep theirs.
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/reverse-entire:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     post:
@@ -558,6 +566,28 @@ paths:
       operationId: setSkills
       description: Replaces the skills of a driver, or the attributes of a vehicle. Only for the drivers and vehicles lists.
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [skills], properties: { skills: { $ref: '#/components/schemas/Skills' } } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+  /service-rules:
+    post:
+      operationId: addServiceRule
+      description: Keeps a rule that works out the service time of a stop from its service type, customer and pieces.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceRule' } } } }
+      responses:
+        '201': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+  /service-rules/{name}:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    put:
+      operationId: saveServiceRule
+      description: Replaces the rule, which may get a new name. Routes are not changed.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceRule' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removeServiceRule
       responses:
         '200': { $ref: '#/components/responses/Directory' }
         default: { $ref: '#/components/responses/Error' }
@@ -1067,6 +1097,30 @@ components:
         driver: { type: string, maxLength: 100 }
         vehicle: { type: string, maxLength: 100 }
         settings: { $ref: '#/components/schemas/Settings' }
+    ServiceRule:
+      type: object
+      additionalProperties: false
+      required: [name, serviceType, customer, baseSeconds, impactType, priority, ranges]
+      description: |
+        Works out the service time of a stop of this service type (and customer, when given). The base time is
+        added to by each range the pieces of the stop fall in. With several rules fitting a stop, the higher priority wins.
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+        serviceType: { type: string, minLength: 1, maxLength: 100 }
+        customer: { type: string, maxLength: 100, description: Empty for any customer. }
+        baseSeconds: { type: integer, minimum: 0, maximum: 86400 }
+        impactType: { type: string, enum: [absolute, relative], description: Whether the impact of a range is seconds or a percent of the base time. }
+        priority: { type: integer, minimum: 0, maximum: 1000000 }
+        ranges: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/QuantityRange' } }
+    QuantityRange:
+      type: object
+      additionalProperties: false
+      required: [min, max, method, impact]
+      properties:
+        min: { type: integer, minimum: 0, maximum: 1000000 }
+        max: { type: integer, minimum: 0, maximum: 1000000, description: 0 for no upper limit. }
+        method: { type: string, enum: [flat, per_unit, threshold] }
+        impact: { type: integer, minimum: 0, maximum: 100000 }
     Skills: { type: array, maxItems: 20, items: { type: string, maxLength: 50 }, description: Names, matched without regard to case; repeats are dropped. }
     Vehicle:
       type: object
@@ -1082,7 +1136,7 @@ components:
         attributes: { allOf: [{ $ref: '#/components/schemas/Skills' }], description: What the vehicle has. Set by the skills call, ignored when the vehicle is added or its capacity changed. }
     Directory:
       type: object
-      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile]
+      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile, serviceRules]
       properties:
         drivers: { type: array, items: { type: string } }
         vehicles: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
@@ -1091,6 +1145,7 @@ components:
         customers: { type: array, items: { type: string } }
         crews: { type: array, items: { type: string } }
         profiles: { type: array, items: { $ref: '#/components/schemas/Profile' } }
+        serviceRules: { type: array, items: { $ref: '#/components/schemas/ServiceRule' } }
         defaultProfile: { type: string, description: The name of the profile the forms offer first; empty while there are none. }
         driverSkills: { type: object, additionalProperties: { $ref: '#/components/schemas/Skills' }, description: The skills of each driver that has any. }
         depot: { $ref: '#/components/schemas/Depot' }

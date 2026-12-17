@@ -77,6 +77,8 @@ type Tx interface {
 	// RemoveTerritories ignores ids that are not there.
 	RemoveTerritories(ids []int64) error
 	Empty() (bool, error)
+	// Directory reads without a lock, for what only needs to look.
+	Directory() (domain.Directory, error)
 	DirectoryForUpdate() (domain.Directory, error)
 	SaveDirectory(domain.Directory) error
 	// ReserveIDs makes new ids start after the given ones.
@@ -360,6 +362,18 @@ func (u *Routes) DuplicateStop(ctx context.Context, id string, stopID int64) (do
 
 func (u *Routes) MakeStart(ctx context.Context, id string, stopID int64) (domain.Route, error) {
 	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.MakeStart(stopID) })
+}
+
+// ApplyServiceRules gives the stops of a route the service time that the rules work out for them.
+func (u *Routes) ApplyServiceRules(ctx context.Context, id string) (domain.Route, error) {
+	directory, err := u.repo.Directory(ctx)
+	if err != nil {
+		return domain.Route{}, err
+	}
+	return u.change(ctx, id, func(_ Tx, r *domain.Route) error {
+		_, err := r.ApplyServiceRules(directory)
+		return err
+	})
 }
 
 func (u *Routes) ReverseEntire(ctx context.Context, id string) (domain.Route, error) {

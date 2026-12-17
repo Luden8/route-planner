@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, Vehicle, VisitStatus } from '../model/types'
+import type { Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -89,6 +89,10 @@ export const api = {
   setCapacity: (vehicle: Vehicle) => request<Directory>('PUT', `/directory/vehicles/${encodeURIComponent(vehicle.name)}`, vehicle),
   setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) =>
     request<Directory>('PUT', `/directory/${kind}/${encodeURIComponent(name)}/skills`, { skills }),
+  addServiceRule: (rule: ServiceRule) => request<Directory>('POST', '/service-rules', rule),
+  saveServiceRule: (name: string, rule: ServiceRule) => request<Directory>('PUT', `/service-rules/${encodeURIComponent(name)}`, rule),
+  removeServiceRule: (name: string) => request<Directory>('DELETE', `/service-rules/${encodeURIComponent(name)}`),
+  applyServiceRules: (id: string) => request<Route>('POST', `${at(id)}/service-rules`),
   addProfile: (profile: Profile) => request<Directory>('POST', '/profiles', profile),
   saveProfile: (name: string, profile: Profile) => request<Directory>('PUT', `/profiles/${encodeURIComponent(name)}`, profile),
   setDefaultProfile: (name: string) => request<Directory>('PUT', `/profiles/${encodeURIComponent(name)}/default`),

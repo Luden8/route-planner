@@ -21,7 +21,25 @@ type profileDoc struct {
 	Settings     settingsDoc `json:"settings"`
 }
 
+type quantityRangeDoc struct {
+	Min    int    `json:"min"`
+	Max    int    `json:"max"`
+	Method string `json:"method"`
+	Impact int    `json:"impact"`
+}
+
+type serviceRuleDoc struct {
+	Name        string             `json:"name"`
+	ServiceType string             `json:"serviceType"`
+	Customer    string             `json:"customer,omitempty"`
+	BaseSeconds int                `json:"baseSeconds"`
+	Relative    bool               `json:"relative,omitempty"`
+	Priority    int                `json:"priority,omitempty"`
+	Ranges      []quantityRangeDoc `json:"ranges,omitempty"`
+}
+
 type directoryDoc struct {
+	ServiceRules   []serviceRuleDoc    `json:"serviceRules,omitempty"`
 	Profiles       []profileDoc        `json:"profiles,omitempty"`
 	DefaultProfile string              `json:"defaultProfile,omitempty"`
 	Drivers        []string            `json:"drivers,omitempty"`
@@ -43,6 +61,10 @@ type depotDoc struct {
 func directoryToDoc(d domain.Directory) directoryDoc {
 	return directoryDoc{
 		Depot: (*depotDoc)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile,
+		ServiceRules: each(d.ServiceRules, func(v domain.ServiceRule) serviceRuleDoc {
+			return serviceRuleDoc{v.Name, v.ServiceType, v.Customer, v.BaseSeconds, v.Relative, v.Priority,
+				each(v.Ranges, func(q domain.QuantityRange) quantityRangeDoc { return quantityRangeDoc(q) })}
+		}),
 		Profiles: each(d.Profiles, func(v domain.Profile) profileDoc {
 			return profileDoc{v.Name, v.RoutePrefix, v.StartMinutes, v.Facility, v.Driver, v.Vehicle, settingsDoc(v.Settings)}
 		}),
@@ -54,6 +76,10 @@ func directoryToDoc(d domain.Directory) directoryDoc {
 func (d directoryDoc) toDomain() domain.Directory {
 	return domain.Directory{
 		Depot: (*domain.Depot)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile,
+		ServiceRules: each(d.ServiceRules, func(v serviceRuleDoc) domain.ServiceRule {
+			return domain.ServiceRule{Name: v.Name, ServiceType: v.ServiceType, Customer: v.Customer, BaseSeconds: v.BaseSeconds, Relative: v.Relative, Priority: v.Priority,
+				Ranges: each(v.Ranges, func(q quantityRangeDoc) domain.QuantityRange { return domain.QuantityRange(q) })}
+		}),
 		Profiles: each(d.Profiles, func(v profileDoc) domain.Profile {
 			return domain.Profile{Name: v.Name, RoutePrefix: v.RoutePrefix, StartMinutes: v.StartMinutes, Facility: v.Facility, Driver: v.Driver, Vehicle: v.Vehicle, Settings: domain.Settings(v.Settings)}
 		}),

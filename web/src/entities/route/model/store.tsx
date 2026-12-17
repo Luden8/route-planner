@@ -4,7 +4,7 @@ import { Button } from '@/shared/ui'
 import { api, type ImportStop, type NewStop, type Plan, type PlanRequest, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
 import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
-import type { Depot, Directory, DirectoryKind, Profile, Route, RouteStatus, Vehicle, VisitStatus } from './types'
+import type { Depot, Directory, DirectoryKind, Profile, Route, RouteStatus, ServiceRule, Vehicle, VisitStatus } from './types'
 
 interface Store {
   today: string
@@ -16,6 +16,11 @@ interface Store {
   setCapacity: (vehicle: Vehicle) => void
   /** Skills of a driver, or what a vehicle has. */
   setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) => void
+  addServiceRule: (rule: ServiceRule) => void
+  saveServiceRule: (name: string, rule: ServiceRule) => void
+  removeServiceRule: (name: string) => void
+  /** Gives the stops the service time the rules work out for them. */
+  applyServiceRules: (id: string) => void
   addProfile: (profile: Profile) => void
   saveProfile: (name: string, profile: Profile) => void
   setDefaultProfile: (name: string) => void
@@ -188,6 +193,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addEntry: (kind: DirectoryKind, name: string) => void send(() => api.addEntry(kind, { name }), setDirectory),
       setCapacity: (vehicle: Vehicle) => void send(() => api.setCapacity(vehicle), setDirectory),
       setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) => void send(() => api.setSkills(kind, name, skills), setDirectory),
+      addServiceRule: (rule: ServiceRule) => void send(() => api.addServiceRule(rule), setDirectory),
+      saveServiceRule: (name: string, rule: ServiceRule) => void send(() => api.saveServiceRule(name, rule), setDirectory),
+      removeServiceRule: (name: string) => void send(() => api.removeServiceRule(name), setDirectory),
+      applyServiceRules: (id: string) => void send(() => api.applyServiceRules(id), (r) => replace([r])),
       addProfile: (profile: Profile) => void send(() => api.addProfile(profile), setDirectory),
       saveProfile: (name: string, profile: Profile) => void send(() => api.saveProfile(name, profile), setDirectory),
       setDefaultProfile: (name: string) => void send(() => api.setDefaultProfile(name), setDirectory),

@@ -305,6 +305,11 @@ func (h handler) MakeStart(w http.ResponseWriter, r *http.Request, id RouteId, s
 	respond(w, http.StatusOK, route, err)
 }
 
+func (h handler) ApplyServiceRules(w http.ResponseWriter, r *http.Request, id RouteId) {
+	route, err := h.routes.ApplyServiceRules(r.Context(), id)
+	respond(w, http.StatusOK, route, err)
+}
+
 func (h handler) ReverseEntireRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
 	route, err := h.routes.ReverseEntire(r.Context(), id)
 	respond(w, http.StatusOK, route, err)
