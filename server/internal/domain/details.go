@@ -30,6 +30,8 @@ const (
 	maxFields  = 20
 	maxBreaks  = 3
 	maxRepeats = 10
+	// MaxBreakMinutes lets a break be a night's rest.
+	MaxBreakMinutes = 16 * 60
 )
 
 // mergeFields sets the changed fields, keeping the order; an empty value removes a field.
@@ -74,8 +76,8 @@ func checkBreaks(breaks []Break) error {
 			return RuleError("Unknown kind of break")
 		case b.After < 1 || b.After > 24*60:
 			return RuleError("A break needs to come after something")
-		case b.Minutes < 1 || b.Minutes > 8*60:
-			return RuleError("A break lasts from 1 minute to 8 hours")
+		case b.Minutes < 1 || b.Minutes > MaxBreakMinutes:
+			return RuleError("A break lasts from 1 minute to 16 hours")
 		case b.Repeats < 1 || b.Repeats > maxRepeats:
 			return RuleError("A break repeats from 1 to 10 times")
 		}

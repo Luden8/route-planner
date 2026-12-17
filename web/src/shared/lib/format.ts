@@ -25,6 +25,15 @@ export function formatTime(minutes: number): string {
   return `${String(h % 12 || 12).padStart(2, '0')}:${m} ${h < 12 ? 'AM' : 'PM'}`
 }
 
+/** Which day from the route date a time falls on: 0 is the route date itself. */
+export const dayOf = (minutes: number) => Math.floor(Math.round(minutes) / 1440)
+
+/** The time, with the day when it is not the route date: "Day 1 09:00 AM". */
+export function formatDayTime(minutes: number): string {
+  const day = dayOf(minutes)
+  return day > 0 ? `Day ${day} ${formatTime(minutes)}` : formatTime(minutes)
+}
+
 /** "29.76, -95.36" as a point, or null when it is not one. */
 export function parsePoint(text: string): { lat: number; lng: number } | null {
   const parts = text.split(',').map((part) => part.trim())

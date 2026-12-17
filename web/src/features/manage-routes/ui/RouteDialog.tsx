@@ -1,6 +1,6 @@
 import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { BREAK_TYPES, LOCKED, MAX_BREAKS, dispatchBlocker, editBlocker, mergeBlocker, reverseBlocker, useStore, type Break, type BreakType, type RoutePatch } from '@/entities/route'
+import { BREAK_TYPES, LOCKED, MAX_BREAKS, MAX_BREAK_MINUTES, dispatchBlocker, editBlocker, mergeBlocker, reverseBlocker, useStore, type Break, type BreakType, type RoutePatch } from '@/entities/route'
 import { EQUIPMENT } from '@/shared/config'
 import { addDays, formatDate, fromTimeInput, toTimeInput } from '@/shared/lib'
 import { Button, Field, Modal, Select, inputClass } from '@/shared/ui'
@@ -135,7 +135,7 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
   const merging = kind === 'merge' ? mergeBlocker(targets) : null
   const incomplete =
     (kind === 'custom' && !field.name.trim()) ||
-    (kind === 'breaks' && breaks.some((b) => b.after < 1 || b.after > 1440 || b.minutes < 1 || b.minutes > 480 || b.repeats < 1 || b.repeats > 10))
+    (kind === 'breaks' && breaks.some((b) => b.after < 1 || b.after > 1440 || b.minutes < 1 || b.minutes > MAX_BREAK_MINUTES || b.repeats < 1 || b.repeats > 10))
 
   const submit = () => {
     const { ids } = state
@@ -255,7 +255,7 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {number(b.type === 'stop' ? 'After stop' : 'After, min', 'after', 1440)}
-                  {number('Duration, min', 'minutes', 480)}
+                  {number('Duration, min', 'minutes', MAX_BREAK_MINUTES)}
                   {number('Repeats', 'repeats', 10)}
                 </div>
               </fieldset>

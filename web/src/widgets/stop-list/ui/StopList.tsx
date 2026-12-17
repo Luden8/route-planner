@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp, Clock, EllipsisVertical, GripVertical, House, ListChecks, Search, StickyNote, Trash2, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { REPORTED_STOP, STOP_TYPE_LABELS, VisitBadge, firstMovableIndex, earlyDropoffs, formatWindows, isReported, movableEnd, type Destination, type Schedule } from '@/entities/route'
-import { formatTime } from '@/shared/lib'
+import { formatDayTime } from '@/shared/lib'
 import { Button, cx } from '@/shared/ui'
 
 export function StopList({ destinations, schedule, selectedId, lockLast, readOnly, onSelect, onMove, onRemove, onMenu }: {
@@ -122,7 +122,7 @@ export function StopList({ destinations, schedule, selectedId, lockLast, readOnl
               <button type="button" onClick={() => onSelect(id)} className="min-w-0 flex-1 text-left">
                 <span className="flex justify-between gap-2">
                   <span className="truncate font-semibold text-slate-900">{d.alias}</span>
-                  <span className="shrink-0 text-xs text-slate-900">{formatTime(schedule.arrivals[i])}</span>
+                  <span className="shrink-0 text-xs text-slate-900">{formatDayTime(schedule.arrivals[i])}</span>
                 </span>
                 <span className="block text-slate-500">{d.address}</span>
                 {!d.isDepot && (

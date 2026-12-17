@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Status, VisitBadge, api, formatWindows, scheduleOf, useRouteLines, type Route } from '@/entities/route'
-import { formatDate, formatTime } from '@/shared/lib'
+import { formatDate, formatDayTime, formatTime } from '@/shared/lib'
 import { MapView } from '@/shared/map'
 
 const COLOR = '#2f6fd6'
@@ -37,7 +37,7 @@ function View({ route, token }: { route: Route; token: string }) {
               <div className="min-w-0 flex-1">
                 <div className="flex justify-between gap-2">
                   <span className="truncate font-semibold text-slate-900">{d.alias}</span>
-                  <span className="text-xs">{formatTime(schedule.arrivals[i])}</span>
+                  <span className="text-xs">{formatDayTime(schedule.arrivals[i])}</span>
                 </div>
                 <div className="text-slate-500">{d.address}</div>
                 {d.timeWindows.length > 0 && <div className="text-xs text-slate-500">{formatWindows(d.timeWindows)}</div>}

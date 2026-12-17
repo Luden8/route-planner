@@ -27,6 +27,10 @@ export interface TimeWindow {
   to: number
 }
 export const MAX_WINDOWS = 2
+/** A window may reach this many days from the route date: Day 0 to Day 6. */
+export const MAX_WINDOW_DAYS = 7
+/** Longest pause of a break rule, minutes: it may be a night's rest. */
+export const MAX_BREAK_MINUTES = 16 * 60
 
 export interface Note {
   id: number

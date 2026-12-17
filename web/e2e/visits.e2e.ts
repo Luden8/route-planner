@@ -1,6 +1,6 @@
 // UC-27–29: time windows, visit statuses and notes.
 import type { Page } from '@playwright/test'
-import { backdoor, choose, confirm, dialog, expect, getRoute, inDays, makeRoute, openEditor, openList, openStop, row, stopMenu, stopRow, stopsOf, test } from './fixtures'
+import { backdoor, choose, confirm, dialog, expect, getRoute, getSchedule, inDays, makeRoute, openEditor, openList, openStop, row, stopMenu, stopRow, stopsOf, test } from './fixtures'
 
 type Request = Parameters<typeof makeRoute>[0]
 const READY = { driver: 'Driver 0001', vehicle: 'Vehicle 0001' }
@@ -92,6 +92,46 @@ test('UC-27.6 the windows of a locked route cannot be changed', async ({ page, r
   await expect(page.getByLabel('Window 1 from')).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Remove window 1' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Add time window' })).toBeDisabled()
+})
+
+test('UC-27.7 a window can lie on a later day, and the list says which', async ({ page, request }) => {
+  const { route } = await atStop(page, request)
+  await addWindow(page)
+  await fill(page, 1, '09:00', '12:00')
+  await page.getByLabel('Day of window 1 start').selectOption('1')
+  await page.getByLabel('Day of window 1 end').selectOption('1')
+  await saveWindows(page).click()
+  await expect(stopRow(page, 'Stop A')).toContainText('Day 1 09:00 AM – 12:00 PM')
+  await expect.poll(async () => (await stopA(request, route.id)()).timeWindows).toEqual([{ from: 1440 + 540, to: 1440 + 720 }])
+  // A window may also run from one day into the next.
+  await page.getByLabel('Day of window 1 start').selectOption('0')
+  await page.getByLabel('Window 1 from').fill('22:00')
+  await saveWindows(page).click()
+  await expect(stopRow(page, 'Stop A')).toContainText('10:00 PM – Day 1 12:00 PM')
+  await expect.poll(async () => (await stopA(request, route.id)()).timeWindows).toEqual([{ from: 1320, to: 1440 + 720 }])
+})
+
+test('UC-27.8 arriving the day before a window means waiting through the night; what follows is on the next day', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 2 })
+  await backdoor(request, route).windows('Stop A', [1440 + 540, 1440 + 600])
+  await openEditor(page, route)
+  const panel = await openStop(page, 'Stop A')
+  await expect(panel.getByLabel('Wait Time')).toHaveValue(/^1[34]\d\d min$/)
+  await expect(panel.getByLabel('Departure Time')).toHaveValue(/^Day 1 09:0\d AM$/)
+  await expect(stopRow(page, 'Stop A').getByText('Late', { exact: true })).toHaveCount(0)
+  await expect(stopRow(page, 'Stop B')).toContainText(/Day 1 09:\d\d AM/)
+  const { arrivals } = await getSchedule(request, route.id)
+  expect(arrivals[1]).toBeLessThan(1440)
+  expect(arrivals[2]).toBeGreaterThan(1440 + 540)
+})
+
+test('UC-27.9 a window beyond the seventh day is refused', async ({ request }) => {
+  const route = await makeRoute(request, { stops: 1 })
+  const url = `/api/v1/routes/${route.id}/stops/${(await getRoute(request, route.id)).destinations[1].id}`
+  const refused = await request.patch(url, { data: { timeWindows: [{ from: 9 * 1440, to: 9 * 1440 + 60 }] } })
+  expect(refused.status()).toBe(400)
+  const edge = await request.patch(url, { data: { timeWindows: [{ from: 7 * 1440 - 120, to: 7 * 1440 - 1 }] } })
+  expect(edge.status()).toBe(200)
 })
 
 test('UC-28.1 a visit is reported, shown in the list, and starts a planned route', async ({ page, request }) => {

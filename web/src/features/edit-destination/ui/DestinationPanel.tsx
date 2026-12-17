@@ -1,7 +1,7 @@
 import { MapPin } from 'lucide-react'
 import { useState, type InputHTMLAttributes } from 'react'
 import { MAX_PAIR_LABEL, formatSkills, parseSkills, STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
-import { formatTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
+import { formatDayTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
 import { CustomFields, Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
 import { AddressField } from './AddressField'
 import { Notes } from './Notes'
@@ -179,9 +179,9 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
               ))}
             </select>
           </Row>
-          {fact('Arrival Time', formatTime(visit.arrival))}
+          {fact('Arrival Time', formatDayTime(visit.arrival))}
           {visit.wait >= 1 && fact('Wait Time', `${Math.round(visit.wait)} min`)}
-          {fact('Departure Time', formatTime(visit.departure))}
+          {fact('Departure Time', formatDayTime(visit.departure))}
           {fact('Time On Site', `${Math.round(visit.service)} min`)}
           {visit.late && <p className="text-xs text-red-700">Arrives after the time window has closed.</p>}
           {settings.serviceOverrideSeconds > 0 && <p className="text-xs text-amber-700">The route overrides service time for every destination.</p>}

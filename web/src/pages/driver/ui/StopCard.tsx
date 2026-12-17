@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronUp, MapPin, Navigation, Phone, SkipForward, X } from 'lucide-react'
 import { useState } from 'react'
 import { STOP_TYPE_LABELS, VisitBadge, formatWindows, type Destination, type ProofKind, type VisitStatus } from '@/entities/route'
-import { formatTime } from '@/shared/lib'
+import { formatDayTime, formatTime } from '@/shared/lib'
 import { cx, inputClass } from '@/shared/ui'
 import { Delivery } from './Delivery'
 
@@ -41,7 +41,7 @@ export function StopCard({ stop, number, arrival, open, today, arrivedAt, onTogg
           <span className="block truncate text-slate-500">{stop.address}</span>
         </span>
         <span className="shrink-0 text-right text-xs text-slate-500">
-          {reported ? <VisitBadge status={stop.visitStatus} /> : formatTime(arrival)}
+          {reported ? <VisitBadge status={stop.visitStatus} /> : formatDayTime(arrival)}
         </span>
         {open ? <ChevronUp className="size-4 shrink-0" /> : <ChevronDown className="size-4 shrink-0" />}
       </button>

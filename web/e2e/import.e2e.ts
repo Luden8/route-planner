@@ -170,6 +170,17 @@ test('UC-34.12 the exported file of a route is imported again', async ({ page, r
   expect(copy.destinations.find((d) => d.alias === 'Stop A')!.timeWindows).toEqual([{ from: 600, to: 660 }])
 })
 
+test('UC-34.14 a window of a later day is read from the file', async ({ page, request }) => {
+  const name = `${newTag()}days`
+  await openImport(page)
+  await upload(page, ['Name,Lat,Lng,Window From,Window To', 'Ann,29.80,-95.36,Day 1 9am,12pm', 'Bob,29.81,-95.36,5pm,Day 1 8am'], `${name}.csv`)
+  await expect(importer(page).getByRole('status')).toHaveText('2 lines: 2 to import')
+  await create(page).click()
+  const route = await made(page, request)
+  expect(route.destinations.find((d) => d.alias === 'Ann')!.timeWindows).toEqual([{ from: 1440 + 540, to: 1440 + 720 }])
+  expect(route.destinations.find((d) => d.alias === 'Bob')!.timeWindows).toEqual([{ from: 1020, to: 1440 + 480 }])
+})
+
 test('UC-34.13 what the search did not answer about is asked again', async ({ page, request }) => {
   // The first time the search answers about the first address only.
   await page.route('**/api/v1/geocode', (route) => route.fulfill({

@@ -178,6 +178,21 @@ test('UC-39.6 Dynamic Insert says when no route of the day can take the address'
   await expect(box.getByRole('button', { name: 'Insert' })).toBeDisabled()
 })
 
+test('UC-39.8 a break may be a night\'s rest, up to 16 hours', async ({ page, request }) => {
+  const route = await makeRoute(request, { stops: 3 })
+  const before = await getSchedule(request, route.id)
+  await openEditor(page, route)
+  await choose(page, 'Insert', 'Break')
+  await breaks(page).getByLabel('Break 1 type').selectOption('stop')
+  await breaks(page).getByLabel('Break 1 after stop').fill('1')
+  await breaks(page).getByLabel('Break 1 duration, min').fill('600')
+  await confirm(page, 'Insert Breaks', 'Save')
+  await expect.poll(async () => (await getSchedule(request, route.id)).arrivals[2]).toBe(before.arrivals[2] + 600)
+  const url = `/api/v1/routes/${route.id}`
+  expect((await request.patch(url, { data: { breaks: [{ type: 'stop', after: 1, minutes: 961, repeats: 1 }] } })).status()).toBe(400)
+  expect((await request.patch(url, { data: { breaks: [{ type: 'stop', after: 1, minutes: 960, repeats: 1 }] } })).status()).toBe(200)
+})
+
 test('UC-39.7 Refresh Directions asks the road server again', async ({ page, request }) => {
   const route = await makeRoute(request, { stops: 2, date: today() })
   await openEditor(page, route)

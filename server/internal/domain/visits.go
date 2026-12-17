@@ -24,7 +24,11 @@ const (
 const ErrNoNote = NotFoundError("Note not found")
 
 // TimeWindow is when a destination accepts the visit, in minutes from midnight of the route date.
+// A window may lie on a later day: 1440 and more is the next day (Day 1), and so on.
 type TimeWindow struct{ From, To int }
+
+// MaxWindowDays is how many days from the route date a window may reach: Day 0 to Day 6.
+const MaxWindowDays = 7
 
 type Note struct {
 	ID        int64
@@ -89,7 +93,7 @@ func (r *Route) reopen() {
 	}
 }
 
-// checkWindows allows up to two windows that follow each other within one day.
+// checkWindows allows up to two windows that follow each other within the first MaxWindowDays days.
 func checkWindows(windows []TimeWindow) error {
 	if len(windows) > maxWindows {
 		return RuleError("At most two time windows")
@@ -97,8 +101,8 @@ func checkWindows(windows []TimeWindow) error {
 	end := -1
 	for _, w := range windows {
 		switch {
-		case w.From < 0 || w.To > 24*60-1:
-			return RuleError("A time window lies within one day")
+		case w.From < 0 || w.To > MaxWindowDays*24*60-1:
+			return RuleError("A time window lies within 7 days from the route date")
 		case w.To <= w.From:
 			return RuleError("A time window must end after it starts")
 		case w.From <= end:

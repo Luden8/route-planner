@@ -821,10 +821,10 @@ components:
       type: object
       additionalProperties: false
       required: [from, to]
-      description: Minutes from midnight of the route date.
+      description: Minutes from midnight of the route date; 1440 and more is a later day, up to Day 6.
       properties:
-        from: { type: integer, minimum: 0, maximum: 1439 }
-        to: { type: integer, minimum: 0, maximum: 1439 }
+        from: { type: integer, minimum: 0, maximum: 10079 }
+        to: { type: integer, minimum: 0, maximum: 10079 }
     TimeWindows: { type: array, maxItems: 2, description: In order and without overlapping., items: { $ref: '#/components/schemas/TimeWindow' } }
     Note:
       type: object
@@ -850,7 +850,7 @@ components:
       properties:
         type: { type: string, enum: [elapsed, travel, stop], description: What `after` counts - minutes on the route, minutes driving, or destinations. }
         after: { type: integer, minimum: 1, maximum: 1440 }
-        minutes: { type: integer, minimum: 1, maximum: 480 }
+        minutes: { type: integer, minimum: 1, maximum: 960 }
         repeats: { type: integer, minimum: 1, maximum: 10 }
     Breaks: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/Break' } }
     Equipment: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 100 } }

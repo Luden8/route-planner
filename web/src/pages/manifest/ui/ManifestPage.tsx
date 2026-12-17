@@ -1,6 +1,6 @@
 import { ArrowLeft, Printer } from 'lucide-react'
 import { STOP_TYPE_LABELS, formatWindows, scheduleOf, stopCount, useStore, type Route } from '@/entities/route'
-import { formatDate, formatDuration, formatTime } from '@/shared/lib'
+import { formatDate, formatDayTime, formatDuration, formatTime } from '@/shared/lib'
 import { Button } from '@/shared/ui'
 
 const HEADINGS = ['#', 'Destination', 'Arrival', 'Departure', 'Time Windows', 'Type', 'Customer', 'Order', 'Notes', 'Signature']
@@ -40,8 +40,8 @@ function Sheet({ route }: { route: Route }) {
             <tr key={d.id} className="break-inside-avoid">
               <td className={cell}>{d.isDepot ? 'S' : i}</td>
               <td className={cell}><b>{d.alias}</b><br />{d.address}</td>
-              <td className={cell}>{formatTime(s.arrivals[i])}</td>
-              <td className={cell}>{formatTime(s.departures[i])}{s.breaks[i] > 0 && <><br />Break {s.breaks[i]} min</>}</td>
+              <td className={cell}>{formatDayTime(s.arrivals[i])}</td>
+              <td className={cell}>{formatDayTime(s.departures[i])}{s.breaks[i] > 0 && <><br />Break {s.breaks[i]} min</>}</td>
               <td className={cell}>{formatWindows(d.timeWindows)}</td>
               <td className={cell}>{d.isDepot ? '' : STOP_TYPE_LABELS[d.stopType]}</td>
               <td className={cell}>{d.isDepot ? '' : <>{d.customerName}<br />{d.phone}</>}</td>

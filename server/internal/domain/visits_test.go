@@ -64,7 +64,8 @@ func TestTimeWindows(t *testing.T) {
 		"overlapping":           {{From: 600, To: 700}, {From: 650, To: 800}},
 		"out of order":          {{From: 840, To: 900}, {From: 600, To: 660}},
 		"three":                 {{From: 1, To: 2}, {From: 3, To: 4}, {From: 5, To: 6}},
-		"past midnight":         {{From: 600, To: 1440}},
+		"beyond the week":       {{From: 600, To: MaxWindowDays * 24 * 60}},
+		"before the route":      {{From: -1, To: 60}},
 	} {
 		if err := r.EditStop(2, StopEdit{TimeWindows: &bad}); err == nil {
 			t.Errorf("accepted windows %s", name)
@@ -155,5 +156,66 @@ func TestCopiesStartClean(t *testing.T) {
 	}
 	if d := r.Destinations[2]; d.ID != 10 || d.Reported() || len(d.Notes) != 1 || len(d.TimeWindows) != 1 {
 		t.Errorf("a stop copy keeps its data, not the visit: %+v", d)
+	}
+}
+
+func TestWindowsOnLaterDays(t *testing.T) {
+	r := route()
+	r.StartMinutes = 540
+	r.Destinations[0].Lat, r.Destinations[0].Lng = 29.71, -95.3
+	free := BuildSchedule(r)
+
+	// Day 1, 09:00 to 12:00 and Day 2 in the afternoon: the first of them is a night away.
+	later := []TimeWindow{{From: 1440 + 540, To: 1440 + 720}, {From: 2*1440 + 840, To: 2*1440 + 900}}
+	if err := r.EditStop(2, StopEdit{TimeWindows: &later}); err != nil {
+		t.Fatalf("a window on a later day: %v", err)
+	}
+	s := BuildSchedule(r)
+	if s.Late[1] {
+		t.Error("a window of the next day is not over yet")
+	}
+	if want := float64(1440+540) - float64(free.Arrivals[1]); s.Waits[1] < want-1 || s.Waits[1] > want+1 {
+		t.Errorf("waits through the night: %v, want about %v", s.Waits[1], want)
+	}
+	if s.Departures[1] != 1440+545 || s.Arrivals[2] < 1440+545 {
+		t.Errorf("the rest of the route goes on the next day: departs %d, then arrives %d", s.Departures[1], s.Arrivals[2])
+	}
+
+	// Past the window of Day 1 but before Day 2: the second window is the one to wait for.
+	r.StartMinutes = 1440 + 800
+	if s := BuildSchedule(r); s.Late[1] || s.Waits[1] < 2*1440+840-float64(s.Arrivals[1])-1 {
+		t.Errorf("takes the next window that is open: late %v, waits %v", s.Late[1], s.Waits[1])
+	}
+	r.StartMinutes = 2*1440 + 960
+	if s := BuildSchedule(r); !s.Late[1] {
+		t.Error("after the last window of the last day it is late")
+	}
+}
+
+func TestABreakMayBeANightsRest(t *testing.T) {
+	r := route()
+	if err := r.Apply(Edit{Breaks: &[]Break{{Type: AfterStop, After: 1, Minutes: MaxBreakMinutes, Repeats: 1}}}); err != nil {
+		t.Fatalf("a 16 hour break: %v", err)
+	}
+	if err := r.Apply(Edit{Breaks: &[]Break{{Type: AfterStop, After: 1, Minutes: MaxBreakMinutes + 1, Repeats: 1}}}); err == nil {
+		t.Error("a break longer than 16 hours")
+	}
+}
+
+func TestOptimizeLeavesAStopOfTheNextDayForLast(t *testing.T) {
+	r := route()
+	r.StartMinutes = 540
+	r.Settings.RoundTrip = false
+	r.Destinations[0].Lat, r.Destinations[0].Lng = 29.71, -95.3
+	// The nearest stop opens only tomorrow: going there first would be a night's wait for everyone else.
+	r.Destinations[1].TimeWindows = []TimeWindow{{From: 1440 + 540, To: 1440 + 600}}
+	if err := r.Reoptimize(); err != nil {
+		t.Fatal(err)
+	}
+	if got := order(r); got[len(got)-1] != 2 {
+		t.Errorf("the stop of tomorrow goes last: %v", got)
+	}
+	if s := BuildSchedule(r); slices.Contains(s.Late, true) {
+		t.Errorf("nothing is late: %v", s.Late)
 	}
 }

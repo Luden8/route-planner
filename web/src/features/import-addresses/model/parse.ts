@@ -1,5 +1,5 @@
 // From the cells of a file to destinations that can be added.
-import { MAX_PAIR_LABEL, MAX_SKILLS, MAX_SKILL_LEN, MAX_WINDOWS, parseSkills, STOP_TYPE_LABELS, windowsBlocker, type StopPatch, type StopType, type TimeWindow } from '@/entities/route'
+import { MAX_PAIR_LABEL, MAX_SKILLS, MAX_SKILL_LEN, MAX_WINDOWS, MAX_WINDOW_DAYS, parseSkills, STOP_TYPE_LABELS, windowsBlocker, type StopPatch, type StopType, type TimeWindow } from '@/entities/route'
 import { parsePoint } from '@/shared/lib'
 
 /** What a column can hold, with the headings that are recognized by themselves. */
@@ -67,11 +67,22 @@ export function parseTime(text: string): number | null {
   return hours < 24 && minutes < 60 ? hours * 60 + minutes : null
 }
 
-/** "10:00 AM – 11:00 AM, 1pm-3pm", or null when any part is not a window. */
+/** "9:30 AM", or "Day 1 9:30 AM" for a later day; without a day it is `fallback`'s. Null when it is no time. */
+function parseDayTime(text: string, fallback = 0): number | null {
+  const found = /^\s*day\s*(\d+)\s+(.+)$/i.exec(text)
+  const time = parseTime(found ? found[2] : text)
+  const day = found ? Number(found[1]) : fallback
+  return time === null || day >= MAX_WINDOW_DAYS ? null : day * 1440 + time
+}
+
+/** "10:00 AM – 11:00 AM, 1pm-3pm, Day 1 9am-12pm", or null when any part is not a window. The end takes the day of the start. */
 export function parseWindows(text: string): TimeWindow[] | null {
   const windows = text.split(',').map((part) => {
-    const [from, to, rest] = part.split(/[–—-]/).map((t) => parseTime(t))
-    return from === null || to === null || from === undefined || to === undefined || rest !== undefined ? null : { from, to }
+    const [first, second, rest] = part.split(/[–—-]/)
+    if (second === undefined || rest !== undefined) return null
+    const from = parseDayTime(first)
+    const to = from === null ? null : parseDayTime(second, Math.floor(from / 1440))
+    return from === null || to === null ? null : { from, to }
   })
   return windows.every((w) => w !== null) && windows.length <= MAX_WINDOWS ? windows : null
 }

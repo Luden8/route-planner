@@ -1,4 +1,4 @@
-import { formatTime } from '@/shared/lib'
+import { dayOf, formatDayTime, formatTime } from '@/shared/lib'
 import { scheduleOf } from './math'
 import type { Destination, Route, TimeWindow } from './types'
 
@@ -7,7 +7,9 @@ export const UNASSIGNED = 'Unassigned'
 
 export const stopCount = (r: Route) => r.destinations.filter((d) => !d.isDepot).length
 
-export const formatWindows = (windows: TimeWindow[]) => windows.map((w) => `${formatTime(w.from)} – ${formatTime(w.to)}`).join(', ')
+/** "09:00 AM – 05:00 PM"; a window on a later day says so: "Day 1 09:00 AM – 12:00 PM". */
+export const formatWindows = (windows: TimeWindow[]) =>
+  windows.map((w) => `${formatDayTime(w.from)} – ${dayOf(w.to) === dayOf(w.from) ? formatTime(w.to) : formatDayTime(w.to)}`).join(', ')
 
 export const visitCount = (r: Route, status: 'done' | 'failed' | 'skipped') =>
   r.destinations.filter((d) => !d.isDepot && d.visitStatus === status).length

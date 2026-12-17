@@ -190,7 +190,10 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	visited := id + "/stops/" + jsonNumber(last[len(last)-1].(map[string]any)["id"])
 	c.do("PATCH", visited, `{"timeWindows":[{"from":600,"to":660}]}`, 200)
 	c.do("PATCH", visited, `{"timeWindows":[{"from":660,"to":600}]}`, 409)
-	c.do("PATCH", visited, `{"timeWindows":[{"from":600,"to":1440}]}`, 400)
+	// A window may lie on a later day, up to Day 6; the week is the limit.
+	c.do("PATCH", visited, `{"timeWindows":[{"from":1500,"to":1560}]}`, 200)
+	c.do("PATCH", visited, `{"timeWindows":[{"from":600,"to":10080}]}`, 400)
+	c.do("PATCH", visited, `{"timeWindows":[{"from":600,"to":660}]}`, 200)
 	c.do("PATCH", visited, `{"visitStatus":"done"}`, 400)
 	c.do("PUT", id+"/lock", `{"locked":true}`, 200)
 	c.do("PATCH", visited, `{"timeWindows":[]}`, 409)

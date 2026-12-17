@@ -1,7 +1,7 @@
 // What may be done to a route. The UI asks here for the reason to show,
 // the store applies changes only through these functions, and the server has to repeat them.
 import { isReported } from './math'
-import { MAX_WINDOWS, type CustomField, type Destination, type Route, type RouteStatus, type TimeWindow, type VisitStatus } from './types'
+import { MAX_WINDOWS, MAX_WINDOW_DAYS, type CustomField, type Destination, type Route, type RouteStatus, type TimeWindow, type VisitStatus } from './types'
 
 export const LOCKED = 'Route is locked'
 export const REPORTED_STOP = 'Destinations with a visit status cannot be removed'
@@ -97,7 +97,7 @@ export function windowsBlocker(windows: TimeWindow[]): string | null {
   if (windows.length > MAX_WINDOWS) return 'At most two time windows'
   let end = -1
   for (const w of windows) {
-    if (w.from < 0 || w.to > 24 * 60 - 1) return 'A time window lies within one day'
+    if (w.from < 0 || w.to > MAX_WINDOW_DAYS * 24 * 60 - 1) return 'A time window lies within 7 days from the route date'
     if (w.to <= w.from) return 'A time window must end after it starts'
     if (w.from <= end) return 'Time windows must follow each other without overlapping'
     end = w.to

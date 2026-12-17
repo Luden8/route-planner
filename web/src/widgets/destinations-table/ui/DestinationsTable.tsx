@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useMemo, useRef } from 'react'
 import { STOP_TYPE_LABELS, VisitBadge, formatWindows, scheduleOf, type Route } from '@/entities/route'
-import { formatDate, formatTime, routeHref } from '@/shared/lib'
+import { formatDate, formatDayTime, routeHref } from '@/shared/lib'
 
 const ROW = 40
 const COLUMNS: [string, number][] = [['Alias', 140], ['Address', 280], ['Route Name', 250], ['#', 48], ['Date', 110], ['Arrival', 90], ['Time Windows', 160], ['Type', 90], ['Status', 90], ['Order ID', 110]]
@@ -31,7 +31,7 @@ export function DestinationsTable({ routes }: { routes: Route[] }) {
                 <a href={routeHref(route.id)} className="hover:text-brand-600 hover:underline">{route.name}</a>,
                 i,
                 formatDate(route.date),
-                <span className={scheduleOf(route).late[i] ? 'font-semibold text-red-700' : undefined}>{formatTime(scheduleOf(route).arrivals[i])}</span>,
+                <span className={scheduleOf(route).late[i] ? 'font-semibold text-red-700' : undefined}>{formatDayTime(scheduleOf(route).arrivals[i])}</span>,
                 formatWindows(stop.timeWindows),
                 STOP_TYPE_LABELS[stop.stopType],
                 <VisitBadge status={stop.visitStatus} />,

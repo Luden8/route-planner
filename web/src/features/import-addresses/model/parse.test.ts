@@ -14,6 +14,10 @@ describe('reading a file', () => {
     expect(['25:00', '13pm', 'noon', ''].map(parseTime)).toEqual([null, null, null, null])
     expect(parseWindows('10:00 AM – 11:00 AM, 1pm-3pm')).toEqual([{ from: 600, to: 660 }, { from: 780, to: 900 }])
     expect(parseWindows('10-11-12')).toBeNull()
+    // A later day: Day 1 is the day after the route date, and the end takes the day of the start.
+    expect(parseWindows('Day 1 9am-12pm')).toEqual([{ from: 1440 + 540, to: 1440 + 720 }])
+    expect(parseWindows('5pm - Day 1 8am')).toEqual([{ from: 1020, to: 1440 + 480 }])
+    expect(parseWindows('Day 7 9am-12pm')).toBeNull()
   })
 
   it('makes destinations out of the recognized columns', () => {
