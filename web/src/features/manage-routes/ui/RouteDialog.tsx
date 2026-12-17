@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BREAK_TYPES, LOCKED, MAX_BREAKS, dispatchBlocker, editBlocker, mergeBlocker, reverseBlocker, useStore, type Break, type BreakType, type RoutePatch } from '@/entities/route'
 import { EQUIPMENT } from '@/shared/config'
 import { addDays, formatDate, fromTimeInput, toTimeInput } from '@/shared/lib'
@@ -88,6 +88,21 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
   const [every, setEvery] = useState(7)
   const [times, setTimes] = useState(4)
   const [kept, setKept] = useState(first?.id ?? '')
+  /** The profile a new route starts from; empty for none. The default one is taken until a choice is made. */
+  const [profile, setProfile] = useState('')
+  const chosenProfile = useRef(false)
+  const pickProfile = (choice: string) => {
+    setProfile(choice)
+    const found = store.directory.profiles.find((p) => p.name === choice)
+    if (found) setTime(toTimeInput(found.startMinutes))
+  }
+  useEffect(() => {
+    if (kind === 'create' && !chosenProfile.current && store.directory.defaultProfile) {
+      chosenProfile.current = true
+      pickProfile(store.directory.defaultProfile)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.directory.defaultProfile])
 
   const patch: RoutePatch =
     kind === 'rename' ? { name: name.trim() }
@@ -125,7 +140,7 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
   const submit = () => {
     const { ids } = state
     if (kind === 'create') {
-      void store.create(name.trim() || 'New Route', date, fromTimeInput(time)).then((id) => id && onCreated(id))
+      void store.create(name.trim() || 'New Route', date, fromTimeInput(time), profile ? { stops: [], keepOrder: false, profile } : undefined).then((id) => id && onCreated(id))
     } else if (kind === 'dispatch') {
       store.dispatch(ids)
     } else if (kind === 'optimize') {
@@ -174,6 +189,22 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
             <input type="time" required className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
           </Field>
         </div>
+      )}
+      {kind === 'create' && store.directory.profiles.length > 0 && (
+        <Field label="Optimization Profile">
+          <select
+            aria-label="Optimization Profile"
+            className={inputClass}
+            value={profile}
+            onChange={(e) => {
+              chosenProfile.current = true
+              pickProfile(e.target.value)
+            }}
+          >
+            <option value="">No profile</option>
+            {store.directory.profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+          </select>
+        </Field>
       )}
       {kind === 'driver' && assign('User', driver, store.directory.drivers, setDriver)}
       {kind === 'vehicle' && assign('Vehicle', vehicle, store.directory.vehicles.map((v) => v.name), setVehicle)}

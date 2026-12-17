@@ -180,3 +180,44 @@ test('UC-56.8 a route can be made from a profile that is named in the request, a
   expect(await made.json()).toMatchObject({ name: 'Night Run', settings: { preTripMinutes: 10 } })
   expect((await request.post('/api/v1/routes', { data: { name: 'Run', date: '2026-12-20', startMinutes: 480, profile: 'Nobody' } })).status()).toBe(404)
 })
+
+const planNew = async (page: Page) => {
+  await openList(page)
+  await page.getByRole('button', { name: 'Plan New Route' }).click()
+  return dialog(page, 'Plan New Route')
+}
+
+test('UC-56.9 Plan New Route offers the default profile, takes its time and settings, and puts its prefix before the name', async ({ page, request }) => {
+  const early = `${newTag()}early`
+  await profile(request, early, { roundTrip: false, preTripMinutes: 20 }, 6 * 60 + 30, 'AM')
+  const form = await planNew(page)
+  await expect(form.getByLabel('Optimization Profile')).toHaveValue(early)
+  await expect(form.getByLabel('Start Time')).toHaveValue('06:30')
+  const name = `${newTag()}new`
+  await form.getByLabel('Route Name').fill(name)
+  await form.getByRole('button', { name: 'Create' }).click()
+  await expect.poll(async () => (await allRoutes(request)).some((r) => r.name === `AM ${name}`)).toBe(true)
+  const made = (await allRoutes(request)).find((r) => r.name === `AM ${name}`)!
+  expect(made).toMatchObject({ startMinutes: 6 * 60 + 30, settings: { roundTrip: false, preTripMinutes: 20 } })
+  expect(made.destinations).toHaveLength(1)
+})
+
+test('UC-56.10 Plan New Route can take another profile, or none', async ({ page, request }) => {
+  const [early, late] = [`${newTag()}early`, `${newTag()}late`]
+  await profile(request, early, {}, 7 * 60)
+  await profile(request, late, { roundTrip: false }, 18 * 60)
+  let form = await planNew(page)
+  await form.getByLabel('Optimization Profile').selectOption(late)
+  await expect(form.getByLabel('Start Time')).toHaveValue('18:00')
+  const name = `${newTag()}late`
+  await form.getByLabel('Route Name').fill(name)
+  await form.getByRole('button', { name: 'Create' }).click()
+  await expect.poll(async () => (await allRoutes(request)).find((r) => r.name === name)?.settings.roundTrip).toBe(false)
+
+  form = await planNew(page)
+  await form.getByLabel('Optimization Profile').selectOption('')
+  const plain = `${newTag()}plain`
+  await form.getByLabel('Route Name').fill(plain)
+  await form.getByRole('button', { name: 'Create' }).click()
+  await expect.poll(async () => (await allRoutes(request)).find((r) => r.name === plain)?.settings.roundTrip).toBe(true)
+})
