@@ -494,3 +494,43 @@ test('UC-14.13 a reported destination keeps its point under a new address', asyn
   await expect(await typeAddress(page, '80 Known St')).toContainText('A reported destination keeps its point.')
   await expect.poll(stop(request, route.id)).toMatchObject({ address: '80 Known St', lat, lng })
 })
+
+const ids = async (request: Parameters<typeof makeRoute>[0], id: string) => (await getRoute(request, id)).destinations.map((d) => d.id)
+
+test('UC-12.11 reverse entire route makes the last stop the start and the start the last stop', async ({ page, request }) => {
+  const route = await makeRoute(request)
+  await backdoor(request, route).settings({ roundTrip: false })
+  const before = await ids(request, route.id)
+  await openEditor(page, route)
+  await choose(page, 'Route', 'Reverse Entire Route')
+  await expect.poll(() => ids(request, route.id)).toEqual([...before].reverse())
+  const after = await getRoute(request, route.id)
+  expect(after.destinations.map((d) => d.isDepot)).toEqual([true, false, false, false, false])
+  expect(await listed(page)).toEqual(['Start', 'Stop C', 'Stop B', 'Stop A', 'Stop D'])
+})
+
+test('UC-12.12 a round trip turns only its stops', async ({ page, request }) => {
+  const route = await makeRoute(request)
+  const before = await ids(request, route.id)
+  await openEditor(page, route)
+  await choose(page, 'Route', 'Reverse Entire Route')
+  await expect.poll(() => ids(request, route.id)).toEqual([before[0], ...before.slice(1).reverse()])
+})
+
+test('UC-12.13 reverse entire route is off when the last stop is locked or a stop was reported', async ({ page, request }) => {
+  const route = await makeRoute(request)
+  const api = backdoor(request, route)
+  await api.settings({ roundTrip: false, lockLast: true })
+  await openEditor(page, route)
+  await page.getByRole('button', { name: 'Route', exact: true }).click()
+  const item = page.getByRole('button', { name: 'Reverse Entire Route' })
+  await expect(item).toBeDisabled()
+  await expect(item).toHaveAttribute('title', 'The last destination is locked: unlock it to turn the whole route around')
+  await page.keyboard.press('Escape')
+  await api.settings({ lockLast: false })
+  await api.visit('Stop A', 'done')
+  await page.reload()
+  await page.getByRole('button', { name: 'Route', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Reverse Entire Route' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Reverse Entire Route' })).toHaveAttribute('title', 'Some destinations already have a visit status')
+})

@@ -151,3 +151,46 @@ func TestServiceOverride(t *testing.T) {
 		t.Errorf("four stops at ten minutes, got %v", got)
 	}
 }
+
+func TestReverseEntireRoute(t *testing.T) {
+	// One way: the last stop becomes the start, the old start the last stop.
+	r := route()
+	r.Settings.RoundTrip = false
+	r.Destinations[0].Alias = "Start"
+	r.Destinations[4].ServiceSeconds = 300
+	if err := r.ReverseEntire(); err != nil || !slices.Equal(order(r), []int64{5, 4, 3, 2, 1}) {
+		t.Fatalf("reverse entire: %v %v", err, order(r))
+	}
+	if !r.Destinations[0].IsDepot || r.Destinations[4].IsDepot {
+		t.Error("exactly the new start is the depot")
+	}
+	if r.Destinations[0].ServiceSeconds != 0 || r.Destinations[0].Alias != "Start" {
+		t.Error("the start serves nobody and keeps the generic name")
+	}
+	if err := r.ReverseEntire(); err != nil || !slices.Equal(order(r), []int64{1, 2, 3, 4, 5}) || !r.Destinations[0].IsDepot {
+		t.Errorf("turning twice gives the route back: %v %v", err, order(r))
+	}
+
+	// A round trip ends where it starts: only the stops turn.
+	round := route()
+	if err := round.ReverseEntire(); err != nil || !slices.Equal(order(round), []int64{1, 5, 4, 3, 2}) {
+		t.Errorf("round trip: %v %v", err, order(round))
+	}
+
+	// Refusals leave the route as it was.
+	for what, change := range map[string]func(*Route){
+		"locked last stop": func(r *Route) { r.Settings.LockLast = true },
+		"time window on the last stop": func(r *Route) {
+			r.Destinations[4].TimeWindows = []TimeWindow{{From: 600, To: 700}}
+		},
+		"a visit": func(r *Route) { r.Destinations[2].VisitStatus = Done },
+		"locked":  func(r *Route) { r.Locked = true },
+	} {
+		r := route()
+		r.Settings.RoundTrip = false
+		change(&r)
+		if err := r.ReverseEntire(); err == nil || !slices.Equal(order(r), []int64{1, 2, 3, 4, 5}) {
+			t.Errorf("%s: %v %v", what, err, order(r))
+		}
+	}
+}

@@ -112,6 +112,15 @@ export function reverseBlocker(route: Route): string | null {
   return route.destinations.some(isReported) ? HAS_VISITS : null
 }
 
+/** Why the whole route, the start with it, cannot be turned around. A round trip only turns its stops. */
+export function reverseEntireBlocker(route: Route): string | null {
+  const blocked = reverseBlocker(route)
+  if (blocked || route.settings.roundTrip) return blocked
+  if (route.settings.lockLast) return 'The last destination is locked: unlock it to turn the whole route around'
+  const last = route.destinations.at(-1)
+  return last && last.timeWindows.length > 0 ? 'A destination with time windows cannot be the start' : null
+}
+
 /** Whether this stop may become the start. */
 export function makeStartBlocker(route: Route, stop: Destination): string | null {
   if (stop.isDepot) return 'Already the start'

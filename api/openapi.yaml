@@ -173,6 +173,14 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/reverse-entire:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: reverseEntireRoute
+      description: Turns the whole route around, the start with it; a round trip only has its stops turned.
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/stops/{stopId}/move:
     parameters: [{ $ref: '#/components/parameters/RouteId' }, { $ref: '#/components/parameters/StopId' }]
     post:

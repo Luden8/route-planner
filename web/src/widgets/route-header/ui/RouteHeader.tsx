@@ -1,6 +1,6 @@
 import { ArrowLeft, Building2, CalendarDays, CheckCircle2, FileText, Lock, Truck, User } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { LOCKED, dispatchBlocker, reverseBlocker, useStore, type Route, type RoutePatch } from '@/entities/route'
+import { LOCKED, dispatchBlocker, reverseBlocker, reverseEntireBlocker, useStore, type Route, type RoutePatch } from '@/entities/route'
 import { StatusMenu } from '@/features/change-route-status'
 import { DeleteRouteDialog, exportRoute, type DialogState } from '@/features/manage-routes'
 import { TIME_ZONE } from '@/shared/config'
@@ -29,6 +29,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
   const lock = { disabled: locked, hint: locked ? LOCKED : undefined }
   const blocker = dispatchBlocker(route)
   const reversal = reverseBlocker(route)
+  const entireReversal = reverseEntireBlocker(route)
   const dispatchAction = route.dispatchedAt
     ? { label: 'Cancel Dispatch', onSelect: () => store.cancelDispatch(route.id) }
     : { label: 'Dispatch', onSelect: () => store.dispatch([route.id]), disabled: !!blocker, hint: blocker ?? undefined }
@@ -111,6 +112,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
             <Menu caret={false} label="Route" items={[
               { label: 'Re-Optimize', onSelect: onOptimize, ...lock },
               { label: 'Reverse Route', onSelect: onReverse, disabled: !!reversal, hint: reversal ?? undefined },
+              { label: 'Reverse Entire Route', onSelect: () => store.reverseEntire(route.id), disabled: !!entireReversal, hint: entireReversal ?? undefined },
               { label: 'Refresh Directions', onSelect: () => store.refreshRoads([route.id]), ...lock },
             ]} />
             <Menu caret={false} label="Operations" items={[dispatchAction, { label: 'Dynamic Insert', onSelect: onDynamicInsert }]} />

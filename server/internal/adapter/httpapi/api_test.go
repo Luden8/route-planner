@@ -151,6 +151,10 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	}
 	c.do("POST", stopPath+"/start", "", 200)
 	c.do("POST", stopPath+"/start", "", 409)
+	// Twice over, the whole route is as it was.
+	c.do("POST", id+"/reverse-entire", "", 200)
+	c.do("POST", id+"/reverse-entire", "", 200)
+	c.do("POST", "/routes/missing/reverse-entire", "", 404)
 	spare := jsonNumber(copiedStop["destinations"].([]any)[2].(map[string]any)["id"])
 	other := c.do("POST", "/routes", `{"name":"Other","date":"2026-12-08","startMinutes":540}`, 201)["id"].(string)
 	c.do("POST", id+"/stops/"+spare+"/move", `{"routeId":"`+other+`"}`, 200)

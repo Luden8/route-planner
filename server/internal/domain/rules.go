@@ -414,6 +414,26 @@ func (r *Route) Reverse() error {
 	return nil
 }
 
+// ReverseEntire turns the whole route around, the start with it: the last stop becomes the start
+// and the old start the last stop. A round trip ends where it starts, so it is the usual Reverse.
+func (r *Route) ReverseEntire() error {
+	if r.Settings.RoundTrip || len(r.Destinations) < 2 {
+		return r.Reverse()
+	}
+	if r.Locked {
+		return ErrLocked
+	}
+	if r.Settings.LockLast {
+		return RuleError("The last destination is locked: unlock it to turn the whole route around")
+	}
+	last := r.Destinations[len(r.Destinations)-1]
+	if err := r.MakeStart(last.ID); err != nil {
+		return err
+	}
+	slices.Reverse(r.Destinations[1:])
+	return nil
+}
+
 // DuplicateStop puts a copy with all the data but the visit next to the original, without
 // moving fixed stops.
 func (r *Route) DuplicateStop(id, newID int64) error {

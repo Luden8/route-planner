@@ -305,6 +305,11 @@ func (h handler) MakeStart(w http.ResponseWriter, r *http.Request, id RouteId, s
 	respond(w, http.StatusOK, route, err)
 }
 
+func (h handler) ReverseEntireRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
+	route, err := h.routes.ReverseEntire(r.Context(), id)
+	respond(w, http.StatusOK, route, err)
+}
+
 func (h handler) MoveStop(w http.ResponseWriter, r *http.Request, id RouteId, stopID StopId) {
 	body, ok := decode[MoveStopJSONBody](w, r)
 	if !ok {

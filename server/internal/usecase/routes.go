@@ -362,6 +362,10 @@ func (u *Routes) MakeStart(ctx context.Context, id string, stopID int64) (domain
 	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.MakeStart(stopID) })
 }
 
+func (u *Routes) ReverseEntire(ctx context.Context, id string) (domain.Route, error) {
+	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.ReverseEntire() })
+}
+
 func (u *Routes) SetVisitStatus(ctx context.Context, id string, stopID int64, report domain.Report) (domain.Route, error) {
 	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { return r.SetVisitStatus(stopID, report) })
 }

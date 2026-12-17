@@ -45,6 +45,7 @@ interface Store {
   reverseMany: (ids: string[]) => void
   duplicateStop: (id: string, stopId: number) => void
   makeStart: (id: string, stopId: number) => void
+  reverseEntire: (id: string) => void
   /** `after` puts the stop right after that destination of the other route. */
   moveStopToRoute: (id: string, stopId: number, routeId: string, after?: number) => void
   /** Resolves to the id of the new stop. */
@@ -179,6 +180,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       optimizeMany: (ids: string[]) => void send(() => api.bulk('optimize', ids), (result) => merge(result.routes)),
       reverseMany: (ids: string[]) => void send(() => api.bulk('reverse', ids), (result) => replace(result.routes)),
       duplicateStop: (id: string, stopId: number) => void send(() => api.duplicateStop(id, stopId), (r) => replace([r])),
+      reverseEntire: (id: string) => void send(() => api.reverseEntire(id), (r) => replace([r])),
       makeStart: (id: string, stopId: number) => void send(() => api.makeStart(id, stopId), (r) => replace([r])),
       moveStopToRoute: (id: string, stopId: number, routeId: string, after?: number) => void send(() => api.moveStop(id, stopId, routeId, after), replace),
       setDepot: (depot: Depot) => void send(() => api.setDepot(depot), setDirectory),

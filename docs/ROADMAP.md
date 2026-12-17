@@ -32,7 +32,7 @@
 - Балансировка по числу остановок (route-balancing-with-route-stops-distribution): у нас есть «Поровну», сверить.
 - ? Объезд платных дорог и магистралей (avoid-highways-and-toll-roads), замедления из-за погоды (weather-slowdown): в настройках маршрута есть замедления.
 - Точная настройка весов расстояния, времени в пути и ожидания (advanced-optimization-fine-tuning).
-- Reverse Entire Route (UC-44).
+- ~~Reverse Entire Route~~ сделан 17.12.2026 (UC-12.11–12.13).
 
 ### 2. Стратегические маршруты и повторы
 - Раздел Optimizations и Unlink Routes from Optimization (UC-42, optimizations-guide).

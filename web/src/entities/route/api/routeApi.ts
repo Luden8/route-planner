@@ -112,6 +112,7 @@ export const api = {
   orderStops: (id: string, stopIds: number[]) => request<Route>('PUT', `${at(id)}/stops/order`, { stopIds }),
   removeStops: (id: string, stopIds: number[]) => request<Route>('POST', `${at(id)}/stops/remove`, { stopIds }),
   duplicateStop: (id: string, stopId: number) => request<Route>('POST', `${at(id)}/stops/${stopId}/duplicate`),
+  reverseEntire: (id: string) => request<Route>('POST', `${at(id)}/reverse-entire`),
   makeStart: (id: string, stopId: number) => request<Route>('POST', `${at(id)}/stops/${stopId}/start`),
   setVisitStatus: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) => request<Route>('PUT', `${at(id)}/stops/${stopId}/visit`, { status, ...times }),
   events: (id: string) => request<RouteEvent[]>('GET', `${at(id)}/events`),
