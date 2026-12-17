@@ -220,12 +220,13 @@ function useEscape(onClose: () => void) {
   }, [onClose])
 }
 
-export function Modal({ title, onClose, onSubmit, submitLabel = 'Save', submitDisabled, children }: {
+export function Modal({ title, onClose, onSubmit, submitLabel = 'Save', submitDisabled, wide, children }: {
   title: string
   onClose: () => void
   onSubmit: () => void
   submitLabel?: string
   submitDisabled?: boolean
+  wide?: boolean
   children: ReactNode
 }) {
   useEscape(onClose)
@@ -238,7 +239,7 @@ export function Modal({ title, onClose, onSubmit, submitLabel = 'Save', submitDi
           e.preventDefault()
           onSubmit()
         }}
-        className="w-full max-w-md rounded-lg bg-white shadow-2xl"
+        className={cx('max-h-[92vh] w-full overflow-auto rounded-lg bg-white shadow-2xl', wide ? 'max-w-3xl' : 'max-w-md')}
       >
         <header className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
           <h2 className="text-lg font-semibold">{title}</h2>

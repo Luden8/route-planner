@@ -63,20 +63,31 @@ func New() *Repository {
 func clone(r domain.Route) domain.Route {
 	r.Destinations = slices.Clone(r.Destinations)
 	r.Roads = slices.Clone(r.Roads)
+	if r.Recurrence != nil {
+		again := *r.Recurrence
+		again.Rules, again.Exceptions, again.Generated = slices.Clone(again.Rules), slices.Clone(again.Exceptions), slices.Clone(again.Generated)
+		r.Recurrence = &again
+	}
 	return r
 }
 
-func (m *Repository) List(context.Context) ([]domain.Route, error) {
+func (m *Repository) List(context.Context) ([]domain.Route, error) { return m.routes(false), nil }
+
+func (m *Repository) Templates(context.Context) ([]domain.Route, error) { return m.routes(true), nil }
+
+func (m *Repository) routes(templates bool) []domain.Route {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	list := []domain.Route{}
 	for _, r := range m.state.routes {
-		list = append(list, clone(r))
+		if (r.Recurrence != nil) == templates {
+			list = append(list, clone(r))
+		}
 	}
 	slices.SortFunc(list, func(a, b domain.Route) int {
 		return cmp.Or(cmp.Compare(b.CreatedAt, a.CreatedAt), cmp.Compare(b.ID, a.ID))
 	})
-	return list, nil
+	return list
 }
 
 func (s *state) get(id string) (domain.Route, error) {

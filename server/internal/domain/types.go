@@ -142,6 +142,9 @@ type Route struct {
 	Share string
 	// Events are what happened to the route, oldest first.
 	Events []Event
+	// Recurrence is set on a route template, which is never driven; TemplateID names the template a route came from.
+	Recurrence *Recurrence
+	TemplateID string
 }
 
 // Leg is the road from one destination to another.

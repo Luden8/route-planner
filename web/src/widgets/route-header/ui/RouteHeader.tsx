@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, CalendarDays, CheckCircle2, FileText, Lock, Truck, User } from 'lucide-react'
+import { ArrowLeft, Building2, CalendarClock, CalendarDays, CheckCircle2, FileText, Lock, Truck, User } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { LOCKED, dispatchBlocker, reverseBlocker, reverseEntireBlocker, useStore, type Route, type RoutePatch } from '@/entities/route'
 import { StatusMenu } from '@/features/change-route-status'
@@ -83,6 +83,7 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
               { label: 'Export CSV', onSelect: () => exportRoute(route) },
               { label: 'View Manifest', onSelect: () => openManifest([route.id]) },
               { label: 'Share', onSelect: ask('share') },
+              { label: 'Create Route Template', onSelect: ask('template'), disabled: !!route.recurrence, hint: route.recurrence ? 'This is a template already' : undefined },
             ]} />
             <Menu caret={false} label="Edit" items={[
               { label: 'Open Route Settings', onSelect: onOpenSettings },
@@ -150,6 +151,14 @@ export function RouteHeader({ route, listShown, infoShown, onToggleList, onToggl
           )}
         </div>
       </header>
+
+      {route.recurrence && (
+        <div role="status" className="flex items-center gap-2 border-b border-sky-200 bg-sky-50 px-4 py-1.5 text-sky-800">
+          <CalendarClock className="size-4" />
+          Route template: it is never driven, and makes routes on the days of its schedule.
+          <a href="#/templates" className="underline">Open Route Templates</a>
+        </div>
+      )}
 
       {locked && (
         <div role="status" className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-amber-800">

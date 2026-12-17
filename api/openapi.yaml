@@ -181,6 +181,47 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
+  /routes/{routeId}/template:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: createTemplate
+      description: Keeps a copy of the route as a route template, which makes routes on the days its recurrence says. The name is unique among templates.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [name], properties: { name: { $ref: '#/components/schemas/Name' } } } } } }
+      responses:
+        '201': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /templates:
+    get:
+      operationId: listTemplates
+      description: The route templates, newest first. They are not in the list of routes.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Route' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /templates/{routeId}:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    delete:
+      operationId: removeTemplate
+      description: The routes it made stay.
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Error' }
+  /templates/{routeId}/recurrence:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    put:
+      operationId: setRecurrence
+      description: Replaces the rules, exceptions and advance of a template.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RecurrenceInput' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Route' }
+        default: { $ref: '#/components/responses/Error' }
+  /templates/{routeId}/routes:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: makeFromTemplate
+      description: Makes now the routes that the recurrence has due, those within the advance that have none yet; the server also does it by itself.
+      responses:
+        '201': { description: The routes made, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Route' } } } } }
+        default: { $ref: '#/components/responses/Error' }
   /routes/{routeId}/reverse-entire:
     parameters: [{ $ref: '#/components/parameters/RouteId' }]
     post:
@@ -1059,6 +1100,44 @@ components:
         settings: { $ref: '#/components/schemas/Settings' }
         destinations: { type: array, description: The first item is the start depot., items: { $ref: '#/components/schemas/Destination' } }
         roads: { type: array, description: The legs of the route known to the router; the others are estimated., items: { $ref: '#/components/schemas/Leg' } }
+        recurrence: { $ref: '#/components/schemas/Recurrence' }
+        templateId: { type: string, description: The template a route was made from. }
+    RecurrenceRule:
+      type: object
+      additionalProperties: false
+      required: [from, to, forever, frequency, every, active]
+      properties:
+        from: { $ref: '#/components/schemas/Date' }
+        to: { type: string, description: 'The last day, YYYY-MM-DD; empty when it repeats for ever.' }
+        forever: { type: boolean }
+        frequency: { type: string, enum: [daily, weekly, monthly, annually] }
+        every: { type: integer, minimum: 1, maximum: 365 }
+        active: { type: boolean }
+    RecurrenceException:
+      type: object
+      additionalProperties: false
+      required: [date, active]
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        active: { type: boolean }
+    RecurrenceInput:
+      type: object
+      additionalProperties: false
+      required: [rules, exceptions, advanceDays]
+      properties:
+        rules: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/RecurrenceRule' } }
+        exceptions: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/RecurrenceException' } }
+        advanceDays: { type: integer, minimum: 0, maximum: 90, description: How many days ahead of today the routes are made. }
+    Recurrence:
+      type: object
+      required: [rules, exceptions, advanceDays, generated, upcoming, summary]
+      properties:
+        rules: { type: array, items: { $ref: '#/components/schemas/RecurrenceRule' } }
+        exceptions: { type: array, items: { $ref: '#/components/schemas/RecurrenceException' } }
+        advanceDays: { type: integer }
+        generated: { type: array, items: { type: string }, description: The days that already have a route. }
+        upcoming: { type: array, items: { type: string }, description: The days of the next 60 on which the recurrence makes a route. }
+        summary: { type: string, description: 'The rules in a few words, like "every 2 weeks".' }
     Leg:
       type: object
       required: [from, to, km, min]

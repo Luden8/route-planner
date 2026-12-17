@@ -63,7 +63,15 @@ func Open(ctx context.Context, url string) (*Repository, error) {
 func (p *Repository) Close() { p.pool.Close() }
 
 func (p *Repository) List(ctx context.Context) ([]domain.Route, error) {
-	rows, err := p.pool.Query(ctx, `SELECT doc FROM routes ORDER BY doc->>'createdAt' DESC, id DESC`)
+	return p.routes(ctx, `WHERE doc->'recurrence' IS NULL`)
+}
+
+func (p *Repository) Templates(ctx context.Context) ([]domain.Route, error) {
+	return p.routes(ctx, `WHERE doc->'recurrence' IS NOT NULL`)
+}
+
+func (p *Repository) routes(ctx context.Context, where string) ([]domain.Route, error) {
+	rows, err := p.pool.Query(ctx, `SELECT doc FROM routes `+where+` ORDER BY doc->>'createdAt' DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}

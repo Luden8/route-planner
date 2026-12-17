@@ -200,6 +200,51 @@ type routeDoc struct {
 	Breaks       []breakDoc       `json:"breaks,omitempty"`
 	Share        string           `json:"share,omitempty"`
 	Events       []eventDoc       `json:"events,omitempty"`
+	Recurrence   *recurrenceDoc   `json:"recurrence,omitempty"`
+	TemplateID   string           `json:"templateId,omitempty"`
+}
+
+type recurrenceRuleDoc struct {
+	From      string `json:"from"`
+	To        string `json:"to,omitempty"`
+	Forever   bool   `json:"forever,omitempty"`
+	Frequency string `json:"frequency"`
+	Every     int    `json:"every"`
+	Active    bool   `json:"active"`
+}
+
+type exceptionDoc struct {
+	Date   string `json:"date"`
+	Active bool   `json:"active"`
+}
+
+type recurrenceDoc struct {
+	Rules       []recurrenceRuleDoc `json:"rules"`
+	Exceptions  []exceptionDoc      `json:"exceptions"`
+	AdvanceDays int                 `json:"advanceDays"`
+	Generated   []string            `json:"generated,omitempty"`
+}
+
+func recurrenceToDoc(r *domain.Recurrence) *recurrenceDoc {
+	if r == nil {
+		return nil
+	}
+	return &recurrenceDoc{
+		Rules:       each(r.Rules, func(v domain.RecurrenceRule) recurrenceRuleDoc { return recurrenceRuleDoc(v) }),
+		Exceptions:  each(r.Exceptions, func(v domain.Exception) exceptionDoc { return exceptionDoc(v) }),
+		AdvanceDays: r.AdvanceDays, Generated: r.Generated,
+	}
+}
+
+func (r *recurrenceDoc) toDomain() *domain.Recurrence {
+	if r == nil {
+		return nil
+	}
+	return &domain.Recurrence{
+		Rules:       each(r.Rules, func(v recurrenceRuleDoc) domain.RecurrenceRule { return domain.RecurrenceRule(v) }),
+		Exceptions:  each(r.Exceptions, func(v exceptionDoc) domain.Exception { return domain.Exception(v) }),
+		AdvanceDays: r.AdvanceDays, Generated: r.Generated,
+	}
 }
 
 type legDoc struct {
@@ -224,6 +269,7 @@ func toDoc(r domain.Route) routeDoc {
 	}
 	return routeDoc{
 		Customer: r.Customer, Crew: r.Crew, Equipment: r.Equipment, Share: r.Share, Events: events,
+		Recurrence: recurrenceToDoc(r.Recurrence), TemplateID: r.TemplateID,
 		Custom: each(r.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
 		Breaks: each(r.Breaks, func(b domain.Break) breakDoc {
 			return breakDoc{Type: b.Type, After: b.After, Minutes: b.Minutes, Repeats: b.Repeats}
@@ -255,6 +301,7 @@ func (r routeDoc) toDomain() domain.Route {
 	}
 	return domain.Route{
 		Customer: r.Customer, Crew: r.Crew, Equipment: equipment, Share: r.Share, Events: events,
+		Recurrence: r.Recurrence.toDomain(), TemplateID: r.TemplateID,
 		Custom: each(r.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }),
 		Breaks: each(r.Breaks, func(b breakDoc) domain.Break {
 			if b.Type == "" {

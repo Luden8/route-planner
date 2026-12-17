@@ -224,6 +224,48 @@ func (h handler) DuplicateRoute(w http.ResponseWriter, r *http.Request, id Route
 	respond(w, http.StatusCreated, route, err)
 }
 
+func (h handler) CreateTemplate(w http.ResponseWriter, r *http.Request, id RouteId) {
+	body, ok := decode[CreateTemplateJSONBody](w, r)
+	if !ok {
+		return
+	}
+	route, err := h.routes.CreateTemplate(r.Context(), id, body.Name)
+	respond(w, http.StatusCreated, route, err)
+}
+
+func (h handler) ListTemplates(w http.ResponseWriter, r *http.Request) {
+	list, err := h.routes.Templates(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, routesOut(list))
+}
+
+func (h handler) RemoveTemplate(w http.ResponseWriter, r *http.Request, id RouteId) {
+	if err := h.routes.RemoveTemplate(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h handler) SetRecurrence(w http.ResponseWriter, r *http.Request, id RouteId) {
+	if body, ok := decode[RecurrenceInput](w, r); ok {
+		route, err := h.routes.SetRecurrence(r.Context(), id, recurrenceIn(body))
+		respond(w, http.StatusOK, route, err)
+	}
+}
+
+func (h handler) MakeFromTemplate(w http.ResponseWriter, r *http.Request, id RouteId) {
+	made, err := h.routes.MakeFromTemplate(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, routesOut(made))
+}
+
 func (h handler) DispatchRoute(w http.ResponseWriter, r *http.Request, id RouteId) {
 	route, err := h.routes.Dispatch(r.Context(), id)
 	respond(w, http.StatusOK, route, err)

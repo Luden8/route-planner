@@ -102,6 +102,22 @@ func run() error {
 		}
 	}()
 
+	// Route templates make their routes on the days they are due: now, and then every ten minutes.
+	go func() {
+		for {
+			if made, err := routes.MakeScheduled(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("routes from templates", "error", err)
+			} else if made > 0 {
+				slog.Info("made routes from templates", "routes", made)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(10 * time.Minute):
+			}
+		}
+	}()
+
 	accounts := usecase.NewAccounts(repo, routes.Directory, time.Now)
 	if err := firstAccount(ctx, accounts); err != nil {
 		return err

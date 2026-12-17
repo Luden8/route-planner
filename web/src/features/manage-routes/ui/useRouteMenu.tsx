@@ -1,4 +1,4 @@
-import { Ban, Building2, CheckCircle2, Clock, Coffee, Contact, Copy, Download, FileText, Map as MapIcon, MapPinPlus, Pencil, Printer, Repeat, Share2, SquareArrowOutUpRight, Trash2, Truck, User } from 'lucide-react'
+import { Ban, Building2, CalendarClock, CheckCircle2, Clock, Coffee, Contact, Copy, Download, FileText, Map as MapIcon, MapPinPlus, Pencil, Printer, Repeat, Share2, SquareArrowOutUpRight, Trash2, Truck, User } from 'lucide-react'
 import { LOCKED, STOP_TYPE_LABELS, VISIT_LABELS, dispatchBlocker, formatWindows, scheduleOf, useStore, type Route } from '@/entities/route'
 import { downloadCsv, formatTime, openManifest, openRoute } from '@/shared/lib'
 import type { MenuEntry } from '@/shared/ui'
@@ -38,6 +38,7 @@ export function useRouteMenu(onDialog: (dialog: DialogState) => void, onShowOnMa
       'separator',
       { label: 'Duplicate', icon: <Copy className="size-4" />, onSelect: () => store.duplicate([r.id]) },
       { label: 'Create Recurring Schedule', icon: <Repeat className="size-4" />, onSelect: dialog('repeat') },
+      { label: 'Create Route Template', icon: <CalendarClock className="size-4" />, onSelect: dialog('template') },
       { label: 'Export CSV', icon: <Download className="size-4" />, onSelect: () => exportRoute(r) },
       ...(onShowOnMap ? [{ label: 'View on Map', icon: <MapIcon className="size-4" />, onSelect: () => onShowOnMap(r.id) }] : []),
       { label: 'View Manifest', icon: <Printer className="size-4" />, onSelect: () => openManifest([r.id]) },

@@ -17,6 +17,8 @@ import (
 type Repository interface {
 	// List returns all routes, newest first.
 	List(ctx context.Context) ([]domain.Route, error)
+	// Templates returns the route templates, newest first; List leaves them out.
+	Templates(ctx context.Context) ([]domain.Route, error)
 	// Get returns domain.ErrNoRoute for an unknown id.
 	Get(ctx context.Context, id string) (domain.Route, error)
 	// Shared returns the route with that public link, or domain.ErrNoRoute.
@@ -235,7 +237,13 @@ func (u *Routes) SetLock(ctx context.Context, id string, locked bool) (domain.Ro
 }
 
 func (u *Routes) SetStatus(ctx context.Context, id, status string) (domain.Route, error) {
-	return u.change(ctx, id, func(_ Tx, r *domain.Route) error { r.SetStatus(status); return nil })
+	return u.change(ctx, id, func(_ Tx, r *domain.Route) error {
+		if r.Recurrence != nil {
+			return domain.RuleError("A route template is not driven")
+		}
+		r.SetStatus(status)
+		return nil
+	})
 }
 
 // Optimize reorders a route. The stops it has to leave out, being in its avoidance zones, go to a

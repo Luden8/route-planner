@@ -4,11 +4,15 @@ import { Button } from '@/shared/ui'
 import { api, type ImportStop, type NewStop, type Plan, type PlanRequest, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
 import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
-import type { Depot, Directory, DirectoryKind, Profile, Route, RouteStatus, ServiceRule, Vehicle, VisitStatus } from './types'
+import type { RecurrenceInput, Depot, Directory, DirectoryKind, Profile, Route, RouteStatus, ServiceRule, Vehicle, VisitStatus } from './types'
 
 interface Store {
   today: string
+  /** The routes; route templates are kept apart. */
   routes: Route[]
+  templates: Route[]
+  /** A route or a template. */
+  find: (id: string) => Route | undefined
   directory: Directory
   setDepot: (depot: Depot) => void
   clearDepot: () => void
@@ -63,6 +67,12 @@ interface Store {
   /** Asks the road server about the routes again. */
   refreshRoads: (ids: string[]) => void
   repeat: (id: string, everyDays: number, times: number) => void
+  /** Keeps a copy of the route as a template. Resolves to its id, or null if it was refused. */
+  createTemplate: (id: string, name: string) => Promise<string | null>
+  removeTemplate: (id: string) => void
+  setRecurrence: (id: string, input: RecurrenceInput) => void
+  /** Makes the routes that the template has due now; resolves to how many. */
+  makeFromTemplate: (id: string) => Promise<number | null>
   share: (id: string) => void
   unshare: (id: string) => void
   addNote: (id: string, stopId: number, text: string) => void
@@ -89,9 +99,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(
     () =>
-      Promise.all([api.list(), api.directory()]).then(
-        ([list, lists]) => {
-          set(() => list)
+      Promise.all([api.list(), api.templates(), api.directory()]).then(
+        ([list, templates, lists]) => {
+          set(() => [...list, ...templates])
           setDirectory(lists)
         },
         (e: Error) => setError(e.message),
@@ -232,6 +242,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         one(id, (r) => applyVisitStatus(r, stopId, status, times), () => api.setVisitStatus(id, stopId, status, times)),
       merge: (ids: string[]) => void send(() => api.bulk('merge', ids), (result) => set((all) => [...result.routes, ...all])),
       refreshRoads: (ids: string[]) => void send(() => api.bulk('refresh', ids), (result) => replace(result.routes)),
+      createTemplate: async (id: string, name: string) => {
+        const made = await send(() => api.createTemplate(id, name), (r) => set((all) => [...all, r]))
+        return made?.id ?? null
+      },
+      removeTemplate: (id: string) => {
+        set((all) => all.filter((r) => r.id !== id))
+        void send(() => api.removeTemplate(id))
+      },
+      setRecurrence: (id: string, input: RecurrenceInput) => void send(() => api.setRecurrence(id, input), (r) => replace([r])),
+      makeFromTemplate: async (id: string) => {
+        const made = await send(() => api.makeFromTemplate(id), (list) => set((all) => [...list, ...all]))
+        // The template notes which days it has made.
+        if (made) void send(() => api.get(id), (r) => replace([r]))
+        return made?.length ?? null
+      },
       repeat: (id: string, everyDays: number, times: number) =>
         void send(() => api.repeat(id, everyDays, times), (copies) => set((all) => [...copies, ...all])),
       share: (id: string) => void send(() => api.share(id), (r) => replace([r])),
@@ -247,6 +272,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
     }
   }, [today, set, load])
+
+  const plain = routes?.filter((r) => !r.recurrence) ?? []
+  const templates = routes?.filter((r) => r.recurrence) ?? []
+  const find = (id: string) => routes?.find((r) => r.id === id)
 
   if (!routes || !directory) {
     return (
@@ -264,7 +293,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <StoreContext.Provider value={{ today, routes, directory, ...actions }}>
+    <StoreContext.Provider value={{ today, routes: plain, templates, find, directory, ...actions }}>
       {children}
       {error && (
         <div role="alert" className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-md bg-red-700 px-4 py-2 text-sm text-white shadow-lg">

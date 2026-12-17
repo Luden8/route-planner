@@ -693,6 +693,67 @@ func avoidanceZones(t *testing.T, c client) {
 	}
 	c.do("POST", "/routes/bulk", `{"action":"remove","ids":["`+route["id"].(string)+`","`+answer[1]["id"].(string)+`"]}`, 200)
 	c.do("POST", "/territories/remove", `{"ids":[`+jsonNumber(zone["id"])+`,`+jsonNumber(c.doList("GET", "/territories", "", 200)[1]["id"])+`]}`, 204)
+
+	templates(t, c)
+}
+
+// templates: a template keeps out of the routes, makes a route for each due day once, and is never driven.
+func templates(t *testing.T, c client) {
+	source := c.do("POST", "/routes", `{"name":"Source","date":"2026-12-07","startMinutes":540}`, 201)
+	from := "/routes/" + source["id"].(string)
+	c.do("POST", from+"/stops", `{"alias":"A","address":"B","lat":29.8,"lng":-95.4}`, 201)
+	made := c.do("POST", from+"/template", `{"name":"Weekday run"}`, 201)
+	tpl := "/templates/" + made["id"].(string)
+	if made["recurrence"] == nil || made["recurrence"].(map[string]any)["advanceDays"] != float64(7) || len(made["destinations"].([]any)) != 2 {
+		t.Fatalf("template: %v", made)
+	}
+	c.do("POST", from+"/template", `{"name":"weekday RUN"}`, 409)
+	c.do("POST", from+"/template", `{"name":" "}`, 400)
+	c.do("POST", "/routes/"+made["id"].(string)+"/template", `{"name":"Again"}`, 409)
+	c.do("PATCH", "/routes/"+made["id"].(string), `{"driver":"Driver 0001","vehicle":"Vehicle 0001"}`, 200)
+	if refused := c.do("POST", "/routes/"+made["id"].(string)+"/dispatch", "", 409); !strings.Contains(refused["error"].(string), "template") {
+		t.Fatalf("dispatching a template: %v", refused)
+	}
+	c.do("PUT", "/routes/"+made["id"].(string)+"/status", `{"status":"started"}`, 409)
+	if listed := c.doList("GET", "/templates", "", 200); len(listed) != 1 || listed[0]["id"] != made["id"] {
+		t.Fatalf("templates: %v", listed)
+	}
+	for _, r := range c.doList("GET", "/routes", "", 200) {
+		if r["id"] == made["id"] {
+			t.Fatal("a template is in the list of routes")
+		}
+	}
+
+	rule := `{"from":"2026-12-07","to":"","forever":true,"frequency":"daily","every":1,"active":true}`
+	c.do("PUT", tpl+"/recurrence", `{"rules":[{"from":"2026-12-07","to":"2026-12-01","forever":false,"frequency":"daily","every":1,"active":true}],"exceptions":[],"advanceDays":2}`, 409)
+	c.do("PUT", tpl+"/recurrence", `{"rules":[{"from":"2026-12-07","to":"","forever":true,"frequency":"hourly","every":1,"active":true}],"exceptions":[],"advanceDays":2}`, 400)
+	set := c.do("PUT", tpl+"/recurrence", `{"rules":[`+rule+`],"exceptions":[{"date":"2026-12-08","active":true}],"advanceDays":2}`, 200)
+	if set["recurrence"].(map[string]any)["summary"] != "every day" {
+		t.Fatalf("recurrence: %v", set["recurrence"])
+	}
+
+	// The 7th, 8th and 9th are due; the 8th is an exception.
+	routes := c.doList("POST", tpl+"/routes", "", 201)
+	if len(routes) != 2 || routes[0]["date"] != "2026-12-07" || routes[1]["date"] != "2026-12-09" || routes[0]["templateId"] != made["id"] || routes[0]["recurrence"] != nil {
+		t.Fatalf("made: %v", routes)
+	}
+	if again := c.doList("POST", tpl+"/routes", "", 201); len(again) != 0 {
+		t.Fatalf("made twice: %v", again)
+	}
+	if got := c.do("GET", "/routes/"+routes[0]["id"].(string), "", 200); len(got["destinations"].([]any)) != 2 {
+		t.Fatalf("a route has the stops of its template: %v", got)
+	}
+	// What was made is not made again, even when it was deleted.
+	c.do("DELETE", "/routes/"+routes[1]["id"].(string), "", 204)
+	if again := c.doList("POST", tpl+"/routes", "", 201); len(again) != 0 {
+		t.Fatalf("a deleted route came back: %v", again)
+	}
+
+	c.do("DELETE", tpl, "", 204)
+	c.do("DELETE", tpl, "", 404)
+	c.do("DELETE", from, "", 204)
+	c.do("GET", "/routes/"+routes[0]["id"].(string), "", 200)
+	c.do("DELETE", "/routes/"+routes[0]["id"].(string), "", 204)
 }
 
 func jsonNumber(v any) string {

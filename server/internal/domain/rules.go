@@ -127,6 +127,8 @@ func (r *Route) Apply(e Edit) error {
 // Dispatch sends the route to its driver. It neither needs nor changes the lock.
 func (r *Route) Dispatch(today string) error {
 	switch {
+	case r.Recurrence != nil:
+		return RuleError("A route template cannot be dispatched")
 	case r.DispatchedAt != nil:
 		return RuleError("Already dispatched")
 	case r.Driver == nil:
@@ -175,6 +177,11 @@ func (r Route) Copy(id, createdAt string) Route {
 	// The legs name the stops of the original, which the copy does not share.
 	r.Roads = nil
 	r.Share, r.Events = "", nil
+	if r.Recurrence != nil {
+		again := *r.Recurrence
+		again.Rules, again.Exceptions, again.Generated = slices.Clone(again.Rules), slices.Clone(again.Exceptions), nil
+		r.Recurrence = &again
+	}
 	r.SetStatus(Planned)
 	for i := range r.Destinations {
 		r.Destinations[i].Notes = []Note{}

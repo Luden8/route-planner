@@ -597,6 +597,20 @@
 
 Время в пачке заменяет время остановки, но уступает **Override service time** маршрута; замедление обслуживания применяется после. Оптимизация знает про пачки: она считает время по порядку обхода (`domain/bundle.go`, `search.score`; тест `TestSearchScoresBundlesAsTheScheduleDoes`), но не обязана ставить остановки пачки подряд. Не сделано: группа по ID, **Merge into one destination** (слить в одну остановку), закрытие пачки целиком, показ пачки одним значком на карте и в приложении водителя.
 
+### UC-59. Шаблоны маршрутов и расписания (`#/templates`)
+
+По статьям [create-recurring-schedules](https://support.route4me.com/create-recurring-schedules/), [manage-master-routes](https://support.route4me.com/manage-master-routes/), [manage-recurring-routes](https://support.route4me.com/manage-recurring-routes/) и [recurring-route-bulk-management](https://support.route4me.com/recurring-route-bulk-management/) (прочитаны 17.12.2026). В статьях не сказано, как называются созданные маршруты, на какую дату они ставятся и когда запускается создание, поэтому это решено у нас: имя маршрута равно имени шаблона, дата — день расписания, проверка раз в десять минут и при запуске сервера.
+
+- **UC-59.1** **Create Route Template** в меню строки списка и в **File** редактора делает копию маршрута с названием (по умолчанию его имя; название шаблона уникально без учёта регистра, иначе 409). Шаблон лежит на странице **Route Templates** (ссылка в списке маршрутов) и не попадает в список маршрутов.
+- **UC-59.2** **Edit Schedule**: правила (**Add Rule**: дата начала, **Repeat Forever** или конец, **Daily / Weekly / Monthly / Annually**, интервал 1–365, переключатель), исключения (**Add Exception**: дата, переключатель), «за сколько дней вперёд создавать» (0–90, по умолчанию 7). Правил не больше 10, исключений 100. В **Schedule Preview** показаны дни из ближайших 60, на которые расписание создаёт маршруты (после сохранения).
+- **UC-59.3** Правило, которое кончается раньше начала, сохранить нельзя (сказано почему). Выключенное правило или выключенное исключение ничего не делают.
+- **UC-59.4** Маршруты создаются на дни, которые подходят под правило, не попадают под исключение и входят в срок «вперёд»; на каждый день один раз, даже если маршрут потом удалили. Сервер делает это сам, кнопка **Make routes now** — сразу. Маршрут получает остановки и настройки шаблона, статус Planned, дату дня; в списке он обычный (`templateId` в API).
+- **UC-59.5** Шаблон не ездит: **Dispatch** и смена статуса отвечают 409; в редакторе над ним сообщение «Route template». Правится как обычный маршрут (**Edit Route**).
+- **UC-59.6** **Remove** шаблона после подтверждения оставляет созданные им маршруты.
+- **UC-59.7** Правило считает день от даты начала: каждые N дней, недель (в тот же день недели), месяцев (в то же число, месяц без такого числа пропускается), лет; выключенные правила не считаются, правила складываются.
+
+Не сделано: правка шаблона не меняет уже созданные маршруты (в статье она «применяется ко всем»), массовые действия над шаблонами и **Bulk Address Operations** (файл с **New Acct** и **Closed**), столбцы и фильтры страницы шаблонов, фильтр списка маршрутов по шаблону, часовой пояс расписания, поле **Region**, назначение по шаблону через **Assign User** и т. п. из таблицы (назначения берутся из маршрута-шаблона, меняются в его редакторе), оповещение, если расписание не создало маршрут. Существующее **Create Recurring Schedule** в меню маршрута (UC-39.4) делает копии «раз в N дней, K раз» без шаблона.
+
 ### UC-35. Команда и машины
 
 - **UC-35.1** **Team** в списке: водители, машины, склады, контракты, клиенты, экипажи; новый водитель сразу доступен для назначения.
@@ -772,6 +786,7 @@
 | UC-50 фото и подпись | ✅ `POST /driver/routes/{id}/stops/{stopId}/proofs`; `GET …/proofs/{proofId}`, `DELETE /routes/{id}/proofs/{proofId}` | — |
 | UC-33 адресная книга | ✅ `GET, POST /contacts`, `PUT /contacts/{id}`, `POST /contacts/remove`; в остановку — `contactId` | `/api.v4/address_book.php` |
 | UC-51 заказы | ✅ `GET, POST /orders`, `PUT /orders/{id}`, `POST /orders/remove`, `POST /orders/bulk` `{ids, action: reschedule\|cancel\|restore, scheduledFor}`; `orderId` у остановки | `/api.v4/order.php` |
+| UC-59 шаблоны | ✅ `POST /routes/{id}/template`, `GET /templates`, `PUT /templates/{id}/recurrence`, `POST /templates/{id}/routes`, `DELETE /templates/{id}`; `recurrence` и `templateId` в маршруте | — |
 | UC-57 правила времени обслуживания | ✅ `POST /service-rules`, `PUT /service-rules/{name}`, `DELETE /service-rules/{name}`; `serviceRules` в `/directory`; `POST /routes/{id}/service-rules` | — |
 | UC-56 профили | ✅ `POST /profiles`, `PUT /profiles/{name}`, `PUT /profiles/{name}/default`, `DELETE /profiles/{name}`; `profiles` и `defaultProfile` в `/directory`;  `profile` в `POST /routes` и `POST /plans` | — |
 | UC-55 навыки и атрибуты | ✅ `PUT /directory/{drivers,vehicles}/{name}/skills`, `driverSkills` и `vehicles[].attributes` в `/directory`, `skills` у остановки; `POST /plans` отдаёт их решателю | `/api.v4/optimization_problem.php` |

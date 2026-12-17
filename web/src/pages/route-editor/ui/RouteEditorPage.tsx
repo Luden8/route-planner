@@ -22,7 +22,7 @@ import { StopList } from '@/widgets/stop-list'
 type Panel = { kind: 'stop'; id: number } | { kind: 'properties' } | null
 
 export function RouteEditorPage({ id }: { id: string }) {
-  const route = useStore().routes.find((r) => r.id === id)
+  const route = useStore().find(id)
   if (!route) {
     return (
       <main className="grid h-screen place-items-center text-slate-600">

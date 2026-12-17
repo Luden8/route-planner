@@ -10,7 +10,7 @@ import { ShareDialog } from './ShareDialog'
 export interface DialogState {
   kind:
     | 'create' | 'rename' | 'driver' | 'vehicle' | 'facility' | 'contract' | 'customer' | 'crew' | 'equipment' | 'custom' | 'breaks'
-    | 'schedule' | 'dispatch' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'repeat' | 'share' | 'address'
+    | 'schedule' | 'dispatch' | 'remove' | 'optimize' | 'reverse' | 'merge' | 'repeat' | 'template' | 'share' | 'address'
   ids: string[]
 }
 
@@ -32,6 +32,7 @@ const TITLES: Record<FormKind, string> = {
   reverse: 'Reverse Routes',
   merge: 'Merge Selected Routes',
   repeat: 'Create Recurring Schedule',
+  template: 'Create Route Template',
   schedule: 'Change Start Time',
   dispatch: 'Dispatch Routes',
   remove: 'Remove Routes',
@@ -45,6 +46,7 @@ const SUBMIT: Partial<Record<FormKind, string>> = {
   reverse: 'Reverse',
   merge: 'Merge',
   repeat: 'Create',
+  template: 'Create',
 }
 
 /** The dialogs that only change fields of the routes. */
@@ -135,6 +137,7 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
   const merging = kind === 'merge' ? mergeBlocker(targets) : null
   const incomplete =
     (kind === 'custom' && !field.name.trim()) ||
+    (kind === 'template' && !name.trim()) ||
     (kind === 'breaks' && breaks.some((b) => b.after < 1 || b.after > 1440 || b.minutes < 1 || b.minutes > MAX_BREAK_MINUTES || b.repeats < 1 || b.repeats > 10))
 
   const submit = () => {
@@ -153,6 +156,8 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
       onRemoved()
     } else if (kind === 'repeat') {
       store.repeat(ids[0], every, times)
+    } else if (kind === 'template') {
+      void store.createTemplate(ids[0], name.trim()).then((id) => id && (window.location.hash = '#/templates'))
     } else if (kind === 'remove') {
       store.remove(ids)
       onRemoved()
@@ -175,6 +180,11 @@ function RouteForm({ state, kind, onClose, onCreated, onRemoved }: Props & { kin
       submitLabel={SUBMIT[kind] ?? 'Save'}
       submitDisabled={incomplete || !!merging || (kind !== 'create' && applicable === 0)}
     >
+      {kind === 'template' && (
+        <Field label="Template Name">
+          <input autoFocus required maxLength={200} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+      )}
       {(kind === 'create' || kind === 'rename') && (
         <Field label="Route Name">
           <input autoFocus required maxLength={200} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />

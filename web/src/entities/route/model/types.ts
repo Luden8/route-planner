@@ -470,4 +470,50 @@ export interface Route {
   destinations: Destination[]
   /** The legs of the route known to the router; the others are estimated. */
   roads?: Leg[]
+  /** Set on a route template, which is never driven and makes routes on the days it says. */
+  recurrence?: Recurrence
+  /** The template a route was made from. */
+  templateId?: string
+}
+
+export type Frequency = 'daily' | 'weekly' | 'monthly' | 'annually'
+export const FREQUENCIES: { value: Frequency; label: string; unit: string }[] = [
+  { value: 'daily', label: 'Daily', unit: 'days' },
+  { value: 'weekly', label: 'Weekly', unit: 'weeks' },
+  { value: 'monthly', label: 'Monthly', unit: 'months' },
+  { value: 'annually', label: 'Annually', unit: 'years' },
+]
+export const MAX_RECURRENCE_RULES = 10
+export const MAX_EXCEPTIONS = 100
+export const MAX_ADVANCE_DAYS = 90
+
+/** Repeats every `every` days, weeks, months or years from `from` until `to`, or for ever. */
+export interface RecurrenceRule {
+  from: string
+  to: string
+  forever: boolean
+  frequency: Frequency
+  every: number
+  active: boolean
+}
+
+export interface RecurrenceException {
+  date: string
+  active: boolean
+}
+
+/** What a user sets on a template. */
+export interface RecurrenceInput {
+  rules: RecurrenceRule[]
+  exceptions: RecurrenceException[]
+  /** How many days ahead of today the routes are made. */
+  advanceDays: number
+}
+
+export interface Recurrence extends RecurrenceInput {
+  /** The days that already have a route. */
+  generated: string[]
+  /** The days of the next 60 on which a route is made. */
+  upcoming: string[]
+  summary: string
 }

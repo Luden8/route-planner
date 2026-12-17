@@ -10,6 +10,7 @@ import { RouteEditorPage } from '@/pages/route-editor'
 import { RoutesListPage } from '@/pages/routes-list'
 import { ProfilesPage } from '@/pages/profiles'
 import { ServiceRulesPage } from '@/pages/service-rules'
+import { TemplatesPage } from '@/pages/templates'
 import { TeamPage } from '@/pages/team'
 
 export default function Dispatcher({ hash }: { hash: string }) {
@@ -25,6 +26,7 @@ export default function Dispatcher({ hash }: { hash: string }) {
     if (hash === '#/avoidance-zones') return <AvoidanceZonesPage />
     if (hash === '#/profiles') return <ProfilesPage />
     if (hash === '#/service-rules') return <ServiceRulesPage />
+    if (hash === '#/templates') return <TemplatesPage />
     return hash === '#/team' ? <TeamPage /> : <RoutesListPage />
   }
   return <StoreProvider>{page()}</StoreProvider>

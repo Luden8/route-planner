@@ -4,6 +4,7 @@ package httpapi
 import (
 	"github.com/oapi-codegen/nullable"
 	"slices"
+	"time"
 
 	"routeplanner/internal/domain"
 	"routeplanner/internal/usecase"
@@ -172,7 +173,44 @@ func routeOut(r domain.Route) Route {
 		Facility: nullableOf(r.Facility), Contract: nullableOf(r.Contract),
 		Status: RouteStatus(r.Status), DispatchedAt: nullableOf(r.DispatchedAt), Locked: r.Locked,
 		Settings: settingsOut(r.Settings), Destinations: stops,
+		Recurrence: recurrenceOut(r.Recurrence, time.Now().Format(time.DateOnly)), TemplateId: templateIDOut(r.TemplateID),
 	}
+}
+
+func templateIDOut(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
+}
+
+func recurrenceOut(r *domain.Recurrence, today string) *Recurrence {
+	if r == nil {
+		return nil
+	}
+	rules := make([]RecurrenceRule, len(r.Rules))
+	for i, v := range r.Rules {
+		rules[i] = RecurrenceRule{From: v.From, To: v.To, Forever: v.Forever, Frequency: RecurrenceRuleFrequency(v.Frequency), Every: v.Every, Active: v.Active}
+	}
+	exceptions := make([]RecurrenceException, len(r.Exceptions))
+	for i, v := range r.Exceptions {
+		exceptions[i] = RecurrenceException{Date: v.Date, Active: v.Active}
+	}
+	return &Recurrence{
+		Rules: rules, Exceptions: exceptions, AdvanceDays: r.AdvanceDays, Generated: append([]string{}, r.Generated...),
+		Upcoming: r.Upcoming(today, domain.PreviewDays), Summary: r.Summary(),
+	}
+}
+
+func recurrenceIn(in RecurrenceInput) domain.Recurrence {
+	out := domain.Recurrence{AdvanceDays: in.AdvanceDays}
+	for _, v := range in.Rules {
+		out.Rules = append(out.Rules, domain.RecurrenceRule{From: v.From, To: v.To, Forever: v.Forever, Frequency: string(v.Frequency), Every: v.Every, Active: v.Active})
+	}
+	for _, v := range in.Exceptions {
+		out.Exceptions = append(out.Exceptions, domain.Exception{Date: v.Date, Active: v.Active})
+	}
+	return out
 }
 
 func routesOut(list []domain.Route) []Route {

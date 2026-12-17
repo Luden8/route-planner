@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
+import type { RecurrenceInput, Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -50,6 +50,11 @@ const at = (id: string) => `/routes/${encodeURIComponent(id)}`
 
 export const api = {
   list: () => request<Route[]>('GET', '/routes'),
+  templates: () => request<Route[]>('GET', '/templates'),
+  createTemplate: (id: string, name: string) => request<Route>('POST', `${at(id)}/template`, { name }),
+  removeTemplate: (id: string) => request<void>('DELETE', `/templates/${encodeURIComponent(id)}`),
+  setRecurrence: (id: string, input: RecurrenceInput) => request<Route>('PUT', `/templates/${encodeURIComponent(id)}/recurrence`, input),
+  makeFromTemplate: (id: string) => request<Route[]>('POST', `/templates/${encodeURIComponent(id)}/routes`),
   live: () => request<LiveRoute[]>('GET', '/live'),
   geometry: (id: string) => request<{ points: { lat: number; lng: number }[] }>('GET', `${at(id)}/geometry`),
   // A driver's phone has its own endpoints, which give only the driver's routes.
