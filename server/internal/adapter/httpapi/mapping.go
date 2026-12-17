@@ -101,7 +101,22 @@ func settingsOut(s domain.Settings) Settings {
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
 		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
 		PreTripMinutes: s.PreTripMinutes, PostTripMinutes: s.PostTripMinutes,
+		BundleBy: bundleByOut(s.BundleBy), BundleFirstSeconds: s.BundleFirstSeconds, BundleNextSeconds: s.BundleNextSeconds,
 	}
+}
+
+func bundleByOut(by string) SettingsBundleBy {
+	if by == "" {
+		return "none"
+	}
+	return SettingsBundleBy(by)
+}
+
+func bundleByIn(by SettingsBundleBy) string {
+	if by == "none" {
+		return ""
+	}
+	return string(by)
 }
 
 func settingsIn(s Settings) domain.Settings {
@@ -115,6 +130,7 @@ func settingsIn(s Settings) domain.Settings {
 		ServiceOverrideSeconds: s.ServiceOverrideSeconds,
 		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
 		PreTripMinutes: s.PreTripMinutes, PostTripMinutes: s.PostTripMinutes,
+		BundleBy: bundleByIn(s.BundleBy), BundleFirstSeconds: s.BundleFirstSeconds, BundleNextSeconds: s.BundleNextSeconds,
 	}
 }
 

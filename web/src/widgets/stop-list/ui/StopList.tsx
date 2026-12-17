@@ -1,14 +1,15 @@
 import { ChevronDown, ChevronUp, Clock, EllipsisVertical, GripVertical, House, ListChecks, Search, StickyNote, Trash2, Truck } from 'lucide-react'
 import { useState } from 'react'
-import { REPORTED_STOP, STOP_TYPE_LABELS, VisitBadge, firstMovableIndex, earlyDropoffs, formatWindows, isReported, movableEnd, type Destination, type Schedule } from '@/entities/route'
+import { REPORTED_STOP, STOP_TYPE_LABELS, VisitBadge, bundleGroups, firstMovableIndex, earlyDropoffs, formatWindows, isReported, movableEnd, type BundleBy, type Destination, type Schedule } from '@/entities/route'
 import { formatDayTime } from '@/shared/lib'
 import { Button, cx } from '@/shared/ui'
 
-export function StopList({ destinations, schedule, selectedId, lockLast, readOnly, onSelect, onMove, onRemove, onMenu }: {
+export function StopList({ destinations, schedule, selectedId, lockLast, bundleBy, readOnly, onSelect, onMove, onRemove, onMenu }: {
   destinations: Destination[]
   schedule: Schedule
   selectedId: number | null
   lockLast: boolean
+  bundleBy: BundleBy
   readOnly: boolean
   onSelect: (id: number) => void
   onMove: (from: number, to: number) => void
@@ -24,6 +25,7 @@ export function StopList({ destinations, schedule, selectedId, lockLast, readOnl
   const [dragOver, setDragOver] = useState<number | null>(null)
   const needle = search.trim().toLowerCase()
   const early = earlyDropoffs(destinations)
+  const bundle = bundleGroups(destinations, bundleBy)
   const min = firstMovableIndex(destinations)
   const max = movableEnd(destinations, lockLast)
 
@@ -129,6 +131,11 @@ export function StopList({ destinations, schedule, selectedId, lockLast, readOnl
                   <span className="mt-1 flex items-center gap-4 text-slate-500">
                     <span className="inline-flex items-center gap-1.5"><Truck className="size-4" />{STOP_TYPE_LABELS[d.stopType]}</span>
                     {d.pair && <span className="inline-flex items-center gap-1" title="A pickup and its drop-off share this label">Pair {d.pair}</span>}
+                    {bundle[i] >= 0 && (
+                      <span className="inline-flex items-center gap-1" title="Destinations at one place make up a bundle">
+                        Bundle of {bundle.filter((g) => g === bundle[i]).length}
+                      </span>
+                    )}
                     {early.has(d.id) && <b className="text-red-700">Before its pickup</b>}
                     <VisitBadge status={d.visitStatus} />
                     {d.notes.length > 0 && (

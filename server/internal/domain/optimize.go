@@ -110,7 +110,12 @@ type search struct {
 	route   Route
 	km, min [][]float64 // from any destination to any other
 	service []float64
-	urgency []int // 0 for the least important priority number, higher for the more important ones
+	// group is the bundle a destination belongs to, -1 for none; first and next are its service times
+	// as the first of its bundle and as a later one.
+	group       []int
+	groups      int
+	first, next []float64
+	urgency     []int // 0 for the least important priority number, higher for the more important ones
 	// before lists, for a drop-off, the pickups that must come first; nil when there are none.
 	before [][]int
 }
@@ -126,8 +131,13 @@ func newSearch(r Route) search {
 			km[i], min[i] = way(from, to)
 		}
 		s.km, s.min = append(s.km, km), append(s.min, min)
-		s.service = append(s.service, r.Settings.serviceMin(from))
+		s.service = append(s.service, r.Settings.serviceMin(from, unbundled))
+		s.first = append(s.first, r.Settings.serviceMin(from, bundleFirst))
+		s.next = append(s.next, r.Settings.serviceMin(from, bundleNext))
 		s.urgency = append(s.urgency, len(numbers)-1-slices.Index(numbers, from.Priority))
+	}
+	if r.Settings.BundleBy != "" && r.Settings.BundleBy != "none" {
+		s.group, s.groups = r.Settings.BundleGroups(r.Destinations)
 	}
 	return s
 }
@@ -143,18 +153,29 @@ func (s search) score(order []int) (out score) {
 		travel += s.min[from][to]
 	}
 	var taken [maxBreaks]int
+	var seen []bool
+	if s.groups > 0 {
+		seen = make([]bool, s.groups)
+	}
 	for k, i := range order {
 		if k > 0 {
 			drive(order[k-1], i)
 		}
 		stop := &s.route.Destinations[i]
+		service := s.service[i]
+		if s.groups > 0 && s.group[i] >= 0 {
+			service = s.next[i]
+			if !seen[s.group[i]] {
+				seen[s.group[i]], service = true, s.first[i]
+			}
+		}
 		out.delay += s.urgency[i] * k
 		wait, late := timing(clock, stop.TimeWindows)
 		if late {
 			out.late++
 			out.lateMin += int(math.Round(clock)) - deadline(*stop)
 		}
-		clock += wait + s.service[i]
+		clock += wait + service
 		clock += rest(s.route.Breaks, &taken, clock-start, travel, k)
 	}
 	if s.route.Settings.RoundTrip && len(order) > 1 {

@@ -1,6 +1,6 @@
 // Schedule arithmetic, mirroring server/internal/domain/math.go. Distances come from the roads
 // the server learnt for the route; the rest are straight lines with a road factor.
-import type { Destination, Route } from './types'
+import type { BundleBy, Destination, Route } from './types'
 
 const ROAD_FACTOR = 1.3
 const AVERAGE_KMH = { driving: 40, bicycling: 15, walking: 5 }
@@ -67,9 +67,32 @@ export function hasRoadsFor(route: Route): boolean {
   return !!route.roads?.length && route.roads.every((leg) => driven.has(legKey(leg.from, leg.to)))
 }
 
+/** What groups a destination into a bundle; the depot, or a stop without it, never joins one. */
+function bundleKey(by: BundleBy, d: Destination): string {
+  if (d.isDepot) return ''
+  if (by === 'address') return d.address.trim().replace(/\s+/g, ' ').toLowerCase()
+  if (by === 'coordinates') return `${d.lat.toFixed(5)},${d.lng.toFixed(5)}`
+  return ''
+}
+
+/** The bundle of each destination, numbered from 0: two or more of them with the same address or point. -1 for one in no bundle. */
+export function bundleGroups(stops: Destination[], by: BundleBy): number[] {
+  const keys = stops.map((d) => bundleKey(by, d))
+  const size = new Map<string, number>()
+  keys.forEach((k) => k && size.set(k, (size.get(k) ?? 0) + 1))
+  const ids = new Map<string, number>()
+  return keys.map((k) => {
+    if (!k || (size.get(k) ?? 0) < 2) return -1
+    if (!ids.has(k)) ids.set(k, ids.size)
+    return ids.get(k)!
+  })
+}
+
 export function buildSchedule(route: Route): Schedule {
   const stops = route.destinations
-  const { serviceSlowdown, roundTrip, serviceOverrideSeconds } = route.settings
+  const { serviceSlowdown, roundTrip, serviceOverrideSeconds, bundleBy, bundleFirstSeconds, bundleNextSeconds } = route.settings
+  const groups = bundleGroups(stops, bundleBy)
+  const opened = new Set<number>()
   const way = wayOf(route)
   const serviceFactor = 1 + serviceSlowdown / 100
   let clock = route.startMinutes
@@ -105,7 +128,11 @@ export function buildSchedule(route: Route): Schedule {
     waits.push(wait)
     waitMin += wait
     clock += wait
-    const seconds = serviceOverrideSeconds > 0 && !stop.isDepot ? serviceOverrideSeconds : stop.serviceSeconds
+    // The first destination of a bundle, in route order, is told from the ones after it.
+    const later = groups[i] >= 0 && opened.has(groups[i])
+    if (groups[i] >= 0) opened.add(groups[i])
+    const bundled = later ? bundleNextSeconds : groups[i] >= 0 ? bundleFirstSeconds : 0
+    const seconds = serviceOverrideSeconds > 0 && !stop.isDepot ? serviceOverrideSeconds : bundled > 0 ? bundled : stop.serviceSeconds
     const service = (seconds / 60) * serviceFactor
     clock += service
     services.push(service)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatTime } from '@/shared/lib'
 import { createMockRoutes } from '../testing'
-import { buildSchedule, firstMovableIndex, hasRoadsFor, moveStop, optimizeOrder } from './math'
+import { bundleGroups, buildSchedule, firstMovableIndex, hasRoadsFor, moveStop, optimizeOrder } from './math'
 
 const TODAY = '2026-12-07'
 const routes = createMockRoutes(TODAY)
@@ -42,6 +42,34 @@ describe('schedule', () => {
   it('formats clock time', () => {
     expect(formatTime(0)).toBe('12:00 AM')
     expect(formatTime(13 * 60 + 5)).toBe('01:05 PM')
+  })
+})
+
+describe('bundles', () => {
+  const stops = planned.destinations.map((d) => ({ ...d, address: `${d.id} Somewhere` }))
+  const route = (bundleBy: 'none' | 'address' | 'coordinates', first = 240, next = 60) => ({
+    ...planned,
+    destinations: stops.map((d, i) => ({ ...d, address: i === 2 || i === 4 ? '  1 MAIN  street' : d.address, serviceSeconds: 300 })),
+    settings: { ...planned.settings, roundTrip: false, serviceOverrideSeconds: 0, serviceSlowdown: 0, bundleBy, bundleFirstSeconds: first, bundleNextSeconds: next },
+  })
+
+  it('numbers the destinations that share an address, and never the depot', () => {
+    expect(bundleGroups(route('address').destinations, 'address')).toEqual(stops.map((_, i) => (i === 2 || i === 4 ? 0 : -1)))
+    expect(bundleGroups(route('address').destinations, 'none').every((g) => g === -1)).toBe(true)
+    const same = route('address').destinations.map((d) => ({ ...d, address: 'x' }))
+    expect(bundleGroups(same, 'address')[0]).toBe(-1)
+  })
+
+  it('gives the first of a bundle one time and the others another, 0 keeping their own', () => {
+    expect(buildSchedule(route('address')).service.map(Math.round).slice(2, 5)).toEqual([4, 5, 1])
+    expect(buildSchedule(route('address', 0, 0)).service.slice(2, 5).map(Math.round)).toEqual([5, 5, 5])
+    expect(buildSchedule(route('none')).service.slice(2, 5).map(Math.round)).toEqual([5, 5, 5])
+  })
+
+  it('leaves the override of the route first', () => {
+    const over = route('address')
+    over.settings.serviceOverrideSeconds = 600
+    expect(buildSchedule(over).service.slice(1).every((s) => s === 10)).toBe(true)
   })
 })
 

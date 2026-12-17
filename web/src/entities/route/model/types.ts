@@ -395,7 +395,19 @@ export interface RouteSettings {
   /** Minutes reserved at the start, before the route leaves, and after the last stop. */
   preTripMinutes: number
   postTripMinutes: number
+  /** Destinations with the same address or point make up a bundle: the first of them takes the first time, the others the next. */
+  bundleBy: BundleBy
+  /** Service time of the first destination of a bundle and of the others; 0 keeps their own. */
+  bundleFirstSeconds: number
+  bundleNextSeconds: number
 }
+
+export type BundleBy = 'none' | 'address' | 'coordinates'
+export const BUNDLE_OPTIONS: { value: BundleBy; label: string }[] = [
+  { value: 'none', label: 'Off' },
+  { value: 'address', label: 'Same address' },
+  { value: 'coordinates', label: 'Same coordinates' },
+]
 
 export const DEFAULT_SETTINGS: RouteSettings = {
   roundTrip: true,
@@ -418,6 +430,9 @@ export const DEFAULT_SETTINGS: RouteSettings = {
   startLatest: 10 * 60,
   preTripMinutes: 0,
   postTripMinutes: 0,
+  bundleBy: 'none',
+  bundleFirstSeconds: 0,
+  bundleNextSeconds: 0,
 }
 
 export interface Route {

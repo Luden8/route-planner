@@ -108,6 +108,7 @@ function Editor({ route }: { route: Route }) {
               selectedId={selectedId}
               onSelect={selectStop}
               lockLast={route.settings.lockLast}
+              bundleBy={route.settings.bundleBy}
               readOnly={route.locked}
               onMove={move}
               onRemove={setRemoving}

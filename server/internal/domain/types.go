@@ -87,6 +87,11 @@ type Settings struct {
 	StartEarliest, StartLatest int
 	// PreTripMinutes is reserved at the start before the route leaves, PostTripMinutes after the last stop.
 	PreTripMinutes, PostTripMinutes int
+	// BundleBy groups destinations that share an address ("address") or a point ("coordinates") into one
+	// bundle: the first of them in route order gets BundleFirstSeconds, the others BundleNextSeconds.
+	// "" or "none" is off; a time of 0 keeps the stop's own.
+	BundleBy                              string
+	BundleFirstSeconds, BundleNextSeconds int
 }
 
 // Same tells whether two sets of settings are alike.

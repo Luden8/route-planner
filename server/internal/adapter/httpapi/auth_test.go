@@ -143,7 +143,7 @@ func TestADriverSeesAndReportsOnlyOwnRoutes(t *testing.T) {
 	driver := anonymous.logIn("ann", "ann password")
 	make := func(name, who string) (string, string) {
 		id := boss.do("POST", "/routes", `{"name":"`+name+`","date":"2026-12-07","startMinutes":540}`, 201)["id"].(string)
-		boss.do("PATCH", "/routes/"+id, `{"driver":"`+who+`","vehicle":"Vehicle 0001","contract":"Contract 0001","settings":{"roundTrip":true,"autoOptimize":false,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"flexibleStart":false,"startEarliest":0,"startLatest":0,"preTripMinutes":0,"postTripMinutes":0}}`, 200)
+		boss.do("PATCH", "/routes/"+id, `{"driver":"`+who+`","vehicle":"Vehicle 0001","contract":"Contract 0001","settings":{"roundTrip":true,"autoOptimize":false,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"flexibleStart":false,"startEarliest":0,"startLatest":0,"preTripMinutes":0,"postTripMinutes":0,"bundleBy":"none","bundleFirstSeconds":0,"bundleNextSeconds":0}}`, 200)
 		added := boss.do("POST", "/routes/"+id+"/stops", `{"alias":"A","address":"B","lat":29.8,"lng":-95.4}`, 201)
 		stop := jsonNumber(added["destinations"].([]any)[1].(map[string]any)["id"])
 		boss.do("PATCH", "/routes/"+id+"/stops/"+stop, `{"revenue":500}`, 200)

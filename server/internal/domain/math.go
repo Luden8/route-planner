@@ -64,10 +64,24 @@ func (s Settings) pace() float64 {
 	return 60 / averageKmh[s.TravelMode] * (1 + float64(s.TravelSlowdown)/100)
 }
 
-func (s Settings) serviceMin(stop Destination) float64 {
+// bundleRole is the place a stop has in a bundle of destinations.
+type bundleRole int
+
+const (
+	unbundled bundleRole = iota
+	bundleFirst
+	bundleNext
+)
+
+func (s Settings) serviceMin(stop Destination, role bundleRole) float64 {
 	seconds := stop.ServiceSeconds
-	if s.ServiceOverrideSeconds > 0 && !stop.IsDepot {
+	switch {
+	case s.ServiceOverrideSeconds > 0 && !stop.IsDepot:
 		seconds = s.ServiceOverrideSeconds
+	case role == bundleFirst && s.BundleFirstSeconds > 0:
+		seconds = s.BundleFirstSeconds
+	case role == bundleNext && s.BundleNextSeconds > 0:
+		seconds = s.BundleNextSeconds
 	}
 	return float64(seconds) / 60 * (1 + float64(s.ServiceSlowdown)/100)
 }
@@ -116,6 +130,7 @@ func BuildSchedule(r Route) Schedule {
 		clock += min
 	}
 	stops := r.Destinations
+	roles := r.Settings.bundleRoles(stops)
 	for i, stop := range stops {
 		if i > 0 {
 			drive(stops[i-1], stop)
@@ -126,7 +141,7 @@ func BuildSchedule(r Route) Schedule {
 		s.Waits = append(s.Waits, wait)
 		s.WaitMin += wait
 		clock += wait
-		service := r.Settings.serviceMin(stop)
+		service := r.Settings.serviceMin(stop, roles[i])
 		clock += service
 		s.Service = append(s.Service, service)
 		pause := rest(r.Breaks, &taken, clock-float64(r.StartMinutes), s.TravelMin, i)

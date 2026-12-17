@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { MAX_AVOID_ZONES, editBlocker, useStore, useTerritories, type Route, type RoutePatch, type RouteSettings } from '@/entities/route'
+import { BUNDLE_OPTIONS, MAX_AVOID_ZONES, editBlocker, useStore, useTerritories, type BundleBy, type Route, type RoutePatch, type RouteSettings } from '@/entities/route'
 import { fromTimeInput, toTimeInput } from '@/shared/lib'
 import { Button, Select, Toggle, inputClass } from '@/shared/ui'
 
@@ -183,6 +183,26 @@ export function SettingsDrawer({ route, onClose, onSave, prefix }: { route: Rout
                     min
                   </label>
                 )}
+              </Setting>
+              <Setting title="Bundling" hint="Group destinations at one address or point into a bundle: the first of them takes the first time, the others the next. 0 keeps their own.">
+                <label className="flex items-center gap-2">
+                  Group by
+                  <select aria-label="Group nearby destinations" className={inputClass} value={draft.settings.bundleBy} onChange={(e) => setting({ bundleBy: e.target.value as BundleBy })}>
+                    {BUNDLE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {draft.settings.bundleBy !== 'none' &&
+                  ([['bundleFirstSeconds', 'First bundled item, minutes', 'First item'], ['bundleNextSeconds', 'Additional bundled items, minutes', 'Other items']] as const).map(([key, label, text]) => (
+                    <label key={key} className="flex items-center gap-2">
+                      {text}
+                      <input type="number" min={0} max={1440} aria-label={label} className={inputClass} value={Math.round(draft.settings[key] / 60)} onChange={(e) => setting({ [key]: Math.min(1440, Math.max(0, Math.round(Number(e.target.value)) || 0)) * 60 })} />
+                      min
+                    </label>
+                  ))}
               </Setting>
             </section>
             <section id="settings-Optimization" className="py-4">

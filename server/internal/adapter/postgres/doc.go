@@ -167,6 +167,10 @@ type settingsDoc struct {
 
 	PreTripMinutes  int `json:"preTripMinutes"`
 	PostTripMinutes int `json:"postTripMinutes"`
+
+	BundleBy           string `json:"bundleBy"`
+	BundleFirstSeconds int    `json:"bundleFirstSeconds"`
+	BundleNextSeconds  int    `json:"bundleNextSeconds"`
 }
 
 type routeDoc struct {

@@ -949,7 +949,7 @@ components:
     Settings:
       type: object
       additionalProperties: false
-      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, avoidZones, uTurns, leftTurns, rightTurns, serviceOverrideSeconds, flexibleStart, startEarliest, startLatest, preTripMinutes, postTripMinutes]
+      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, avoidZones, uTurns, leftTurns, rightTurns, serviceOverrideSeconds, flexibleStart, startEarliest, startLatest, preTripMinutes, postTripMinutes, bundleBy, bundleFirstSeconds, bundleNextSeconds]
       properties:
         roundTrip: { type: boolean }
         autoOptimize: { type: boolean }
@@ -971,6 +971,9 @@ components:
         preTripMinutes: { type: integer, minimum: 0, maximum: 720, description: Time reserved at the start, before the route leaves. }
         postTripMinutes: { type: integer, minimum: 0, maximum: 720, description: Time reserved after the last stop. }
         startLatest: { type: integer, minimum: 0, maximum: 1439, description: Minutes from midnight; not before startEarliest. Used when flexibleStart is on. }
+        bundleBy: { type: string, enum: [none, address, coordinates], description: Destinations with the same address or the same point make up one bundle. }
+        bundleFirstSeconds: { type: integer, minimum: 0, maximum: 86400, description: Service time of the first destination of a bundle; 0 keeps its own. }
+        bundleNextSeconds: { type: integer, minimum: 0, maximum: 86400, description: Service time of the other destinations of a bundle; 0 keeps their own. }
     Proof:
       type: object
       required: [id, kind, by, key, at]
