@@ -15,7 +15,10 @@ func OptimizeRoute(r Route) []Destination {
 	way := r.way()
 	plain := shortest(r.Destinations, r.Settings.RoundTrip, r.Settings.LockLast, func(from, to Destination) float64 {
 		km, min := way(from, to)
-		if r.Settings.DirectionsBias == "distance" {
+		switch {
+		case r.Settings.tuned():
+			return r.Settings.weighLeg(km, min)
+		case r.Settings.DirectionsBias == "distance":
 			return km
 		}
 		return min
@@ -89,6 +92,9 @@ type score struct {
 	// delay grows with how far from the front the stops of a lower priority number sit.
 	delay                   int
 	durationMin, distanceKm float64
+	// weighted is what the priorities make of the route; only set when they are.
+	weighted float64
+	tuned    bool
 }
 
 func (a score) beats(b score) bool {
@@ -99,6 +105,8 @@ func (a score) beats(b score) bool {
 		return a.lateMin < b.lateMin
 	case a.delay != b.delay:
 		return a.delay < b.delay
+	case a.tuned && math.Abs(a.weighted-b.weighted) > 1e-6:
+		return a.weighted < b.weighted
 	case math.Abs(a.durationMin-b.durationMin) > 1e-6:
 		return a.durationMin < b.durationMin
 	}
@@ -146,7 +154,7 @@ func newSearch(r Route) search {
 func (s search) score(order []int) (out score) {
 	start := float64(s.route.StartMinutes)
 	clock := start + float64(s.route.Settings.PreTripMinutes)
-	travel := 0.0
+	travel, waiting := 0.0, 0.0
 	drive := func(from, to int) {
 		out.distanceKm += s.km[from][to]
 		clock += s.min[from][to]
@@ -176,12 +184,17 @@ func (s search) score(order []int) (out score) {
 			out.lateMin += int(math.Round(clock)) - deadline(*stop)
 		}
 		clock += wait + service
+		waiting += wait
 		clock += rest(s.route.Breaks, &taken, clock-start, travel, k)
 	}
 	if s.route.Settings.RoundTrip && len(order) > 1 {
 		drive(order[len(order)-1], order[0])
 	}
 	out.durationMin = clock - start + float64(s.route.Settings.PostTripMinutes)
+	if s.route.Settings.tuned() {
+		out.tuned = true
+		out.weighted = s.route.Settings.weigh(out.distanceKm, travel, waiting)
+	}
 	return out
 }
 

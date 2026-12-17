@@ -333,7 +333,7 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	c.do("POST", "/routes", `{"name":"Long","date":"2026-12-09","startMinutes":540,"stops":[{"alias":"X","address":"1 Main","lat":29.77,"lng":-95.36,"details":{"pair":"`+strings.Repeat("x", 51)+`"}}]}`, 400)
 	// A flexible start keeps its range; one that runs backwards is refused.
 	flex := func(on bool, from, to int) string {
-		return fmt.Sprintf(`{"settings":{"roundTrip":true,"autoOptimize":true,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"preTripMinutes":0,"postTripMinutes":0,"bundleBy":"none","bundleFirstSeconds":0,"bundleNextSeconds":0,"flexibleStart":%t,"startEarliest":%d,"startLatest":%d}}`, on, from, to)
+		return fmt.Sprintf(`{"settings":{"roundTrip":true,"autoOptimize":true,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"preTripMinutes":0,"postTripMinutes":0,"bundleBy":"none","bundleFirstSeconds":0,"bundleNextSeconds":0,"priorityDistance":0,"priorityTravel":0,"priorityWait":0,"flexibleStart":%t,"startEarliest":%d,"startLatest":%d}}`, on, from, to)
 	}
 	flexible := "/routes/" + tied["id"].(string)
 	c.do("PATCH", flexible, flex(true, 700, 600), 409)
@@ -344,7 +344,7 @@ func scenario(t *testing.T, repo usecase.Repository) {
 	}
 	// A profile keeps route settings; a route made with it gets a copy.
 	profile := func(name string, roundTrip bool, pre int) string {
-		return fmt.Sprintf(`{"name":%q,"routePrefix":"AM","startMinutes":480,"facility":"","driver":"","vehicle":"","settings":{"roundTrip":%t,"autoOptimize":true,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"preTripMinutes":%d,"postTripMinutes":0,"bundleBy":"none","bundleFirstSeconds":0,"bundleNextSeconds":0,"flexibleStart":false,"startEarliest":0,"startLatest":0}}`, name, roundTrip, pre)
+		return fmt.Sprintf(`{"name":%q,"routePrefix":"AM","startMinutes":480,"facility":"","driver":"","vehicle":"","settings":{"roundTrip":%t,"autoOptimize":true,"lockLast":false,"travelSlowdown":0,"serviceSlowdown":0,"travelMode":"driving","distanceUnit":"km","directionsBias":"time","avoidHighways":false,"avoidTolls":false,"avoidZones":[],"uTurns":"allow","leftTurns":"allow","rightTurns":"allow","serviceOverrideSeconds":0,"preTripMinutes":%d,"postTripMinutes":0,"bundleBy":"none","bundleFirstSeconds":0,"bundleNextSeconds":0,"priorityDistance":0,"priorityTravel":0,"priorityWait":0,"flexibleStart":false,"startEarliest":0,"startLatest":0}}`, name, roundTrip, pre)
 	}
 	c.do("POST", "/profiles", profile("Early", false, 20), 201)
 	c.do("POST", "/profiles", profile("Early", false, 20), 409)

@@ -6,7 +6,7 @@ type Profile = { name: string; routePrefix: string; startMinutes: number; settin
 const SETTINGS = {
   roundTrip: true, autoOptimize: true, lockLast: false, travelSlowdown: 0, serviceSlowdown: 0, travelMode: 'driving', distanceUnit: 'km',
   directionsBias: 'time', avoidHighways: false, avoidTolls: false, avoidZones: [], uTurns: 'allow', leftTurns: 'allow', rightTurns: 'allow',
-  serviceOverrideSeconds: 0, flexibleStart: false, startEarliest: 0, startLatest: 0, preTripMinutes: 0, postTripMinutes: 0, bundleBy: 'none', bundleFirstSeconds: 0, bundleNextSeconds: 0,
+  serviceOverrideSeconds: 0, flexibleStart: false, startEarliest: 0, startLatest: 0, preTripMinutes: 0, postTripMinutes: 0, bundleBy: 'none', bundleFirstSeconds: 0, bundleNextSeconds: 0, priorityDistance: 0, priorityTravel: 0, priorityWait: 0,
 }
 const directory = async (request: APIRequestContext) =>
   (await (await request.get('/api/v1/directory')).json()) as { profiles: Profile[]; defaultProfile: string }

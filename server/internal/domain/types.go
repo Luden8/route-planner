@@ -92,6 +92,10 @@ type Settings struct {
 	// "" or "none" is off; a time of 0 keeps the stop's own.
 	BundleBy                              string
 	BundleFirstSeconds, BundleNextSeconds int
+	// PriorityDistance, PriorityTravel and PriorityWait (0–100) set how much optimization cares about the
+	// distance, the time on the road and the time spent waiting for a window to open. All 0 means
+	// untuned: the directions bias decides, and waiting counts only inside the total duration.
+	PriorityDistance, PriorityTravel, PriorityWait int
 }
 
 // Same tells whether two sets of settings are alike.

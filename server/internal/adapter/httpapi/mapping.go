@@ -102,6 +102,7 @@ func settingsOut(s domain.Settings) Settings {
 		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
 		PreTripMinutes: s.PreTripMinutes, PostTripMinutes: s.PostTripMinutes,
 		BundleBy: bundleByOut(s.BundleBy), BundleFirstSeconds: s.BundleFirstSeconds, BundleNextSeconds: s.BundleNextSeconds,
+		PriorityDistance: s.PriorityDistance, PriorityTravel: s.PriorityTravel, PriorityWait: s.PriorityWait,
 	}
 }
 
@@ -131,6 +132,7 @@ func settingsIn(s Settings) domain.Settings {
 		FlexibleStart:          s.FlexibleStart, StartEarliest: s.StartEarliest, StartLatest: s.StartLatest,
 		PreTripMinutes: s.PreTripMinutes, PostTripMinutes: s.PostTripMinutes,
 		BundleBy: bundleByIn(s.BundleBy), BundleFirstSeconds: s.BundleFirstSeconds, BundleNextSeconds: s.BundleNextSeconds,
+		PriorityDistance: s.PriorityDistance, PriorityTravel: s.PriorityTravel, PriorityWait: s.PriorityWait,
 	}
 }
 

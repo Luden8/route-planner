@@ -171,6 +171,10 @@ type settingsDoc struct {
 	BundleBy           string `json:"bundleBy"`
 	BundleFirstSeconds int    `json:"bundleFirstSeconds"`
 	BundleNextSeconds  int    `json:"bundleNextSeconds"`
+
+	PriorityDistance int `json:"priorityDistance"`
+	PriorityTravel   int `json:"priorityTravel"`
+	PriorityWait     int `json:"priorityWait"`
 }
 
 type routeDoc struct {

@@ -400,6 +400,10 @@ export interface RouteSettings {
   /** Service time of the first destination of a bundle and of the others; 0 keeps their own. */
   bundleFirstSeconds: number
   bundleNextSeconds: number
+  /** Optimization fine-tuning, percent (0–100): how much the distance, the time on the road and the waiting count. All 0 leaves it to the directions bias. */
+  priorityDistance: number
+  priorityTravel: number
+  priorityWait: number
 }
 
 export type BundleBy = 'none' | 'address' | 'coordinates'
@@ -433,6 +437,9 @@ export const DEFAULT_SETTINGS: RouteSettings = {
   bundleBy: 'none',
   bundleFirstSeconds: 0,
   bundleNextSeconds: 0,
+  priorityDistance: 0,
+  priorityTravel: 0,
+  priorityWait: 0,
 }
 
 export interface Route {

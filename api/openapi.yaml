@@ -949,7 +949,7 @@ components:
     Settings:
       type: object
       additionalProperties: false
-      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, avoidZones, uTurns, leftTurns, rightTurns, serviceOverrideSeconds, flexibleStart, startEarliest, startLatest, preTripMinutes, postTripMinutes, bundleBy, bundleFirstSeconds, bundleNextSeconds]
+      required: [roundTrip, autoOptimize, lockLast, travelSlowdown, serviceSlowdown, travelMode, distanceUnit, directionsBias, avoidHighways, avoidTolls, avoidZones, uTurns, leftTurns, rightTurns, serviceOverrideSeconds, flexibleStart, startEarliest, startLatest, preTripMinutes, postTripMinutes, bundleBy, bundleFirstSeconds, bundleNextSeconds, priorityDistance, priorityTravel, priorityWait]
       properties:
         roundTrip: { type: boolean }
         autoOptimize: { type: boolean }
@@ -974,6 +974,9 @@ components:
         bundleBy: { type: string, enum: [none, address, coordinates], description: Destinations with the same address or the same point make up one bundle. }
         bundleFirstSeconds: { type: integer, minimum: 0, maximum: 86400, description: Service time of the first destination of a bundle; 0 keeps its own. }
         bundleNextSeconds: { type: integer, minimum: 0, maximum: 86400, description: Service time of the other destinations of a bundle; 0 keeps their own. }
+        priorityDistance: { type: integer, minimum: 0, maximum: 100, description: 'Optimization fine-tuning, percent: how much the distance counts. All three at 0 leave it to the directions bias.' }
+        priorityTravel: { type: integer, minimum: 0, maximum: 100, description: 'Optimization fine-tuning, percent: how much the time on the road counts.' }
+        priorityWait: { type: integer, minimum: 0, maximum: 100, description: 'Optimization fine-tuning, percent: how much the waiting for time windows to open counts.' }
     Proof:
       type: object
       required: [id, kind, by, key, at]

@@ -137,6 +137,30 @@ test('UC-16.8 one service time is set for every stop but the start', async ({ pa
   expect(departures[0]).toBe(arrivals[0])
 })
 
+test('UC-16.21 the fine-tuning sliders decide whether re-optimization saves kilometres or waiting', async ({ page, request }) => {
+  // Stop A is on the way to Stop B but opens only at noon: going to B first spends part of the wait driving.
+  const route = await makeRoute(request, { stops: 2 })
+  const api = backdoor(request, route)
+  await api.settings({ roundTrip: false })
+  await api.windows('Stop A', [720, 780])
+  await openEditor(page, route)
+  const tune = async (distance: string, travel: string, wait: string) => {
+    await page.getByRole('button', { name: 'Route settings' }).click()
+    await settings(page).getByRole('slider', { name: 'Prioritize Distance' }).fill(distance)
+    await settings(page).getByRole('slider', { name: 'Prioritize Travel Time' }).fill(travel)
+    await settings(page).getByRole('slider', { name: 'Prioritize Wait Time' }).fill(wait)
+    await save(page)
+    await expect(settings(page)).toHaveCount(0)
+    await choose(page, 'Route', 'Re-Optimize')
+  }
+  await tune('100', '0', '0')
+  await expect.poll(saved(request, route.id)).toMatchObject({ priorityDistance: 100, priorityTravel: 0, priorityWait: 0 })
+  await order(request, route.id, ['Stop A', 'Stop B'])
+  await tune('0', '0', '100')
+  await expect.poll(saved(request, route.id)).toMatchObject({ priorityDistance: 0, priorityWait: 100 })
+  await order(request, route.id, ['Stop B', 'Stop A'])
+})
+
 const startOf = (request: Request, id: string) => async () => (await getRoute(request, id)).startMinutes
 
 test('UC-16.13 a flexible start time keeps its range, filled in from the start time', async ({ page, request }) => {

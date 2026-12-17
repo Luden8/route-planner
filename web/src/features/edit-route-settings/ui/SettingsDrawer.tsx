@@ -8,7 +8,7 @@ import { Button, Select, Toggle, inputClass } from '@/shared/ui'
 const SECTIONS: Record<string, string[]> = {
   General: ['Route Name', 'Assign User and Vehicle', 'Facility'],
   Schedule: ['Start Time', 'Flexible Start Time', 'Extra Time', 'Service Time'],
-  Optimization: ['Enable Optimization', 'Route End', 'Travel Mode', 'Distance Unit', 'Slowdown'],
+  Optimization: ['Enable Optimization', 'Route End', 'Travel Mode', 'Distance Unit', 'Slowdown', 'Optimization Fine-Tuning'],
   Restrictions: ['Directions', 'Avoid Highways', 'Avoid Tolls', 'Avoidance Zones', 'U-turns', 'Left Turns', 'Right Turns'],
 }
 /** Where a route finishes, as the two settings say it. */
@@ -63,6 +63,15 @@ export function SettingsDrawer({ route, onClose, onSave, prefix }: { route: Rout
         <b>{draft.settings[key]}%</b>
       </span>
       <input type="range" min={0} max={200} step={5} aria-label={label} className="w-full accent-brand-800" value={draft.settings[key]} onChange={(e) => setting({ [key]: Number(e.target.value) })} />
+    </label>
+  )
+  const priority = (label: string, key: 'priorityDistance' | 'priorityTravel' | 'priorityWait') => (
+    <label className="block">
+      <span className="flex justify-between">
+        {label}
+        <b>{draft.settings[key]}%</b>
+      </span>
+      <input type="range" min={0} max={100} step={5} aria-label={label} className="w-full accent-brand-800" value={draft.settings[key]} onChange={(e) => setting({ [key]: Number(e.target.value) })} />
     </label>
   )
   const override = draft.settings.serviceOverrideSeconds
@@ -233,6 +242,11 @@ export function SettingsDrawer({ route, onClose, onSave, prefix }: { route: Rout
               <Setting title="Slowdown" hint="Extra time for busy hours and heavy traffic.">
                 {percent('Service Time Slowdown', 'serviceSlowdown')}
                 {percent('Travel Time Slowdown', 'travelSlowdown')}
+              </Setting>
+              <Setting title="Optimization Fine-Tuning" hint="How much optimization cares about each. Higher means more important; all at 0 leaves it to Directions.">
+                {priority('Prioritize Distance', 'priorityDistance')}
+                {priority('Prioritize Travel Time', 'priorityTravel')}
+                {priority('Prioritize Wait Time', 'priorityWait')}
               </Setting>
             </section>
             <section id="settings-Restrictions" className="py-4">
