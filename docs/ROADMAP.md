@@ -42,7 +42,7 @@
 ### 3. Диспетчерская работа
 - Монитор операций и панель операций (operations-monitor, operations-dashboard), панель назначений (assignment-dashboard).
 - Инциденты: центр, отчёты, повтор записи (incident-center, incident-reports, incident-replay).
-- ~~Сообщения водителям~~ сделаны 18.12.2026 (UC-60; не сделано: голосовой ввод, заготовки, статусы доставки). Остались оповещения диспетчеру (driver-alerts: съезд с порядка, низкое соблюдение порядка).
+- ~~Сообщения водителям~~ сделаны 18.12.2026 (UC-60; голосовой ввод владельцу не нужен; не сделано: заготовки, статусы доставки). Остались оповещения диспетчеру (driver-alerts: съезд с порядка, низкое соблюдение порядка).
 - Геозоны и оповещения по ним (custom-geofences, geofence-triggered-alerts-forms).
 - Рабочие процессы и задачи водителю (workflows, workflow-tasks-driver-mobile-app).
 - Загрузка и разгрузка заказов, сканирование штрихкодов, планировщик загрузки (load-unload-orders, scan-order-barcodes, load-planner, upload-scans, sort-by-route-scan-orders).
