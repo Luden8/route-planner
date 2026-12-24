@@ -697,6 +697,7 @@ func avoidanceZones(t *testing.T, c client) {
 	templates(t, c)
 	messages(t, c)
 	activity(t, c)
+	geofences(t, c)
 }
 
 // messages: the office tells the driver of a route something, which the driver sees and cannot answer.
@@ -860,5 +861,95 @@ func activity(t *testing.T, c client) {
 	c.do("GET", "/activity?from="+day, "", 400)
 	for _, id := range []string{first, other, later} {
 		c.do("DELETE", "/routes/"+id, "", 204)
+	}
+}
+
+// geofences finds the visits of a driver from the positions, in the circle of the team or the area of a client.
+func geofences(t *testing.T, c client) {
+	c.do("PUT", "/directory/geofences", `{"enabled":true,"radius":5,"minVisitSeconds":0}`, 400)
+	c.do("PUT", "/directory/geofences", `{"enabled":true,"radius":100,"minVisitSeconds":4000}`, 400)
+	d := c.do("PUT", "/directory/geofences", `{"enabled":true,"radius":100,"minVisitSeconds":60}`, 200)
+	if g := d["geofences"].(map[string]any); g["enabled"] != true || g["radius"] != 100.0 || g["minVisitSeconds"] != 60.0 {
+		t.Fatalf("settings: %v", g)
+	}
+	defer c.do("PUT", "/directory/geofences", `{"enabled":false,"radius":150,"minVisitSeconds":0}`, 200)
+
+	// A client has an area of its own; one that is not drawn right is refused.
+	area := `"geofence":{"name":"Back gate","minVisitSeconds":30,"shape":{"type":"rectangle","points":[{"lat":29.7995,"lng":-95.4005},{"lat":29.8005,"lng":-95.3995}]}}`
+	c.do("POST", "/contacts", `{"contacts":[{"alias":"Gate","address":"1 Gate St","lat":29.8,"lng":-95.4,"geofence":{"name":"","minVisitSeconds":0,"shape":{"type":"circle","points":[{"lat":29,"lng":-95}],"radius":5}}}]}`, 400)
+	c.do("POST", "/contacts", `{"contacts":[{"alias":"Gate","address":"1 Gate St","lat":29.8,"lng":-95.4,"geofence":{"name":"x","minVisitSeconds":0,"shape":{"type":"polygon","points":[{"lat":29,"lng":-95},{"lat":29,"lng":-94}]}}}]}`, 409)
+	added := c.doList("POST", "/contacts", `{"contacts":[{"alias":"Gate","address":"1 Gate St","lat":29.8,"lng":-95.4,`+area+`},{"alias":"Plain","address":"2 Plain St","lat":29.9,"lng":-95.3}]}`, 201)
+	gate, plain := added[0], added[1]
+	if g, ok := gate["geofence"].(map[string]any); !ok || g["name"] != "Back gate" || g["minVisitSeconds"] != 30.0 || g["shape"].(map[string]any)["type"] != "rectangle" {
+		t.Fatalf("geofence: %v", gate["geofence"])
+	}
+	if plain["geofence"] != nil {
+		t.Fatalf("a client without one: %v", plain["geofence"])
+	}
+	stop := func(contact map[string]any) string {
+		return `{"alias":"` + contact["alias"].(string) + `","address":"x","lat":` + jsonNumber(contact["lat"]) + `,"lng":` + jsonNumber(contact["lng"]) + `,"contactId":` + jsonNumber(contact["id"]) + `}`
+	}
+	made := c.do("POST", "/routes", `{"name":"Geofences","date":"2031-06-01","startMinutes":540,"stops":[`+stop(gate)+`,`+stop(plain)+`]}`, 201)
+	id := "/routes/" + made["id"].(string)
+	defer func() {
+		c.do("DELETE", id, "", 204)
+		c.do("POST", "/contacts/remove", `{"ids":[`+jsonNumber(gate["id"])+`,`+jsonNumber(plain["id"])+`]}`, 204)
+	}()
+	arrival := func(alias string) (any, any) {
+		t.Helper()
+		for _, d := range c.do("GET", id, "", 200)["destinations"].([]any) {
+			if d := d.(map[string]any); d["alias"] == alias {
+				return d["arrivedAt"], d["departedAt"]
+			}
+		}
+		t.Fatalf("no stop %s", alias)
+		return nil, nil
+	}
+
+	// The driver stays at the gate for 40 s, which is enough for its 30, then at the plain stop, where the
+	// circle of the team asks for 60.
+	c.do("POST", id+"/tracking", `{"points":[{"second":32400,"lat":29.7999,"lng":-95.4,"speedKmh":0}]}`, 204)
+	if came, _ := arrival("Gate"); came != nil {
+		t.Fatalf("the gate was not stayed at for 30 s: %v", came)
+	}
+	c.do("POST", id+"/tracking", `{"points":[{"second":32440,"lat":29.7999,"lng":-95.4,"speedKmh":0}]}`, 204)
+	if came, left := arrival("Gate"); came != 540.0 || left != nil {
+		t.Fatalf("gate: came %v, left %v", came, left)
+	}
+	c.do("POST", id+"/tracking", `{"points":[{"second":32500,"lat":29.9,"lng":-95.3,"speedKmh":0}]}`, 204)
+	if came, left := arrival("Gate"); came != 540.0 || left != 541.0 {
+		t.Fatalf("gate: came %v, left %v", came, left)
+	}
+	if came, _ := arrival("Plain"); came != nil {
+		t.Fatalf("plain: came %v after one position", came)
+	}
+	c.do("POST", id+"/tracking", `{"points":[{"second":32560,"lat":29.9,"lng":-95.3,"speedKmh":0}]}`, 204)
+	if came, left := arrival("Plain"); came != 541.0 || left != nil {
+		t.Fatalf("plain: came %v, left %v", came, left)
+	}
+	c.do("POST", id+"/tracking", `{"points":[{"second":32700,"lat":30.5,"lng":-95.3,"speedKmh":50}]}`, 204)
+	if came, left := arrival("Plain"); came != 541.0 || left != 545.0 {
+		t.Fatalf("plain: came %v, left %v", came, left)
+	}
+	var found int
+	for _, e := range c.doList("GET", id+"/events", "", 200) {
+		if e["kind"] == "geofence" {
+			found++
+		}
+	}
+	if found != 4 {
+		t.Fatalf("%d geofence events, want 4", found)
+	}
+
+	// Switched off, positions say nothing about visits.
+	c.do("PUT", "/directory/geofences", `{"enabled":false,"radius":100,"minVisitSeconds":0}`, 200)
+	again := c.do("POST", "/routes", `{"name":"Geofences off","date":"2031-06-01","startMinutes":540,"stops":[`+stop(plain)+`]}`, 201)
+	off := "/routes/" + again["id"].(string)
+	defer c.do("DELETE", off, "", 204)
+	c.do("POST", off+"/tracking", `{"points":[{"second":32400,"lat":29.9,"lng":-95.3,"speedKmh":0},{"second":32500,"lat":29.9,"lng":-95.3,"speedKmh":0}]}`, 204)
+	for _, d := range c.do("GET", off, "", 200)["destinations"].([]any) {
+		if d.(map[string]any)["arrivedAt"] != nil {
+			t.Fatalf("found with geofences off: %v", d)
+		}
 	}
 }

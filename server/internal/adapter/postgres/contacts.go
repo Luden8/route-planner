@@ -9,26 +9,51 @@ import (
 )
 
 type contactDoc struct {
-	ID             int64       `json:"id"`
-	Alias          string      `json:"alias"`
-	Address        string      `json:"address"`
-	Lat            float64     `json:"lat"`
-	Lng            float64     `json:"lng"`
-	Group          string      `json:"group,omitempty"`
-	FirstName      string      `json:"firstName,omitempty"`
-	LastName       string      `json:"lastName,omitempty"`
-	Phone          string      `json:"phone,omitempty"`
-	Email          string      `json:"email,omitempty"`
-	ReferenceNo    string      `json:"referenceNo,omitempty"`
-	StopType       string      `json:"stopType"`
-	ServiceSeconds int         `json:"serviceSeconds"`
-	Priority       int         `json:"priority"`
-	Pieces         float64     `json:"pieces,omitempty"`
-	Weight         float64     `json:"weight,omitempty"`
-	Cube           float64     `json:"cube,omitempty"`
-	Revenue        float64     `json:"revenue,omitempty"`
-	TimeWindows    []windowDoc `json:"timeWindows,omitempty"`
-	Custom         []fieldDoc  `json:"custom,omitempty"`
+	ID             int64        `json:"id"`
+	Alias          string       `json:"alias"`
+	Address        string       `json:"address"`
+	Lat            float64      `json:"lat"`
+	Lng            float64      `json:"lng"`
+	Group          string       `json:"group,omitempty"`
+	FirstName      string       `json:"firstName,omitempty"`
+	LastName       string       `json:"lastName,omitempty"`
+	Phone          string       `json:"phone,omitempty"`
+	Email          string       `json:"email,omitempty"`
+	ReferenceNo    string       `json:"referenceNo,omitempty"`
+	StopType       string       `json:"stopType"`
+	ServiceSeconds int          `json:"serviceSeconds"`
+	Priority       int          `json:"priority"`
+	Pieces         float64      `json:"pieces,omitempty"`
+	Weight         float64      `json:"weight,omitempty"`
+	Cube           float64      `json:"cube,omitempty"`
+	Revenue        float64      `json:"revenue,omitempty"`
+	TimeWindows    []windowDoc  `json:"timeWindows,omitempty"`
+	Custom         []fieldDoc   `json:"custom,omitempty"`
+	Geofence       *geofenceDoc `json:"geofence,omitempty"`
+}
+
+type geofenceDoc struct {
+	Name            string     `json:"name"`
+	Kind            string     `json:"kind"`
+	Radius          float64    `json:"radius,omitempty"`
+	Points          []pointDoc `json:"points"`
+	MinVisitSeconds int        `json:"minVisitSeconds,omitempty"`
+}
+
+func geofenceToDoc(g *domain.Geofence) *geofenceDoc {
+	if g == nil {
+		return nil
+	}
+	return &geofenceDoc{Name: g.Name, Kind: g.Shape.Kind, Radius: g.Shape.Radius, MinVisitSeconds: g.MinVisitSeconds,
+		Points: each(g.Shape.Points, func(p domain.Point) pointDoc { return pointDoc(p) })}
+}
+
+func (d *geofenceDoc) toDomain() *domain.Geofence {
+	if d == nil {
+		return nil
+	}
+	return &domain.Geofence{Name: d.Name, MinVisitSeconds: d.MinVisitSeconds,
+		Shape: domain.Shape{Kind: d.Kind, Radius: d.Radius, Points: append([]domain.Point{}, each(d.Points, func(p pointDoc) domain.Point { return domain.Point(p) })...)}}
 }
 
 func contactToDoc(c domain.Contact) contactDoc {
@@ -39,6 +64,7 @@ func contactToDoc(c domain.Contact) contactDoc {
 		Pieces: c.Pieces, Weight: c.Weight, Cube: c.Cube, Revenue: c.Revenue,
 		TimeWindows: each(c.TimeWindows, func(w domain.TimeWindow) windowDoc { return windowDoc(w) }),
 		Custom:      each(c.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
+		Geofence:    geofenceToDoc(c.Geofence),
 	}
 }
 
@@ -50,6 +76,7 @@ func (d contactDoc) toDomain() domain.Contact {
 		Pieces: d.Pieces, Weight: d.Weight, Cube: d.Cube, Revenue: d.Revenue,
 		TimeWindows: append([]domain.TimeWindow{}, each(d.TimeWindows, func(w windowDoc) domain.TimeWindow { return domain.TimeWindow(w) })...),
 		Custom:      append([]domain.Field{}, each(d.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) })...),
+		Geofence:    d.Geofence.toDomain(),
 	}
 }
 

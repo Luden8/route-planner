@@ -30,8 +30,22 @@ func contactIn(c NewContact) domain.Contact {
 		StopType:       string(value(c.StopType, StopType(blank.StopType))),
 		ServiceSeconds: value(c.ServiceSeconds, blank.ServiceSeconds), Priority: value(c.Priority, blank.Priority),
 		Pieces: number(c.Pieces), Weight: number(c.Weight), Cube: number(c.Cube), Revenue: number(c.Revenue),
-		TimeWindows: windows, Custom: fieldsIn(c.Custom),
+		TimeWindows: windows, Custom: fieldsIn(c.Custom), Geofence: geofenceIn(c.Geofence),
 	}
+}
+
+func geofenceIn(g *Geofence) *domain.Geofence {
+	if g == nil {
+		return nil
+	}
+	return &domain.Geofence{Name: g.Name, Shape: shapeIn(g.Shape), MinVisitSeconds: g.MinVisitSeconds}
+}
+
+func geofenceOut(g *domain.Geofence) *Geofence {
+	if g == nil {
+		return nil
+	}
+	return &Geofence{Name: g.Name, Shape: shapeOut(g.Shape), MinVisitSeconds: g.MinVisitSeconds}
 }
 
 func contactOut(c domain.Contact) Contact {
@@ -44,7 +58,7 @@ func contactOut(c domain.Contact) Contact {
 		Group: c.Group, FirstName: c.FirstName, LastName: c.LastName, Phone: c.Phone, Email: c.Email, ReferenceNo: c.ReferenceNo,
 		StopType: StopType(c.StopType), ServiceSeconds: c.ServiceSeconds, Priority: c.Priority,
 		Pieces: c.Pieces, Weight: c.Weight, Cube: c.Cube, Revenue: c.Revenue,
-		TimeWindows: windows, Custom: fieldsOut(c.Custom),
+		TimeWindows: windows, Custom: fieldsOut(c.Custom), Geofence: geofenceOut(c.Geofence),
 	}
 }
 

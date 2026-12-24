@@ -51,6 +51,13 @@ type directoryDoc struct {
 	Skills         map[string][]string `json:"skills,omitempty"`
 	Depot          *depotDoc           `json:"depot,omitempty"`
 	Alerts         alertsDoc           `json:"alerts,omitempty"`
+	Geofences      geofencesDoc        `json:"geofences,omitempty"`
+}
+
+type geofencesDoc struct {
+	Auto            bool `json:"auto,omitempty"`
+	Radius          int  `json:"radius,omitempty"`
+	MinVisitSeconds int  `json:"minVisitSeconds,omitempty"`
 }
 
 type alertsDoc struct {
@@ -66,7 +73,7 @@ type depotDoc struct {
 
 func directoryToDoc(d domain.Directory) directoryDoc {
 	return directoryDoc{
-		Depot: (*depotDoc)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: alertsDoc(d.Alerts),
+		Depot: (*depotDoc)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: alertsDoc(d.Alerts), Geofences: geofencesDoc(d.Geofences),
 		ServiceRules: each(d.ServiceRules, func(v domain.ServiceRule) serviceRuleDoc {
 			return serviceRuleDoc{v.Name, v.ServiceType, v.Customer, v.BaseSeconds, v.Relative, v.Priority,
 				each(v.Ranges, func(q domain.QuantityRange) quantityRangeDoc { return quantityRangeDoc(q) })}
@@ -81,7 +88,7 @@ func directoryToDoc(d domain.Directory) directoryDoc {
 
 func (d directoryDoc) toDomain() domain.Directory {
 	return domain.Directory{
-		Depot: (*domain.Depot)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: domain.DriverAlerts(d.Alerts),
+		Depot: (*domain.Depot)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: domain.DriverAlerts(d.Alerts), Geofences: domain.Geofences(d.Geofences),
 		ServiceRules: each(d.ServiceRules, func(v serviceRuleDoc) domain.ServiceRule {
 			return domain.ServiceRule{Name: v.Name, ServiceType: v.ServiceType, Customer: v.Customer, BaseSeconds: v.BaseSeconds, Relative: v.Relative, Priority: v.Priority,
 				Ranges: each(v.Ranges, func(q quantityRangeDoc) domain.QuantityRange { return domain.QuantityRange(q) })}

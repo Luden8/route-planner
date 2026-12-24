@@ -193,6 +193,16 @@ export interface DriverAlerts {
   adherence: number
 }
 
+/** How a driver's positions tell that they are at a stop. */
+export interface GeofenceSettings {
+  /** Arrivals and departures are written down from the positions. */
+  enabled: boolean
+  /** Metres; the circle around a stop that has no geofence of its own. */
+  radius: number
+  /** How long the driver stays inside for the visit to count. */
+  minVisitSeconds: number
+}
+
 /** What a team sets once: the names routes are assigned to and where they start. */
 export interface Directory {
   /** Absent until chosen: new routes then start at a demonstration point. */
@@ -210,8 +220,9 @@ export interface Directory {
   defaultProfile: string
   serviceRules: ServiceRule[]
   alerts: DriverAlerts
+  geofences: GeofenceSettings
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts' | 'geofences'>
 
 export interface PlannedRoute {
   /** Null while only looking. */
@@ -241,6 +252,14 @@ export interface Insertion {
   late: number
 }
 
+/** The area of a client in which a driver counts as being at the stop. */
+export interface Geofence {
+  name: string
+  shape: Shape
+  /** How long the driver stays inside for the visit to count. */
+  minVisitSeconds: number
+}
+
 /** A saved client of the address book. */
 export interface Contact {
   id: number
@@ -263,6 +282,8 @@ export interface Contact {
   revenue: number
   timeWindows: TimeWindow[]
   custom: { name: string; value: string }[]
+  /** The area of the client; absent takes the circle of the team. */
+  geofence?: Geofence
 }
 export type NewContact = Omit<Contact, 'id'>
 /** How many contacts the server takes at a time. */

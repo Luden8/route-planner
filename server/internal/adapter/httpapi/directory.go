@@ -50,7 +50,8 @@ func directoryOut(d domain.Directory) Directory {
 		Depot:   (*Depot)(d.Depot),
 		Drivers: names(d.Drivers), Facilities: names(d.Facilities), Contracts: names(d.Contracts),
 		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles, DriverSkills: driverSkills, Profiles: profiles, DefaultProfile: d.DefaultProfile, ServiceRules: serviceRules,
-		Alerts: DriverAlerts{Voice: d.Alerts.Voice, Adherence: d.Alerts.Threshold()},
+		Alerts:    DriverAlerts{Voice: d.Alerts.Voice, Adherence: d.Alerts.Threshold()},
+		Geofences: GeofenceSettings{Enabled: d.Geofences.Auto, Radius: d.Geofences.Meters(), MinVisitSeconds: d.Geofences.MinVisitSeconds},
 	}
 }
 
@@ -64,6 +65,13 @@ func (h handler) SetDepot(w http.ResponseWriter, r *http.Request) {
 func (h handler) SetAlerts(w http.ResponseWriter, r *http.Request) {
 	if body, ok := decode[DriverAlerts](w, r); ok {
 		d, err := h.routes.SetAlerts(r.Context(), body.Voice, body.Adherence)
+		respondDirectory(w, http.StatusOK, d, err)
+	}
+}
+
+func (h handler) SetGeofences(w http.ResponseWriter, r *http.Request) {
+	if body, ok := decode[GeofenceSettings](w, r); ok {
+		d, err := h.routes.SetGeofences(r.Context(), domain.Geofences{Auto: body.Enabled, Radius: body.Radius, MinVisitSeconds: body.MinVisitSeconds})
 		respondDirectory(w, http.StatusOK, d, err)
 	}
 }

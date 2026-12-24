@@ -658,6 +658,20 @@
 
 Не сделано: **Live Map** и **Resource List** панели (карта есть отдельно в **Live**), **Distance** и **Total Time** (нужны пройденный путь и фактическое время), потолок оценки за пропущенные остановки, **Regions**, **Customers**, **Importance** в **Global Filters**, **Metrics** (**Service**, **Production**, **Safety**), **Operations Insight**, расстановка панелей, часовой пояс. **Operations Monitor** (экраны для стены) отдельно не сделан.
 
+### UC-64. Геозоны и автоматический приезд
+
+Прочитано 24.12.2026: custom-geofences, geofence-triggered-alerts-forms. Статьи не называют ни единиц, ни значений по умолчанию, ни того, что значит «Minimal Speed».
+
+- **UC-64.1** На странице **Team** блок **Geofences**: флажок **Detect visits from positions** (по умолчанию выключен), **Default Geofence Radius, m** (10–5000, по умолчанию 150) и **Minimum Visit Duration, s** (0–3600). Настройка общая и сохраняется; значение вне границ сервер не берёт (400).
+- **UC-64.2** В карточке клиента (**Edit Address** в адресной книге) раздел **Geofence**: пока своей геозоны нет, сказано, что берётся круг команды. **Set Custom Geofence** открывает окно **Custom Geofence** с картой: фигура рисуется как у территории (**Polygon**, **Rectangle**, **Circle**), красная точка — адрес клиента. Нужны **Geofence Name** и фигура, иначе сохранить нельзя; **Minimum Visit Duration, s** — как долго водитель остаётся внутри (по умолчанию 60). Геозона сохраняется вместе с клиентом (**Save** карточки); **Cancel** карточки её не сохраняет.
+- **UC-64.3** У клиента с геозоной видны её название, форма и минимум; **Edit Custom Geofence** меняет её, **Delete Custom Geofence** убирает, и снова действует круг команды.
+- **UC-64.4** При включённых геозонах положение водителя (телефон шлёт его на маршрут) пишет приезд на остановку: водитель пробыл в геозоне остановки не меньше минимума. Время приезда становится первым положением внутри. В **Activity** появляется «Arrival at “…” found at hh:mm from the positions». Пролёт мимо короче минимума приездом не считается.
+- **UC-64.5** Когда водитель выехал из геозоны, пишется и отъезд («Departure from “…” found at hh:mm…»), при следующем отчёте о положении. Время, которое водитель отметил сам, не меняется; если приезд отмечен вручную в другое время, отъезд тоже не дописывается.
+- **UC-64.6** У клиента со своей геозоной приезд ищется в ней (форма и минимум клиента), у остальных остановок — в круге команды вокруг адреса. Начало маршрута (склад) не посещается.
+- **UC-64.7** При выключенных геозонах положения ничего не пишут, как раньше. Состояние маршрута и отметка визита («Done» и так далее) от найденного приезда не меняются: итог визита водитель отмечает сам.
+
+Не сделано: свои геозоны у остановки или заказа вне адресной книги, **Minimal Speed**, оповещение водителя звуком при входе в геозону и экран заданий («workflow», **Mandatory Tasks**), значения `custom_trigger_open_notes_dialog`, слой геозон с фактом на карте.
+
 ### UC-35. Команда и машины
 
 - **UC-35.1** **Team** в списке: водители, машины, склады, контракты, клиенты, экипажи; новый водитель сразу доступен для назначения.
@@ -835,6 +849,7 @@
 | UC-51 заказы | ✅ `GET, POST /orders`, `PUT /orders/{id}`, `POST /orders/remove`, `POST /orders/bulk` `{ids, action: reschedule\|cancel\|restore, scheduledFor}`; `orderId` у остановки | `/api.v4/order.php` |
 | UC-59 шаблоны | ✅ `POST /routes/{id}/template`, `GET /templates`, `PUT /templates/{id}/recurrence`, `POST /templates/{id}/routes`, `DELETE /templates/{id}`; `recurrence` и `templateId` в маршруте | — |
 | UC-63 панель операций | ✅ `GET /activity?from&to&facility` | — |
+| UC-64 геозоны | ✅ `PUT /directory/geofences` `{enabled, radius, minVisitSeconds}`; `geofences` в `/directory`; `geofence` `{name, shape, minVisitSeconds}` у клиента; приезд и отъезд пишутся при `POST /routes/{id}/tracking` и `POST /driver/routes/{id}/tracking` | — |
 | UC-61 порядок посещений | ✅ `PUT /directory/alerts` `{voice, adherence}`; `alerts` в `/directory`; `alerts`, `sequenceAdherence` в маршруте, `outOfSequence` у остановки | — |
 | UC-60 сообщения водителю | ✅ `POST /routes/{id}/messages` `{text}`; `messages` в маршруте | — |
 | UC-57 правила времени обслуживания | ✅ `POST /service-rules`, `PUT /service-rules/{name}`, `DELETE /service-rules/{name}`; `serviceRules` в `/directory`; `POST /routes/{id}/service-rules` | — |

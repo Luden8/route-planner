@@ -59,33 +59,39 @@ func (t Territory) Checked() (Territory, error) {
 		return t, RuleError("The color of a territory is written #rrggbb")
 	}
 	t.Color = strings.ToLower(t.Color)
-	s := t.Shape
+	shape, err := checkedShape(t.Shape, "territory")
+	t.Shape = shape
+	return t, err
+}
+
+// checkedShape gives the shape as it is kept, or what is wrong with it; what names what it is the shape of.
+func checkedShape(s Shape, what string) (Shape, error) {
 	for _, p := range s.Points {
 		if !validPoint(p) {
-			return t, RuleError("A point of a territory is not on the Earth")
+			return s, RuleError("A point of a " + what + " is not on the Earth")
 		}
 	}
 	switch s.Kind {
 	case Polygon:
 		if len(s.Points) < 3 || len(s.Points) > maxPolygonPoints {
-			return t, RuleError("A polygon has from 3 to 500 corners")
+			return s, RuleError("A polygon has from 3 to 500 corners")
 		}
 	case Rectangle:
 		if len(s.Points) != 2 || s.Points[0].Lat == s.Points[1].Lat || s.Points[0].Lng == s.Points[1].Lng {
-			return t, RuleError("A rectangle is two opposite corners that differ in both directions")
+			return s, RuleError("A rectangle is two opposite corners that differ in both directions")
 		}
 	case Circle:
 		if len(s.Points) != 1 || !(s.Radius > 0 && s.Radius <= MaxRadius) {
-			return t, RuleError("A circle is a centre and a radius of up to 1000 km")
+			return s, RuleError("A circle is a centre and a radius of up to 1000 km")
 		}
 	default:
-		return t, RuleError("A territory is a polygon, a rectangle or a circle")
+		return s, RuleError("A " + what + " is a polygon, a rectangle or a circle")
 	}
 	if s.Kind != Circle {
-		t.Shape.Radius = 0
+		s.Radius = 0
 	}
-	t.Shape.Points = append([]Point{}, s.Points...)
-	return t, nil
+	s.Points = append([]Point{}, s.Points...)
+	return s, nil
 }
 
 // Contains tells whether the point is in the shape. A point on the edge may go either way; the

@@ -1,6 +1,7 @@
 import { ArrowLeft, Plus, Route as RouteIcon, Trash2, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ContactDrawer, TerritoryFilter, contains, matchesContact, stopOf, useContacts, useStore, useTerritories, visitsOf, type Contact } from '@/entities/route'
+import { GeofenceEditor } from '@/features/draw-areas'
 import { ImportDialog } from '@/features/import-addresses'
 import { InsertStopDialog, PlanDialog } from '@/features/plan-stops'
 import { Button, Modal, cx, inputClass } from '@/shared/ui'
@@ -87,7 +88,7 @@ export function AddressBookPage() {
       {!!shown.length && view === 'map' && <ContactsMap contacts={shown} query={query} onEdit={(contact) => setOpen({ kind: 'edit', contact })} />}
 
       {open?.kind === 'edit' && (
-        <ContactDrawer contact={open.contact} onClose={close} onSave={(c) => (open.contact ? book.edit(open.contact.id, c) : book.add([c]))} />
+        <ContactDrawer contact={open.contact} geofence={(props) => <GeofenceEditor {...props} />} onClose={close} onSave={(c) => (open.contact ? book.edit(open.contact.id, c) : book.add([c]))} />
       )}
       {open?.kind === 'upload' && <ImportDialog book={book.add} onClose={close} />}
       {open?.kind === 'plan' && <PlanDialog stops={open.contacts.map(stopOf)} name="Route from Address Book" onClose={close} />}

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { BLANK_CONTACT } from '../model/contacts'
 import { windowsBlocker } from '../model/rules'
-import { STOP_TYPE_LABELS, type Contact, type NewContact, type StopType } from '../model/types'
+import { STOP_TYPE_LABELS, type Contact, type Geofence, type NewContact, type StopType } from '../model/types'
 import { AddressSearch } from './AddressSearch'
 import { TimeWindows } from './TimeWindows'
 import { parsePoint } from '@/shared/lib'
@@ -13,12 +13,14 @@ const grid = 'grid gap-3 sm:grid-cols-2'
 const heading = 'pt-2 text-base font-semibold text-slate-900'
 
 /** A new contact, or the changes of one. Nothing is kept until Save. */
-export function ContactDrawer({ contact, title, extra, blocked, onSave, onClose }: {
+export function ContactDrawer({ contact, title, extra, geofence, blocked, onSave, onClose }: {
   /** What is edited, without its id; null starts from a blank one. */
   contact: NewContact | null
   title?: string
   /** More to fill in, shown after the address. */
   extra?: ReactNode
+  /** Edits the area of the client, if the page can: it gets the area and the place of the client. */
+  geofence?: (props: { value: Geofence | undefined; at: { lat: number; lng: number } | null; onChange: (value: Geofence | undefined) => void }) => ReactNode
   /** Why it cannot be saved yet, if it cannot, apart from what the drawer itself sees wrong. */
   blocked?: boolean
   /** Resolves to whether it was saved. */
@@ -105,6 +107,13 @@ export function ContactDrawer({ contact, title, extra, blocked, onSave, onClose 
 
         <h3 className={heading}>Time Windows</h3>
         <TimeWindows live value={draft.timeWindows} onSave={(timeWindows) => set({ timeWindows })} />
+
+        {geofence && (
+          <>
+            <h3 className={heading}>Geofence</h3>
+            {geofence({ value: draft.geofence, at: point, onChange: (value) => set({ geofence: value }) })}
+          </>
+        )}
 
         <h3 className={heading}>Custom Data</h3>
         <CustomFields

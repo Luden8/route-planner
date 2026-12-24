@@ -33,6 +33,8 @@ type Directory struct {
 	Depot *Depot
 	// Alerts say what drivers are told about the order of their visits.
 	Alerts DriverAlerts
+	// Geofences say how a driver's positions tell that they are at a stop.
+	Geofences Geofences
 }
 
 type Depot struct {

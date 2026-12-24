@@ -607,6 +607,14 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Directory' }
         default: { $ref: '#/components/responses/Error' }
+  /directory/geofences:
+    put:
+      operationId: setGeofences
+      description: Whether the arrival at a stop and the departure from it are found from the positions the driver's phone reports, the circle around a stop that has no geofence of its own, and how long a driver stays inside for a visit to count.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GeofenceSettings' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
   /directory/{kind}:
     parameters: [{ $ref: '#/components/parameters/Kind' }]
     post:
@@ -1273,7 +1281,7 @@ components:
         attributes: { allOf: [{ $ref: '#/components/schemas/Skills' }], description: What the vehicle has. Set by the skills call, ignored when the vehicle is added or its capacity changed. }
     Directory:
       type: object
-      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile, serviceRules, alerts]
+      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile, serviceRules, alerts, geofences]
       properties:
         drivers: { type: array, items: { type: string } }
         vehicles: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
@@ -1287,6 +1295,24 @@ components:
         driverSkills: { type: object, additionalProperties: { $ref: '#/components/schemas/Skills' }, description: The skills of each driver that has any. }
         depot: { $ref: '#/components/schemas/Depot' }
         alerts: { $ref: '#/components/schemas/DriverAlerts' }
+        geofences: { $ref: '#/components/schemas/GeofenceSettings' }
+    GeofenceSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, radius, minVisitSeconds]
+      properties:
+        enabled: { type: boolean, description: Arrivals and departures are written down from the positions of the driver. }
+        radius: { type: integer, minimum: 10, maximum: 5000, description: 'Metres; the circle around a stop that has no geofence of its own (150 until chosen).' }
+        minVisitSeconds: { type: integer, minimum: 0, maximum: 3600, description: How long the driver stays inside for the visit to count. }
+    Geofence:
+      type: object
+      additionalProperties: false
+      required: [name, shape, minVisitSeconds]
+      description: The area of a client, instead of the circle of the team.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        shape: { $ref: '#/components/schemas/Shape' }
+        minVisitSeconds: { type: integer, minimum: 0, maximum: 3600 }
     DriverAlerts:
       type: object
       additionalProperties: false
@@ -1396,6 +1422,7 @@ components:
         revenue: { $ref: '#/components/schemas/Amount' }
         timeWindows: { $ref: '#/components/schemas/TimeWindows' }
         custom: { $ref: '#/components/schemas/Fields' }
+        geofence: { $ref: '#/components/schemas/Geofence' }
     Contact:
       type: object
       required: [id, alias, address, lat, lng, group, firstName, lastName, phone, email, referenceNo, stopType, serviceSeconds, priority, pieces, weight, cube, revenue, timeWindows, custom]
@@ -1420,6 +1447,7 @@ components:
         revenue: { type: number, format: double }
         timeWindows: { $ref: '#/components/schemas/TimeWindows' }
         custom: { $ref: '#/components/schemas/Fields' }
+        geofence: { $ref: '#/components/schemas/Geofence', description: Absent for the circle of the team. }
     NewOrder:
       type: object
       additionalProperties: false

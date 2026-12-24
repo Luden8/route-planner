@@ -7,27 +7,35 @@ import (
 	"routeplanner/internal/domain"
 )
 
-func territoryIn(t NewTerritory) domain.Territory {
-	points := make([]domain.Point, len(t.Shape.Points))
-	for i, p := range t.Shape.Points {
+func shapeIn(s Shape) domain.Shape {
+	points := make([]domain.Point, len(s.Points))
+	for i, p := range s.Points {
 		points[i] = domain.Point{Lat: p.Lat, Lng: p.Lng}
 	}
-	return domain.Territory{Name: t.Name, Color: t.Color, Shape: domain.Shape{Kind: string(t.Shape.Type), Points: points, Radius: number(t.Shape.Radius)}, Avoid: t.Avoid != nil && *t.Avoid}
+	return domain.Shape{Kind: string(s.Type), Points: points, Radius: number(s.Radius)}
 }
 
-func territoryOut(t domain.Territory) Territory {
+func shapeOut(s domain.Shape) Shape {
 	points := make([]struct {
 		Lat float64 `json:"lat"`
 		Lng float64 `json:"lng"`
-	}, len(t.Shape.Points))
-	for i, p := range t.Shape.Points {
+	}, len(s.Points))
+	for i, p := range s.Points {
 		points[i].Lat, points[i].Lng = p.Lat, p.Lng
 	}
 	var radius *float64
-	if t.Shape.Kind == domain.Circle {
-		radius = &t.Shape.Radius
+	if s.Kind == domain.Circle {
+		radius = &s.Radius
 	}
-	return Territory{Id: t.ID, Name: t.Name, Color: t.Color, Shape: Shape{Type: ShapeType(t.Shape.Kind), Points: points, Radius: radius}, Avoid: t.Avoid}
+	return Shape{Type: ShapeType(s.Kind), Points: points, Radius: radius}
+}
+
+func territoryIn(t NewTerritory) domain.Territory {
+	return domain.Territory{Name: t.Name, Color: t.Color, Shape: shapeIn(t.Shape), Avoid: t.Avoid != nil && *t.Avoid}
+}
+
+func territoryOut(t domain.Territory) Territory {
+	return Territory{Id: t.ID, Name: t.Name, Color: t.Color, Shape: shapeOut(t.Shape), Avoid: t.Avoid}
 }
 
 func territoriesOut(list []domain.Territory) []Territory {

@@ -17,6 +17,8 @@ type Contact struct {
 	Pieces, Weight, Cube, Revenue       float64
 	TimeWindows                         []TimeWindow
 	Custom                              []Field
+	// Geofence is the area of the client; nil takes the circle of the team.
+	Geofence *Geofence
 }
 
 // Checked gives the contact as it is kept, or what is wrong with it.
@@ -32,6 +34,13 @@ func (c Contact) Checked() (Contact, error) {
 	}
 	if err := checkWindows(c.TimeWindows); err != nil {
 		return c, err
+	}
+	if c.Geofence != nil {
+		fence, err := c.Geofence.Checked()
+		if err != nil {
+			return c, err
+		}
+		c.Geofence = &fence
 	}
 	custom, err := mergeFields(nil, c.Custom)
 	c.Custom = custom

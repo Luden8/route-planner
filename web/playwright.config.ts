@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-import { API as API_URL, PASSWORD, WEB, WEB_SESSION } from './e2e/auth'
+import { API as API_URL, PASSWORD, WEB, WEB_PORT, WEB_SESSION } from './e2e/auth'
 
 // Own ports and database: a run does not touch the demo data or a running dev server.
 const API = new URL(API_URL).host
@@ -19,6 +19,6 @@ export default defineConfig({
   webServer: [
     { command: 'node e2e/router.mjs', url: `${ROUTER}/health` },
     { command: './e2e/api.sh', url: `http://${API}/api/v1/routes`, env: { ADDR: API, SEED_ROUTES: '200', ROUTER_URL: ROUTER, GEOCODER_URL: ROUTER, SOLVER_URL: ROUTER, ADMIN_PASSWORD: PASSWORD }, timeout: 180_000 },
-    { command: 'pnpm exec vite --port 5183 --strictPort --bypass-lock', url: WEB, env: { API_URL: `http://${API}` } },
+    { command: `pnpm exec vite --port ${WEB_PORT} --strictPort --bypass-lock`, url: WEB, env: { API_URL: `http://${API}` } },
   ],
 })
