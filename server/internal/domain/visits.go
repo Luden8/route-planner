@@ -70,7 +70,7 @@ func (r *Route) SetVisitStatus(stopID int64, report Report) error {
 		d.DepartedAt = report.Departed.Value
 	}
 	if status == Pending {
-		d.ArrivedAt, d.DepartedAt = nil, nil
+		d.ArrivedAt, d.DepartedAt, d.OutOfSequence = nil, nil, false
 	}
 	if d.ArrivedAt != nil && d.DepartedAt != nil && *d.DepartedAt < *d.ArrivedAt {
 		return RuleError("The driver cannot leave before arriving")

@@ -331,3 +331,58 @@ func TestStaticFilesListNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestDriverAlertsAboutTheOrderOfVisits(t *testing.T) {
+	anonymous, _ := newServer(t, httpapi.Config{})
+	boss := anonymous.logIn("boss", "boss password")
+	driver := anonymous.logIn("ann", "ann password")
+	id := boss.do("POST", "/routes", `{"name":"Order","date":"2026-12-07","startMinutes":540}`, 201)["id"].(string)
+	boss.do("PATCH", "/routes/"+id, `{"driver":"Driver 0001","vehicle":"Vehicle 0001"}`, 200)
+	var stops []string
+	for _, alias := range []string{"A", "B", "C"} {
+		added := boss.do("POST", "/routes/"+id+"/stops", `{"alias":"`+alias+`","address":"B","lat":29.8,"lng":-95.4}`, 201)
+		list := added["destinations"].([]any)
+		stops = append(stops, jsonNumber(list[len(list)-1].(map[string]any)["id"]))
+	}
+	boss.do("POST", "/routes/"+id+"/dispatch", "", 200)
+	own := "/driver/routes/" + id
+
+	if set := boss.do("GET", "/directory", "", 200)["alerts"].(map[string]any); set["voice"] != false || set["adherence"] != float64(80) {
+		t.Fatalf("alerts before a choice: %v", set)
+	}
+	driver.do("PUT", "/directory/alerts", `{"voice":true,"adherence":50}`, 403)
+	boss.do("PUT", "/directory/alerts", `{"voice":true,"adherence":101}`, 400)
+	if set := boss.do("PUT", "/directory/alerts", `{"voice":false,"adherence":80}`, 200)["alerts"].(map[string]any); set["voice"] != false {
+		t.Fatalf("alerts: %v", set)
+	}
+
+	// Not asked for: written to the history, not told to the driver.
+	quiet := driver.do("PUT", own+"/stops/"+stops[2]+"/visit", `{"status":"done"}`, 200)
+	if quiet["alerts"] != nil || quiet["sequenceAdherence"] != float64(0) || quiet["destinations"].([]any)[3].(map[string]any)["outOfSequence"] != true {
+		t.Fatalf("quiet: %v", quiet)
+	}
+	driver.do("PUT", own+"/stops/"+stops[2]+"/visit", `{"status":"pending"}`, 200)
+
+	boss.do("PUT", "/directory/alerts", `{"voice":true,"adherence":80}`, 200)
+	loud := driver.do("PUT", own+"/stops/"+stops[2]+"/visit", `{"status":"done"}`, 200)
+	told := loud["alerts"].([]any)
+	if len(told) != 2 || told[0].(map[string]any)["kind"] != "sequence" || told[1].(map[string]any)["kind"] != "adherence" ||
+		told[0].(map[string]any)["text"] != "You visited 'C' out of sequence on route 'Order'" {
+		t.Fatalf("told: %v", told)
+	}
+	// The office marking a stop is not the driver's doing.
+	boss.do("PUT", "/routes/"+id+"/stops/"+stops[1]+"/visit", `{"status":"done"}`, 200)
+	if after := boss.do("GET", "/routes/"+id, "", 200); len(after["alerts"].([]any)) != 2 {
+		t.Fatalf("the office was alerted: %v", after["alerts"])
+	}
+	history := boss.doList("GET", "/routes/"+id+"/events", "", 200)
+	var kinds []string
+	for _, e := range history {
+		if e["kind"] == "sequence" {
+			kinds = append(kinds, e["text"].(string))
+		}
+	}
+	if len(kinds) != 3 { // the quiet visit, the same visit again, and the warning
+		t.Fatalf("history: %v", kinds)
+	}
+}

@@ -69,6 +69,11 @@ func (u *Routes) SetDepot(ctx context.Context, depot domain.Depot) (domain.Direc
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetDepot(depot) })
 }
 
+// SetAlerts chooses whether drivers are told about visits out of sequence, and from which adherence down.
+func (u *Routes) SetAlerts(ctx context.Context, voice bool, adherence int) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetAlerts(voice, adherence) })
+}
+
 func (u *Routes) ClearDepot(ctx context.Context) (domain.Directory, error) {
 	return u.changeDirectory(ctx, func(d *domain.Directory) error {
 		d.Depot = nil

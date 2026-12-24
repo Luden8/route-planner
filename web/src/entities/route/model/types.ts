@@ -178,6 +178,13 @@ export interface Depot {
   lng: number
 }
 
+/** What drivers are told about the order of their visits. */
+export interface DriverAlerts {
+  voice: boolean
+  /** The percentage of visits in sequence under which the driver is warned; 0 for never. */
+  adherence: number
+}
+
 /** What a team sets once: the names routes are assigned to and where they start. */
 export interface Directory {
   /** Absent until chosen: new routes then start at a demonstration point. */
@@ -194,8 +201,9 @@ export interface Directory {
   /** The profile the forms offer first; empty while there are none. */
   defaultProfile: string
   serviceRules: ServiceRule[]
+  alerts: DriverAlerts
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts'>
 
 export interface PlannedRoute {
   /** Null while only looking. */
@@ -342,6 +350,8 @@ export interface Destination {
   /** Reported times, minutes from midnight of the route date. */
   arrivedAt: number | null
   departedAt: number | null
+  /** The driver reported it while an earlier stop was still to be visited. */
+  outOfSequence?: boolean
 }
 
 /** The road from one destination to another. */
@@ -476,6 +486,10 @@ export interface Route {
   templateId?: string
   /** What the office told the driver, oldest first. The driver cannot answer. */
   messages?: Message[]
+  /** What the driver was told about the order of the visits, oldest first. */
+  alerts?: Alert[]
+  /** The percentage of the visited stops that were visited in their place; absent while nothing is visited. */
+  sequenceAdherence?: number
 }
 
 export type Frequency = 'daily' | 'weekly' | 'monthly' | 'annually'
@@ -518,6 +532,13 @@ export interface Recurrence extends RecurrenceInput {
   /** The days of the next 60 on which a route is made. */
   upcoming: string[]
   summary: string
+}
+
+export interface Alert {
+  id: number
+  at: string
+  kind: 'sequence' | 'adherence'
+  text: string
 }
 
 export interface Message {

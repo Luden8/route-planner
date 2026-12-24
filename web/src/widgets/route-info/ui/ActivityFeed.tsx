@@ -7,7 +7,7 @@ import { inputClass } from '@/shared/ui'
 /** The kinds of the server, grouped the way one looks for them. */
 const FILTERS = {
   all: { label: 'All events', kinds: [] },
-  visits: { label: 'Visits', kinds: ['visit', 'late', 'proof'] },
+  visits: { label: 'Visits', kinds: ['visit', 'late', 'proof', 'sequence'] },
   stops: { label: 'Destinations', kinds: ['stops'] },
   notes: { label: 'Notes', kinds: ['note'] },
   messages: { label: 'Messages to the driver', kinds: ['voice'] },

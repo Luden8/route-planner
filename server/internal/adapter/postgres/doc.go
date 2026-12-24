@@ -31,17 +31,18 @@ type destinationDoc struct {
 	Pieces         float64  `json:"pieces"`
 	Weight         float64  `json:"weight"`
 
-	ServiceType  string     `json:"serviceType,omitempty"`
-	ServiceCode  string     `json:"serviceCode,omitempty"`
-	CustomerName string     `json:"customerName,omitempty"`
-	Phone        string     `json:"phone,omitempty"`
-	Email        string     `json:"email,omitempty"`
-	Custom       []fieldDoc `json:"custom,omitempty"`
-	ArrivedAt    *int       `json:"arrivedAt,omitempty"`
-	DepartedAt   *int       `json:"departedAt,omitempty"`
-	Proofs       []proofDoc `json:"proofs,omitempty"`
-	ContactID    int64      `json:"contactId,omitempty"`
-	OrderID      int64      `json:"orderId,omitempty"`
+	ServiceType   string     `json:"serviceType,omitempty"`
+	ServiceCode   string     `json:"serviceCode,omitempty"`
+	CustomerName  string     `json:"customerName,omitempty"`
+	Phone         string     `json:"phone,omitempty"`
+	Email         string     `json:"email,omitempty"`
+	Custom        []fieldDoc `json:"custom,omitempty"`
+	ArrivedAt     *int       `json:"arrivedAt,omitempty"`
+	OutOfSequence bool       `json:"outOfSequence,omitempty"`
+	DepartedAt    *int       `json:"departedAt,omitempty"`
+	Proofs        []proofDoc `json:"proofs,omitempty"`
+	ContactID     int64      `json:"contactId,omitempty"`
+	OrderID       int64      `json:"orderId,omitempty"`
 }
 
 type proofDoc struct {
@@ -109,7 +110,7 @@ func destinationToDoc(d domain.Destination) destinationDoc {
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
-		Custom: each(d.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt,
+		Custom: each(d.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt, OutOfSequence: d.OutOfSequence,
 		Proofs: each(d.Proofs, func(p domain.Proof) proofDoc { return proofDoc(p) }), ContactID: d.ContactID, OrderID: d.OrderID,
 	}
 }
@@ -138,7 +139,7 @@ func (d destinationDoc) toDomain() domain.Destination {
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
-		Custom: each(d.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt,
+		Custom: each(d.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }), ArrivedAt: d.ArrivedAt, DepartedAt: d.DepartedAt, OutOfSequence: d.OutOfSequence,
 		Proofs: each(d.Proofs, func(p proofDoc) domain.Proof { return domain.Proof(p) }), ContactID: d.ContactID, OrderID: d.OrderID,
 	}
 }
@@ -178,31 +179,40 @@ type settingsDoc struct {
 }
 
 type routeDoc struct {
-	ID           string           `json:"id"`
-	Name         string           `json:"name"`
-	Date         string           `json:"date"`
-	StartMinutes int              `json:"startMinutes"`
-	CreatedAt    string           `json:"createdAt"`
-	Driver       *string          `json:"driver"`
-	Vehicle      *string          `json:"vehicle"`
-	Facility     *string          `json:"facility"`
-	Contract     *string          `json:"contract"`
-	Status       string           `json:"status"`
-	DispatchedAt *string          `json:"dispatchedAt"`
-	Locked       bool             `json:"locked"`
-	Settings     settingsDoc      `json:"settings"`
-	Destinations []destinationDoc `json:"destinations"`
-	Roads        []legDoc         `json:"roads,omitempty"`
-	Customer     *string          `json:"customer,omitempty"`
-	Crew         *string          `json:"crew,omitempty"`
-	Equipment    []string         `json:"equipment,omitempty"`
-	Custom       []fieldDoc       `json:"custom,omitempty"`
-	Breaks       []breakDoc       `json:"breaks,omitempty"`
-	Share        string           `json:"share,omitempty"`
-	Events       []eventDoc       `json:"events,omitempty"`
-	Recurrence   *recurrenceDoc   `json:"recurrence,omitempty"`
-	Messages     []messageDoc     `json:"messages,omitempty"`
-	TemplateID   string           `json:"templateId,omitempty"`
+	ID               string           `json:"id"`
+	Name             string           `json:"name"`
+	Date             string           `json:"date"`
+	StartMinutes     int              `json:"startMinutes"`
+	CreatedAt        string           `json:"createdAt"`
+	Driver           *string          `json:"driver"`
+	Vehicle          *string          `json:"vehicle"`
+	Facility         *string          `json:"facility"`
+	Contract         *string          `json:"contract"`
+	Status           string           `json:"status"`
+	DispatchedAt     *string          `json:"dispatchedAt"`
+	Locked           bool             `json:"locked"`
+	Settings         settingsDoc      `json:"settings"`
+	Destinations     []destinationDoc `json:"destinations"`
+	Roads            []legDoc         `json:"roads,omitempty"`
+	Customer         *string          `json:"customer,omitempty"`
+	Crew             *string          `json:"crew,omitempty"`
+	Equipment        []string         `json:"equipment,omitempty"`
+	Custom           []fieldDoc       `json:"custom,omitempty"`
+	Breaks           []breakDoc       `json:"breaks,omitempty"`
+	Share            string           `json:"share,omitempty"`
+	Events           []eventDoc       `json:"events,omitempty"`
+	Recurrence       *recurrenceDoc   `json:"recurrence,omitempty"`
+	Messages         []messageDoc     `json:"messages,omitempty"`
+	Alerts           []alertDoc       `json:"alerts,omitempty"`
+	AdherenceAlertAt string           `json:"adherenceAlertAt,omitempty"`
+	TemplateID       string           `json:"templateId,omitempty"`
+}
+
+type alertDoc struct {
+	ID   int64  `json:"id"`
+	At   string `json:"at"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 }
 
 type messageDoc struct {
@@ -279,7 +289,8 @@ func toDoc(r domain.Route) routeDoc {
 		Customer: r.Customer, Crew: r.Crew, Equipment: r.Equipment, Share: r.Share, Events: events,
 		Recurrence: recurrenceToDoc(r.Recurrence), TemplateID: r.TemplateID,
 		Messages: each(r.Messages, func(m domain.Message) messageDoc { return messageDoc(m) }),
-		Custom:   each(r.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
+		Alerts:   each(r.Alerts, func(a domain.Alert) alertDoc { return alertDoc(a) }), AdherenceAlertAt: r.AdherenceAlertAt,
+		Custom: each(r.Custom, func(f domain.Field) fieldDoc { return fieldDoc(f) }),
 		Breaks: each(r.Breaks, func(b domain.Break) breakDoc {
 			return breakDoc{Type: b.Type, After: b.After, Minutes: b.Minutes, Repeats: b.Repeats}
 		}),
@@ -312,7 +323,8 @@ func (r routeDoc) toDomain() domain.Route {
 		Customer: r.Customer, Crew: r.Crew, Equipment: equipment, Share: r.Share, Events: events,
 		Recurrence: r.Recurrence.toDomain(), TemplateID: r.TemplateID,
 		Messages: each(r.Messages, func(m messageDoc) domain.Message { return domain.Message(m) }),
-		Custom:   each(r.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }),
+		Alerts:   each(r.Alerts, func(a alertDoc) domain.Alert { return domain.Alert(a) }), AdherenceAlertAt: r.AdherenceAlertAt,
+		Custom: each(r.Custom, func(f fieldDoc) domain.Field { return domain.Field(f) }),
 		Breaks: each(r.Breaks, func(b breakDoc) domain.Break {
 			if b.Type == "" {
 				return domain.Break{Type: domain.AfterElapsed, After: max(1, b.From-r.StartMinutes), Minutes: b.Minutes, Repeats: 1}

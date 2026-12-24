@@ -31,6 +31,8 @@ type Directory struct {
 	ServiceRules []ServiceRule
 	// Depot is where new routes start; nil until one is chosen.
 	Depot *Depot
+	// Alerts say what drivers are told about the order of their visits.
+	Alerts DriverAlerts
 }
 
 type Depot struct {

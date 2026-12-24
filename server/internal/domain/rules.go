@@ -151,7 +151,7 @@ func (r *Route) SetStatus(status string) {
 	for i := range r.Destinations {
 		switch d := &r.Destinations[i]; {
 		case status == Planned || d.IsDepot:
-			d.VisitStatus, d.ArrivedAt, d.DepartedAt = Pending, nil, nil
+			d.VisitStatus, d.ArrivedAt, d.DepartedAt, d.OutOfSequence = Pending, nil, nil, false
 		case !d.Reported():
 			d.VisitStatus = Done
 		}
@@ -176,7 +176,7 @@ func (r Route) Copy(id, createdAt string) Route {
 	r.Destinations = slices.Clone(r.Destinations)
 	// The legs name the stops of the original, which the copy does not share.
 	r.Roads = nil
-	r.Share, r.Events, r.Messages = "", nil, nil
+	r.Share, r.Events, r.Messages, r.Alerts, r.AdherenceAlertAt = "", nil, nil, nil, ""
 	if r.Recurrence != nil {
 		again := *r.Recurrence
 		again.Rules, again.Exceptions, again.Generated = slices.Clone(again.Rules), slices.Clone(again.Exceptions), nil
@@ -456,7 +456,7 @@ func (r *Route) DuplicateStop(id, newID int64) error {
 	}
 	copied := r.Destinations[i]
 	copied.ID, copied.VisitStatus, copied.Notes = newID, Pending, append([]Note{}, copied.Notes...)
-	copied.ArrivedAt, copied.DepartedAt, copied.Proofs = nil, nil, []Proof{}
+	copied.ArrivedAt, copied.DepartedAt, copied.Proofs, copied.OutOfSequence = nil, nil, []Proof{}, false
 	at := min(max(i+1, firstMovable(r.Destinations)), movableEnd(r.Destinations, r.Settings.LockLast))
 	r.Destinations = slices.Insert(slices.Clone(r.Destinations), at, copied)
 	r.reopen()

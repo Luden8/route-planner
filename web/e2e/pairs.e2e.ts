@@ -28,8 +28,10 @@ test('UC-54.1 a pickup and its drop-off are tied by the label in Pair, which the
   await openStop(page, 'Stop B')
   await commit(page, 'Pair', 'order 7')
   await expect(stopRow(page, 'Stop B')).toContainText('Pair order 7')
-  const [, a, b] = (await getRoute(request, route.id)).destinations
-  expect([a, b]).toMatchObject([{ stopType: 'PICKUP', pair: 'order 7' }, { stopType: 'DELIVERY', pair: 'order 7' }])
+  // The list shows the change before the server has answered, so the server is waited for.
+  await expect
+    .poll(async () => (await getRoute(request, route.id)).destinations.slice(1))
+    .toMatchObject([{ stopType: 'PICKUP', pair: 'order 7' }, { stopType: 'DELIVERY', pair: 'order 7' }])
   // The label is cleared by emptying the field.
   await commit(page, 'Pair', '')
   await expect(stopRow(page, 'Stop B')).not.toContainText('Pair')

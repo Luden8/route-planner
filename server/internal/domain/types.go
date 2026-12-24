@@ -48,6 +48,8 @@ type Destination struct {
 	// ArrivedAt and DepartedAt are what was reported, minutes from midnight of the route date.
 	ArrivedAt  *int
 	DepartedAt *int
+	// OutOfSequence is set when the driver reported it while an earlier stop was still to be visited.
+	OutOfSequence bool
 	// ContactID is the address book contact it was made from, 0 for none.
 	ContactID int64
 	// OrderID is the order it was made from, 0 for none.
@@ -145,8 +147,12 @@ type Route struct {
 	// Recurrence is set on a route template, which is never driven; TemplateID names the template a route came from.
 	Recurrence *Recurrence
 	// Messages are what the office told the driver, oldest first.
-	Messages   []Message
-	TemplateID string
+	Messages []Message
+	// Alerts are what the driver was told about the order of the visits, oldest first; AdherenceAlertAt is
+	// when they were last warned about low adherence (RFC 3339).
+	Alerts           []Alert
+	AdherenceAlertAt string
+	TemplateID       string
 }
 
 // Leg is the road from one destination to another.

@@ -138,6 +138,7 @@ export function StopList({ destinations, schedule, selectedId, lockLast, bundleB
                     )}
                     {early.has(d.id) && <b className="text-red-700">Before its pickup</b>}
                     <VisitBadge status={d.visitStatus} />
+                    {d.outOfSequence && <b className="text-amber-700" title="The driver visited it before an earlier stop">Out of sequence</b>}
                     {d.notes.length > 0 && (
                       <span className="inline-flex items-center gap-1" title={`${d.notes.length} notes`}><StickyNote className="size-4" />{d.notes.length}</span>
                     )}

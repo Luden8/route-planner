@@ -4,6 +4,7 @@ import { MAX_SKILL_LEN, formatSkills, parseSkills, useStore, type DirectoryKind,
 import { Button, cx, inputClass } from '@/shared/ui'
 import { Accounts } from './Accounts'
 import { Depot } from './Depot'
+import { DriverAlerts } from './DriverAlerts'
 
 const LISTS = { drivers: 'Drivers', facilities: 'Facilities', contracts: 'Contracts', customers: 'Customers', crews: 'Crews' } as const
 const CAPACITIES = [['pieces', 'Pieces'], ['weight', 'Weight'], ['cube', 'Cube'], ['revenue', 'Revenue, $']] as const
@@ -72,6 +73,7 @@ export function TeamPage() {
       </header>
 
       <Depot className={card} />
+      <DriverAlerts className={card} />
 
       <section aria-label="Vehicles" className={cx(card, 'mb-4')}>
         <h2 className="mb-2 font-semibold text-slate-900">Vehicles</h2>

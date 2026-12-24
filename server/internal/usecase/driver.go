@@ -61,12 +61,12 @@ func (u *Routes) Own(ctx context.Context, driver, id string) (domain.Route, erro
 	return r.ForDriver(), nil
 }
 
-func (u *Routes) asDriver(ctx context.Context, driver, id string, fn func(*domain.Route) error) (domain.Route, error) {
-	r, err := u.change(ctx, id, func(_ Tx, r *domain.Route) error {
+func (u *Routes) asDriver(ctx context.Context, driver, id string, fn func(Tx, *domain.Route) error) (domain.Route, error) {
+	r, err := u.change(ctx, id, func(tx Tx, r *domain.Route) error {
 		if !r.DrivenBy(driver) {
 			return domain.ErrNoRoute
 		}
-		return fn(r)
+		return fn(tx, r)
 	})
 	if err != nil {
 		return domain.Route{}, err
@@ -75,16 +75,27 @@ func (u *Routes) asDriver(ctx context.Context, driver, id string, fn func(*domai
 }
 
 func (u *Routes) DriverStatus(ctx context.Context, driver, id, status string) (domain.Route, error) {
-	return u.asDriver(ctx, driver, id, func(r *domain.Route) error { return r.DriverStatus(status) })
+	return u.asDriver(ctx, driver, id, func(_ Tx, r *domain.Route) error { return r.DriverStatus(status) })
 }
 
 func (u *Routes) DriverVisit(ctx context.Context, driver, id string, stopID int64, report domain.Report) (domain.Route, error) {
-	return u.asDriver(ctx, driver, id, func(r *domain.Route) error { return r.SetVisitStatus(stopID, report) })
+	return u.asDriver(ctx, driver, id, func(tx Tx, r *domain.Route) error {
+		before := snapshot(*r)
+		if err := r.SetVisitStatus(stopID, report); err != nil {
+			return err
+		}
+		directory, err := tx.Directory()
+		if err != nil {
+			return err
+		}
+		r.CheckSequence(stopID, before, directory.Alerts, u.now(), actor(ctx))
+		return nil
+	})
 }
 
 // DriverNote adds a note once: a phone that lost the answer sends the same one again.
 func (u *Routes) DriverNote(ctx context.Context, driver, id string, stopID int64, text string) (domain.Route, error) {
-	return u.asDriver(ctx, driver, id, func(r *domain.Route) error {
+	return u.asDriver(ctx, driver, id, func(_ Tx, r *domain.Route) error {
 		for _, d := range r.Destinations {
 			if d.ID == stopID && len(d.Notes) > 0 && d.Notes[len(d.Notes)-1].Text == text {
 				return nil

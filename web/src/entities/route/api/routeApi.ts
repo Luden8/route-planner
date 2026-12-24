@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { RecurrenceInput, Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
+import type { RecurrenceInput, Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DriverAlerts, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -91,6 +91,7 @@ export const api = {
   directory: () => request<Directory>('GET', '/directory'),
   setDepot: (depot: Depot) => request<Directory>('PUT', '/directory/depot', depot),
   clearDepot: () => request<Directory>('DELETE', '/directory/depot'),
+  setAlerts: (alerts: DriverAlerts) => request<Directory>('PUT', '/directory/alerts', alerts),
   addEntry: (kind: DirectoryKind, entry: { name: string }) => request<Directory>('POST', `/directory/${kind}`, entry),
   setCapacity: (vehicle: Vehicle) => request<Directory>('PUT', `/directory/vehicles/${encodeURIComponent(vehicle.name)}`, vehicle),
   setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) =>

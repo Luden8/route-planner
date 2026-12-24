@@ -622,6 +622,16 @@
 
 Не нужно (решение владельца 18.12.2026): ввод сообщения голосом. Не сделано: заготовки текста, отметки «доставлено/прочитано», оповещения диспетчеру о съезде с порядка и о низком соблюдении порядка (driver-alerts).
 
+### UC-61. Порядок посещений и оповещения водителю
+
+- **UC-61.1** На странице **Team** блок **Driver alerts**: флажок **Driver voice alerts** (по умолчанию выключен) и **Low sequence adherence, %** (0–100, по умолчанию 80, 0 выключает только это предупреждение; поле доступно при включённых оповещениях). Настройка общая для команды и сохраняется; значение вне 0–100 сервер не берёт (400).
+- **UC-61.2** Когда водитель сам отмечает остановку, пока более ранняя ещё не посещена, она помечается «Out of sequence» в списке остановок, а в **Activity** появляется «Out of sequence: C was visited before A». Это пишется и при выключенных оповещениях; водителю при этом ничего не говорят. Доля посещённых по порядку отдаётся как `sequenceAdherence`.
+- **UC-61.3** При включённых оповещениях на странице водителя блок **Alerts** показывает «You visited 'C' out of sequence on route '…'», новое отмечено «1 new», читается вслух (если телефон умеет) и остаётся отмеченным, пока водитель не нажмёт **Got it** (отметка хранится на телефоне). Ответа у водителя нет.
+- **UC-61.4** Если доля посещений по порядку упала ниже порога, водителю говорят «Your sequence adherence on route '…' dropped to N% - you are falling behind the planned stop order», а в **Activity** пишется «Low sequence adherence: N%». Не чаще раза в час на маршрут; порог 0 это отключает.
+- **UC-61.5** Не считаются: посещение по порядку, отметка диспетчера, повтор того же отчёта (телефон без ответа, смена «выполнено» на «не удалось»). Если водитель вернул остановку в Pending и отметил снова, она проверяется заново и сообщает снова. Копия маршрута и возврат в Planned очищают отметки порядка.
+
+Не сделано: оповещения диспетчеру (на экране, почтой), отметка по границе зоны (геозона), фильтр «важный клиент» и вывод доли соблюдения порядка в столбцы списка маршрутов.
+
 ### UC-35. Команда и машины
 
 - **UC-35.1** **Team** в списке: водители, машины, склады, контракты, клиенты, экипажи; новый водитель сразу доступен для назначения.
@@ -798,6 +808,7 @@
 | UC-33 адресная книга | ✅ `GET, POST /contacts`, `PUT /contacts/{id}`, `POST /contacts/remove`; в остановку — `contactId` | `/api.v4/address_book.php` |
 | UC-51 заказы | ✅ `GET, POST /orders`, `PUT /orders/{id}`, `POST /orders/remove`, `POST /orders/bulk` `{ids, action: reschedule\|cancel\|restore, scheduledFor}`; `orderId` у остановки | `/api.v4/order.php` |
 | UC-59 шаблоны | ✅ `POST /routes/{id}/template`, `GET /templates`, `PUT /templates/{id}/recurrence`, `POST /templates/{id}/routes`, `DELETE /templates/{id}`; `recurrence` и `templateId` в маршруте | — |
+| UC-61 порядок посещений | ✅ `PUT /directory/alerts` `{voice, adherence}`; `alerts` в `/directory`; `alerts`, `sequenceAdherence` в маршруте, `outOfSequence` у остановки | — |
 | UC-60 сообщения водителю | ✅ `POST /routes/{id}/messages` `{text}`; `messages` в маршруте | — |
 | UC-57 правила времени обслуживания | ✅ `POST /service-rules`, `PUT /service-rules/{name}`, `DELETE /service-rules/{name}`; `serviceRules` в `/directory`; `POST /routes/{id}/service-rules` | — |
 | UC-56 профили | ✅ `POST /profiles`, `PUT /profiles/{name}`, `PUT /profiles/{name}/default`, `DELETE /profiles/{name}`; `profiles` и `defaultProfile` в `/directory`;  `profile` в `POST /routes` и `POST /plans` | — |

@@ -87,7 +87,7 @@ func destinationOut(d domain.Destination) Destination {
 		TrackingNumber: d.TrackingNumber, OrderNo: d.OrderNo, InvoiceNo: d.InvoiceNo, ReferenceNo: d.ReferenceNo,
 		Revenue: d.Revenue, Cost: d.Cost, Cube: d.Cube, Pieces: d.Pieces, Weight: d.Weight,
 		ServiceType: d.ServiceType, ServiceCode: d.ServiceCode, CustomerName: d.CustomerName, Phone: d.Phone, Email: d.Email,
-		Custom: fieldsOut(d.Custom), ArrivedAt: clockOut(d.ArrivedAt), DepartedAt: clockOut(d.DepartedAt),
+		Custom: fieldsOut(d.Custom), ArrivedAt: clockOut(d.ArrivedAt), DepartedAt: clockOut(d.DepartedAt), OutOfSequence: flag(d.OutOfSequence),
 	}
 }
 
@@ -173,8 +173,34 @@ func routeOut(r domain.Route) Route {
 		Facility: nullableOf(r.Facility), Contract: nullableOf(r.Contract),
 		Status: RouteStatus(r.Status), DispatchedAt: nullableOf(r.DispatchedAt), Locked: r.Locked,
 		Settings: settingsOut(r.Settings), Destinations: stops,
-		Recurrence: recurrenceOut(r.Recurrence, time.Now().Format(time.DateOnly)), TemplateId: templateIDOut(r.TemplateID), Messages: messagesOut(r.Messages),
+		Recurrence: recurrenceOut(r.Recurrence, time.Now().Format(time.DateOnly)), TemplateId: templateIDOut(r.TemplateID), Messages: messagesOut(r.Messages), Alerts: alertsOut(r.Alerts), SequenceAdherence: adherenceOut(r),
 	}
+}
+
+// flag is only said when it is so.
+func flag(v bool) *bool {
+	if !v {
+		return nil
+	}
+	return &v
+}
+
+func alertsOut(list []domain.Alert) *[]Alert {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]Alert, len(list))
+	for i, a := range list {
+		out[i] = Alert{Id: a.ID, At: a.At, Kind: AlertKind(a.Kind), Text: a.Text}
+	}
+	return &out
+}
+
+func adherenceOut(r domain.Route) *int {
+	if percent, ok := r.Adherence(); ok {
+		return &percent
+	}
+	return nil
 }
 
 func messagesOut(list []domain.Message) *[]Message {
