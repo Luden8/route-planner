@@ -52,7 +52,7 @@
 - Проверка соблюдения навигации и нарушений ограничений для грузовиков (mandatory-navigation-compliance, commercial-road-restriction-violations).
 
 ### 4. Аналитика и отчёты
-- Панель аналитики (analytics-dashboard) и показатели выполнения маршрутов (route-performance-metrics).
+- ~~Панель аналитики (analytics-dashboard)~~ сделана 24.12.2026 (UC-65, **Business Insights**: сводка, отрезки времени, вкладки, фильтры, столбцы, настройка, выгрузка CSV). Показатели выполнения маршрутов (route-performance-metrics) уже есть как **Route Metrics** (UC-23). Не сделано: **AI Assistant** и **AI Insights**, избранные фильтры, **Region**, **Vehicle Type**, **Customer**, вкладка **Orders**, **Departures**, **Actual Distance**, **Emissions CO2**, счета (**Paid**, **Invoiced**), **Workflows**, **Forms**, **Incidents**, сохранённый набор фильтров, экспорт по расписанию.
 - Снимки по маршрутам, остановкам, заказам, водителям, машинам, складам, командам, пользователям, компании, топливным точкам, инцидентам, телематике (*-snapshot).
 - Анализ решения и ИИ-анализ снимков (solution-analysis, route-snapshot-ai-analysis, optimization-snapshot-ai-analysis).
 - Подробная выгрузка данных маршрута, выгрузка фото (detailed-route-data-export, photo-attachment-export).

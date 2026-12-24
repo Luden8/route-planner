@@ -49,8 +49,8 @@ function totalsOfPart(route: Route, counts: (d: Destination) => boolean = () => 
   return totals
 }
 
-/** The part driven so far. Nothing is served at a skipped stop, and only done stops deliver. */
-function actualTotals(route: Route): Totals {
+/** The part of the route driven so far, and how much longer or shorter than planned the reported times were. */
+function drivenPart(route: Route) {
   // A route nobody has started has no actual time, whatever the start itself takes.
   const driven = route.destinations.some(isReported) ? firstMovableIndex(route.destinations) : 0
   const part: Route = {
@@ -58,9 +58,7 @@ function actualTotals(route: Route): Totals {
     destinations: route.destinations.slice(0, driven),
     settings: { ...route.settings, roundTrip: route.settings.roundTrip && driven === route.destinations.length },
   }
-  const totals = totalsOfPart(part, (d) => d.visitStatus === 'done')
   const { service, arrivals, departures } = scheduleOf(part)
-  // How much longer or shorter than planned, from the times that were reported.
   let travel = 0
   let onSite = 0
   part.destinations.forEach((d, i) => {
@@ -69,7 +67,21 @@ function actualTotals(route: Route): Totals {
     const left = part.destinations[i - 1]?.departedAt ?? null
     if (left !== null && d.arrivedAt !== null) travel += Math.max(0, d.arrivedAt - left) - (arrivals[i] - departures[i - 1])
   })
+  return { part, travel, onSite }
+}
+
+/** The part driven so far. Nothing is served at a skipped stop, and only done stops deliver. */
+function actualTotals(route: Route): Totals {
+  const { part, travel, onSite } = drivenPart(route)
+  const totals = totalsOfPart(part, (d) => d.visitStatus === 'done')
   return { ...totals, travelMin: totals.travelMin + travel, serviceMin: totals.serviceMin + onSite, durationMin: totals.durationMin + travel + onSite }
+}
+
+/** The time of the part driven so far as planned and as it went. */
+export function drivenTime(route: Route): { plannedMin: number; actualMin: number } {
+  const { part, travel, onSite } = drivenPart(route)
+  const plannedMin = scheduleOf(part).durationMin
+  return { plannedMin, actualMin: plannedMin + travel + onSite }
 }
 
 const cache = new WeakMap<Route, PlanAndActual>()
@@ -159,9 +171,11 @@ export interface MetricLayout {
 }
 
 /** The sections and their rows in the chosen order. */
-export function arrangeMetrics(order: string[]): typeof METRIC_SECTIONS {
+export function arrangeSections<T extends { title: string; rows: { key: string }[] }>(sections: T[], order: string[]): T[] {
   const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length)
-  return METRIC_SECTIONS.map((s) => ({ ...s, rows: [...s.rows].sort((a, b) => at(a.key) - at(b.key)) })).sort((a, b) => at(a.title) - at(b.title))
+  return sections.map((s) => ({ ...s, rows: [...s.rows].sort((a, b) => at(a.key) - at(b.key)) })).sort((a, b) => at(a.title) - at(b.title))
 }
+
+export const arrangeMetrics = (order: string[]) => arrangeSections(METRIC_SECTIONS, order)
 
 export const formatMetric = (row: MetricRow, totals: Totals, unit: Unit) => (row.format ?? count)(row.value(totals, unit), unit)

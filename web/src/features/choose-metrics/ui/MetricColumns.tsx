@@ -1,18 +1,20 @@
 import { GripVertical, X } from 'lucide-react'
 import { useState } from 'react'
-import { arrangeMetrics, type MetricLayout } from '@/entities/route'
+import { METRIC_SECTIONS, arrangeSections, type MetricLayout } from '@/entities/route'
 import { Button, Drawer, useDragSort } from '@/shared/ui'
 
-const KEY = 'metric-layout'
+/** What can be shown: sections of rows, each with a key and a name. */
+export type Sections = { title: string; rows: { key: string; label: string }[] }[]
+
 const EMPTY: MetricLayout = { hidden: [], order: [] }
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
 
 /** Which metric rows are shown and in what order, remembered in this browser. */
-export function useMetricLayout(): [MetricLayout, (layout: MetricLayout) => void] {
+export function useMetricLayout(key = 'metric-layout'): [MetricLayout, (layout: MetricLayout) => void] {
   const [layout, setLayout] = useState<MetricLayout>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<MetricLayout> | null
+      const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<MetricLayout> | null
       return { hidden: strings(saved?.hidden), order: strings(saved?.order) }
     } catch {
       return EMPTY
@@ -23,7 +25,7 @@ export function useMetricLayout(): [MetricLayout, (layout: MetricLayout) => void
     (next) => {
       setLayout(next)
       try {
-        localStorage.setItem(KEY, JSON.stringify(next))
+        localStorage.setItem(key, JSON.stringify(next))
       } catch {
         // Private mode: the choice lasts until the page is closed.
       }
@@ -34,12 +36,12 @@ export function useMetricLayout(): [MetricLayout, (layout: MetricLayout) => void
 const handle = 'cursor-grab rounded p-0.5 text-slate-400 hover:bg-slate-100'
 const draggable = 'rounded data-[over]:ring-2 data-[over]:ring-brand-600'
 
-export function MetricColumnsDrawer({ layout, onApply, onClose }: { layout: MetricLayout; onApply: (layout: MetricLayout) => void; onClose: () => void }) {
+export function MetricColumnsDrawer({ layout, onApply, onClose, sections: available = METRIC_SECTIONS }: { layout: MetricLayout; onApply: (layout: MetricLayout) => void; onClose: () => void; sections?: Sections }) {
   const [draft, setDraft] = useState(layout)
   const [search, setSearch] = useState('')
   const show = (keys: string[], visible: boolean) =>
     setDraft((d) => ({ ...d, hidden: visible ? d.hidden.filter((k) => !keys.includes(k)) : [...new Set([...d.hidden, ...keys])] }))
-  const sections = arrangeMetrics(draft.order)
+  const sections = arrangeSections(available, draft.order)
   const all = sections.flatMap((s) => s.rows.map((r) => r.key))
   // Titles and keys as one list: each is only ever compared with its own kind.
   const order = sections.flatMap((s) => [s.title, ...s.rows.map((r) => r.key)])
