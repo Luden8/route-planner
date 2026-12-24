@@ -315,6 +315,17 @@ paths:
       responses:
         '200': { description: What happened to the route, newest first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Event' } } } } }
         default: { $ref: '#/components/responses/Error' }
+  /activity:
+    get:
+      operationId: getActivity
+      description: What happened on the routes whose date lies within the days, newest first, at most 500, each with how much it matters (high, medium, low). Templates are left out.
+      parameters:
+        - { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/Date' } }
+        - { name: to, in: query, required: true, schema: { $ref: '#/components/schemas/Date' } }
+        - { name: facility, in: query, required: false, schema: { type: string }, description: Only the routes of this facility. }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ActivityEvent' } } } } }
+        default: { $ref: '#/components/responses/Error' }
   /live:
     get:
       operationId: getLive
@@ -958,6 +969,18 @@ components:
         at: { type: string }
         kind: { type: string }
         text: { type: string }
+    ActivityEvent:
+      type: object
+      required: [routeId, routeName, driver, at, kind, text, by, priority]
+      properties:
+        routeId: { type: string }
+        routeName: { type: string }
+        driver: { type: string, nullable: true }
+        at: { type: string }
+        kind: { type: string }
+        text: { type: string }
+        by: { type: string }
+        priority: { type: string, enum: [high, medium, low] }
     LiveRoute:
       type: object
       required: [routeId, name, status, driver, destinations, reported, failed]

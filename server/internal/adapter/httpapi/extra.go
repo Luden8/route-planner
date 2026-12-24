@@ -102,3 +102,20 @@ func (h handler) FindInsertions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+func (h handler) GetActivity(w http.ResponseWriter, r *http.Request, params GetActivityParams) {
+	facility := ""
+	if params.Facility != nil {
+		facility = *params.Facility
+	}
+	events, err := h.routes.Activity(r.Context(), string(params.From), string(params.To), facility)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]ActivityEvent, len(events))
+	for i, e := range events {
+		out[i] = ActivityEvent{RouteId: e.RouteID, RouteName: e.RouteName, Driver: nullableOf(e.Driver), At: e.At, Kind: e.Kind, Text: e.Text, By: e.By, Priority: ActivityEventPriority(e.Priority())}
+	}
+	writeJSON(w, http.StatusOK, out)
+}

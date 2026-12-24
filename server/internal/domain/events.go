@@ -5,6 +5,7 @@ package domain
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 type Event struct {
@@ -160,4 +161,21 @@ func changes(a, b Route) (out []Event) {
 		add("stops", "Order of destinations changed")
 	}
 	return out
+}
+
+// Priority is how much an event matters to someone watching all the routes: late arrivals, visits out of
+// sequence, failed visits and paused routes are high; stops taken away or moved, skipped visits and cancelled
+// dispatches are medium; the rest is low.
+func (e Event) Priority() string {
+	switch {
+	case e.Kind == "late", e.Kind == "sequence", e.Kind == "visit" && strings.HasSuffix(e.Text, "marked Failed"):
+		return "high"
+	case e.Kind == "status" && strings.HasSuffix(e.Text, statusWords[Paused]):
+		return "high"
+	case e.Kind == "stops" && (strings.HasPrefix(e.Text, "Destination removed") || strings.HasPrefix(e.Text, "Destination relocated")),
+		e.Kind == "visit" && strings.HasSuffix(e.Text, "marked Skipped"),
+		e.Text == "Dispatch cancelled":
+		return "medium"
+	}
+	return "low"
 }

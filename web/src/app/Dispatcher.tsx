@@ -2,6 +2,7 @@
 import { StoreProvider } from '@/entities/route'
 import { AssignmentsPage } from '@/pages/assignments'
 import { AddressBookPage } from '@/pages/address-book'
+import { OperationsPage } from '@/pages/operations'
 import { OrdersPage } from '@/pages/orders'
 import { AvoidanceZonesPage } from '@/pages/avoidance-zones'
 import { TerritoriesPage } from '@/pages/territories'
@@ -21,6 +22,7 @@ export default function Dispatcher({ hash }: { hash: string }) {
     if (manifest) return <ManifestPage ids={manifest.split(',')} />
     if (id) return <RouteEditorPage key={id} id={id} />
     if (hash === '#/live') return <LivePage />
+    if (hash === '#/operations') return <OperationsPage />
     if (hash === '#/assignments') return <AssignmentsPage />
     if (hash === '#/contacts') return <AddressBookPage />
     if (hash === '#/orders') return <OrdersPage />

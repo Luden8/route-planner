@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { RecurrenceInput, Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DriverAlerts, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
+import type { ActivityEvent, RecurrenceInput, Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DriverAlerts, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -126,6 +126,8 @@ export const api = {
   reverseEntire: (id: string) => request<Route>('POST', `${at(id)}/reverse-entire`),
   makeStart: (id: string, stopId: number) => request<Route>('POST', `${at(id)}/stops/${stopId}/start`),
   setVisitStatus: (id: string, stopId: number, status: VisitStatus, times?: VisitTimes) => request<Route>('PUT', `${at(id)}/stops/${stopId}/visit`, { status, ...times }),
+  activity: (from: string, to: string, facility?: string) =>
+    request<ActivityEvent[]>('GET', `/activity?from=${from}&to=${to}${facility ? `&facility=${encodeURIComponent(facility)}` : ''}`),
   events: (id: string) => request<RouteEvent[]>('GET', `${at(id)}/events`),
   tracking: (id: string) => request<{ points: Fix[] }>('GET', `${at(id)}/tracking`),
   share: (id: string) => request<Route>('POST', `${at(id)}/share`),

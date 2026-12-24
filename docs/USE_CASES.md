@@ -643,6 +643,21 @@
 
 Серверной части нет: назначение — обычное изменение маршрута (`PATCH /routes/{id}`). Не сделано: фильтры **Filters** и **Group by**, **Auto Assign** на один день из меню даты, перенос маршрута на другой день перетаскиванием, учёт навыков и вместимости при раздаче, столбцы таблицы **Auto Assignment** на выбор.
 
+### UC-63. Панель операций (`#/operations`)
+
+- **UC-63.1** Страница **Operations Dashboard** (ссылка **Operations** в списке маршрутов) показывает здоровье маршрутов за дни **Date Range** (по умолчанию сегодня), по складу **Facility** или по всем. Четыре карточки: **Destinations** (выполнено из положенных к этому времени), **Arrival Time Adherence** (приезды внутри окна из тех, у кого окно и отмеченный приезд), **Continuous Sequence Adherence** (посещения на своём месте из всех посещений) и **Performance Score** (первые три с весами 50, 25 и 25; у цифры без данных вес делят остальные). Уровень: от 95% **Healthy**, от 80% **At Risk**, ниже **Critical**.
+- **UC-63.2** «Положено» — остановка с отметкой, любая остановка прошлого дня и остановка сегодняшнего маршрута, до которой по плану уже доехали. За день, где ничего не положено, у карточек «–» и **No data**, а **Organization Health** говорит, что всё здорово. Последний день раньше первого не принимается.
+- **UC-63.3** **Routes Status** считает маршруты по статусам (число и доля), **Destinations by Status** — остановки по статусам; переключатель **Group by** считает их по клиентам (**Destinations by Customer**).
+- **UC-63.4** Маршруты, которые ещё не начаты, в цифры не входят; флажок **Show Not Started** добавляет их положенные остановки.
+- **UC-63.5** **Organization Health** — маршруты с оценкой ниже 95%, худшие первыми: название (открывает маршрут), пользователь или Unassigned, оценка, уровень.
+- **UC-63.6** **Activity Feed** — события маршрутов за эти дни, сначала по важности **High** (опоздание, посещение не по порядку, низкое соблюдение порядка, неудавшийся визит, пауза маршрута), **Medium** (остановка убрана или перенесена, пропущенный визит, отмена отправки), **Low** (остальное), внутри по дням и от новых к старым; выбор приоритета и поиск по тексту, маршруту и пользователю; название маршрута открывает его.
+- **UC-63.7** Посещение не по порядку, сделанное водителем, видно в **Continuous Sequence Adherence** и в **High**.
+- **UC-63.8** Цифры сами спрашиваются заново раз в десять секунд; сверху **Updated** со временем последнего ответа.
+
+Сервер: `GET /activity?from&to&facility` — события маршрутов этих дней (без шаблонов), новые первыми, не больше 500, у каждого `routeId`, `routeName`, `driver` и `priority`. Остальное считает страница.
+
+Не сделано: **Live Map** и **Resource List** панели (карта есть отдельно в **Live**), **Distance** и **Total Time** (нужны пройденный путь и фактическое время), потолок оценки за пропущенные остановки, **Regions**, **Customers**, **Importance** в **Global Filters**, **Metrics** (**Service**, **Production**, **Safety**), **Operations Insight**, расстановка панелей, часовой пояс. **Operations Monitor** (экраны для стены) отдельно не сделан.
+
 ### UC-35. Команда и машины
 
 - **UC-35.1** **Team** в списке: водители, машины, склады, контракты, клиенты, экипажи; новый водитель сразу доступен для назначения.
@@ -819,6 +834,7 @@
 | UC-33 адресная книга | ✅ `GET, POST /contacts`, `PUT /contacts/{id}`, `POST /contacts/remove`; в остановку — `contactId` | `/api.v4/address_book.php` |
 | UC-51 заказы | ✅ `GET, POST /orders`, `PUT /orders/{id}`, `POST /orders/remove`, `POST /orders/bulk` `{ids, action: reschedule\|cancel\|restore, scheduledFor}`; `orderId` у остановки | `/api.v4/order.php` |
 | UC-59 шаблоны | ✅ `POST /routes/{id}/template`, `GET /templates`, `PUT /templates/{id}/recurrence`, `POST /templates/{id}/routes`, `DELETE /templates/{id}`; `recurrence` и `templateId` в маршруте | — |
+| UC-63 панель операций | ✅ `GET /activity?from&to&facility` | — |
 | UC-61 порядок посещений | ✅ `PUT /directory/alerts` `{voice, adherence}`; `alerts` в `/directory`; `alerts`, `sequenceAdherence` в маршруте, `outOfSequence` у остановки | — |
 | UC-60 сообщения водителю | ✅ `POST /routes/{id}/messages` `{text}`; `messages` в маршруте | — |
 | UC-57 правила времени обслуживания | ✅ `POST /service-rules`, `PUT /service-rules/{name}`, `DELETE /service-rules/{name}`; `serviceRules` в `/directory`; `POST /routes/{id}/service-rules` | — |

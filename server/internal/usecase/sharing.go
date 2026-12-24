@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"slices"
+	"strings"
 
 	"routeplanner/internal/domain"
 )
@@ -56,4 +57,34 @@ func (u *Routes) AddTrack(ctx context.Context, id string, fixes []domain.Fix) er
 		return err
 	}
 	return u.repo.AddTrack(ctx, id, fixes, u.now())
+}
+
+// ActivityEvent is an event of a route together with the route.
+type ActivityEvent struct {
+	RouteID, RouteName string
+	Driver             *string
+	domain.Event
+}
+
+// maxActivity is how many events one answer holds.
+const maxActivity = 500
+
+// Activity is what happened on the routes dated within the days (and of the facility, if one is named),
+// newest first.
+func (u *Routes) Activity(ctx context.Context, from, to, facility string) ([]ActivityEvent, error) {
+	all, err := u.repo.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []ActivityEvent
+	for _, r := range all {
+		if r.Date < from || r.Date > to || (facility != "" && (r.Facility == nil || *r.Facility != facility)) {
+			continue
+		}
+		for _, e := range r.Events {
+			out = append(out, ActivityEvent{RouteID: r.ID, RouteName: r.Name, Driver: r.Driver, Event: e})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b ActivityEvent) int { return strings.Compare(b.At, a.At) })
+	return out[:min(len(out), maxActivity)], nil
 }

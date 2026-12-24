@@ -696,6 +696,7 @@ func avoidanceZones(t *testing.T, c client) {
 
 	templates(t, c)
 	messages(t, c)
+	activity(t, c)
 }
 
 // messages: the office tells the driver of a route something, which the driver sees and cannot answer.
@@ -809,4 +810,55 @@ func TestAPIOnPostgres(t *testing.T) {
 	}
 	t.Cleanup(repo.Close)
 	scenario(t, repo)
+}
+
+// activity: the events of the routes of some days, newest first, with what they matter, and only of one facility if asked.
+func activity(t *testing.T, c client) {
+	day := "2031-05-05"
+	make := func(name, date string, facility string) string {
+		id := c.do("POST", "/routes", `{"name":"`+name+`","date":"`+date+`","startMinutes":540}`, 201)["id"].(string)
+		if facility != "" {
+			c.do("PATCH", "/routes/"+id, `{"facility":"`+facility+`"}`, 200)
+		}
+		return id
+	}
+	first := make("Watched", day, "Facility 0001")
+	other := make("Elsewhere", day, "Facility 0002")
+	later := make("Another day", "2031-05-06", "Facility 0001")
+	c.do("POST", "/routes/"+first+"/stops", `{"alias":"A","address":"B","lat":29.8,"lng":-95.4}`, 201)
+	c.do("PUT", "/routes/"+first+"/status", `{"status":"paused"}`, 200)
+
+	all := c.doList("GET", "/activity?from="+day+"&to="+day, "", 200)
+	routes := map[any]bool{}
+	var paused map[string]any
+	for _, e := range all {
+		routes[e["routeName"]] = true
+		if e["text"] == "Status changed to Paused" {
+			paused = e
+		}
+	}
+	if !routes["Watched"] || !routes["Elsewhere"] || routes["Another day"] {
+		t.Fatalf("routes: %v", routes)
+	}
+	if paused == nil || paused["priority"] != "high" || paused["routeId"] != first || paused["routeName"] != "Watched" {
+		t.Fatalf("paused: %v", paused)
+	}
+	for i := 1; i < len(all); i++ {
+		if all[i-1]["at"].(string) < all[i]["at"].(string) {
+			t.Fatalf("not newest first at %d", i)
+		}
+	}
+	only := c.doList("GET", "/activity?from="+day+"&to="+day+"&facility=Facility%200002", "", 200)
+	for _, e := range only {
+		if e["routeId"] != other {
+			t.Fatalf("another facility: %v", e)
+		}
+	}
+	if len(only) == 0 {
+		t.Fatal("nothing of the facility")
+	}
+	c.do("GET", "/activity?from="+day, "", 400)
+	for _, id := range []string{first, other, later} {
+		c.do("DELETE", "/routes/"+id, "", 204)
+	}
 }

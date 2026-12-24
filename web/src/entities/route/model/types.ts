@@ -75,6 +75,14 @@ export interface Break {
 export const MAX_BREAKS = 3
 
 /** What happened to a route. */
+/** An event of some route, with how much it matters to someone watching them all. */
+export interface ActivityEvent extends RouteEvent {
+  routeId: string
+  routeName: string
+  driver: string | null
+  priority: 'high' | 'medium' | 'low'
+}
+
 export interface RouteEvent {
   at: string
   kind: string
