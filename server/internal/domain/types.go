@@ -153,6 +153,8 @@ type Route struct {
 	Alerts           []Alert
 	AdherenceAlertAt string
 	TemplateID       string
+	// Notifications are the messages written for the customers of the stops, oldest first.
+	Notifications []Notification
 }
 
 // Leg is the road from one destination to another.

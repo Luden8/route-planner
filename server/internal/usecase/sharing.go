@@ -92,3 +92,29 @@ func (u *Routes) Activity(ctx context.Context, from, to, facility string) ([]Act
 	slices.SortStableFunc(out, func(a, b ActivityEvent) int { return strings.Compare(b.At, a.At) })
 	return out[:min(len(out), maxActivity)], nil
 }
+
+// SentNotification is a message written for a stop of a route, together with the route.
+type SentNotification struct {
+	RouteID, RouteName string
+	Driver             *string
+	domain.Notification
+}
+
+// Notifications are the messages written for the customers of the routes dated within the days, newest first.
+func (u *Routes) Notifications(ctx context.Context, from, to string) ([]SentNotification, error) {
+	all, err := u.repo.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []SentNotification
+	for _, r := range all {
+		if r.Date < from || r.Date > to {
+			continue
+		}
+		for _, n := range r.Notifications {
+			out = append(out, SentNotification{RouteID: r.ID, RouteName: r.Name, Driver: r.Driver, Notification: n})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b SentNotification) int { return cmp.Or(strings.Compare(b.At, a.At), cmp.Compare(b.ID, a.ID)) })
+	return out[:min(len(out), maxActivity)], nil
+}

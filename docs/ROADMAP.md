@@ -57,10 +57,10 @@
 - Анализ решения и ИИ-анализ снимков (solution-analysis, route-snapshot-ai-analysis, optimization-snapshot-ai-analysis).
 - Подробная выгрузка данных маршрута, выгрузка фото (detailed-route-data-export, photo-attachment-export).
 - Лента действий команды (route4me-activity-feed); у нас только события маршрута.
-- История уведомлений (notifications-history), расход системы (system-consumption).
+- ~~История уведомлений (notifications-history)~~ сделана вместе с UC-67. Расход системы (system-consumption).
 
 ### 5. Клиенты
-- Уведомления клиентам по SMS и почте, шаблоны и подстановки (customer-notifications-*, sms-notifications-best-practices).
+- ~~Уведомления клиентам, шаблоны и подстановки (notification-settings, customer-notifications-placeholders, notifications-history)~~ сделаны 25.12.2026 (UC-67): сообщения по семи событиям, часы отправки, история с выгрузкой. **Сообщения только записываются, никуда не отправляются**: нет провайдеров SMS и почты. Не сделано: сама отправка (SendGrid, Twilio), страница отслеживания заказа клиентом, **Scheduled** за дни вперёд, согласие и отписка, звонок, **Salesforce**.
 - Портал отслеживания заказа для клиента (route4me-real-time-order-tracking-portal-for-customers).
 - Оценка водителя и опрос клиента (customer-satisfaction-survey-and-driver-rating).
 - Печать накладных и квитанций доставки (print-invoices-and-delivery-receipts, set-up-invoice-printing).

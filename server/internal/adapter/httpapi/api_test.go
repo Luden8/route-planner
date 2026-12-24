@@ -698,6 +698,7 @@ func avoidanceZones(t *testing.T, c client) {
 	messages(t, c)
 	activity(t, c)
 	geofences(t, c)
+	notifications(t, c)
 }
 
 // messages: the office tells the driver of a route something, which the driver sees and cannot answer.
@@ -951,5 +952,78 @@ func geofences(t *testing.T, c client) {
 		if d.(map[string]any)["arrivedAt"] != nil {
 			t.Fatalf("found with geofences off: %v", d)
 		}
+	}
+}
+
+// notifications: the team writes the messages once; a visit on a route writes down what its customers are told.
+func notifications(t *testing.T, c client) {
+	const settings = `"templates":[{"event":"completed","channel":"sms","subject":"","text":"Hi {{first_name}}, we came at {{arrival_time_formatted}}","enabled":true},` +
+		`{"event":"completed","channel":"email","subject":"Delivered to {{name}}","text":"Order {{order_no}} is here","enabled":true},` +
+		`{"event":"next-stop","channel":"sms","subject":"","text":"We are coming to {{alias}}","enabled":true},` +
+		`{"event":"failed","channel":"sms","subject":"","text":"Sorry, {{first_name}}","enabled":false}]`
+	c.do("PUT", "/directory/notifications", `{"from":0,"to":1439,"templates":[{"event":"failed","channel":"sms","subject":"","text":"Hi {{nobody}}","enabled":true}]}`, 409)
+	c.do("PUT", "/directory/notifications", `{"from":600,"to":600,"templates":[]}`, 409)
+	c.do("PUT", "/directory/notifications", `{"from":0,"to":1439,"templates":[{"event":"arrived","channel":"sms","subject":"","text":"x","enabled":true}]}`, 400)
+	d := c.do("PUT", "/directory/notifications", `{"from":0,"to":1439,`+settings+`}`, 200)
+	if n := d["notifications"].(map[string]any); n["from"] != 0.0 || n["to"] != 1439.0 || len(n["templates"].([]any)) != 4 {
+		t.Fatalf("settings: %v", n)
+	}
+	defer c.do("PUT", "/directory/notifications", `{"from":480,"to":1200,"templates":[]}`, 200)
+
+	made := c.do("POST", "/routes", `{"name":"Notified","date":"2031-07-01","startMinutes":540,"stops":[`+
+		`{"alias":"Jo","address":"1 A St","lat":29.8,"lng":-95.4},{"alias":"Bo","address":"2 B St","lat":29.9,"lng":-95.3}]}`, 201)
+	id := "/routes/" + made["id"].(string)
+	defer c.do("DELETE", id, "", 204)
+	stops := c.do("GET", id, "", 200)["destinations"].([]any)
+	jo, bo := id+"/stops/"+jsonNumber(stops[1].(map[string]any)["id"]), id+"/stops/"+jsonNumber(stops[2].(map[string]any)["id"])
+	c.do("PATCH", jo, `{"customerName":"Jo Smith","phone":"+1 555 0100","email":"jo@example.com","orderNo":"O-1"}`, 200)
+	c.do("PATCH", bo, `{"customerName":"Bo","phone":"+1 555 0101"}`, 200)
+	history := func() []map[string]any {
+		return c.doList("GET", "/notifications?from=2031-07-01&to=2031-07-01", "", 200)
+	}
+	if len(history()) != 0 {
+		t.Fatalf("nothing happened yet: %v", history())
+	}
+	c.do("PUT", jo+"/visit", `{"status":"done","arrivedAt":615}`, 200)
+	got := history()
+	// Newest first: the next stop was written after the completed ones.
+	if len(got) != 3 || got[0]["event"] != "next-stop" || got[0]["alias"] != "Bo" || got[0]["text"] != "We are coming to Bo" || got[0]["status"] != "recorded" {
+		t.Fatalf("history: %v", got)
+	}
+	var sms, email map[string]any
+	for _, n := range got[1:] {
+		if n["event"] != "completed" || n["alias"] != "Jo" || n["routeName"] != "Notified" {
+			t.Fatalf("history: %v", got)
+		}
+		if n["channel"] == "sms" {
+			sms = n
+		} else {
+			email = n
+		}
+	}
+	if sms["to"] != "+1 555 0100" || sms["text"] != "Hi Jo, we came at 10:15 AM" || email["to"] != "jo@example.com" || email["subject"] != "Delivered to Jo Smith" || email["text"] != "Order O-1 is here" {
+		t.Fatalf("messages: %v %v", sms, email)
+	}
+	// The same report again writes nothing; a failure has a message too, but it is switched off.
+	c.do("PUT", jo+"/visit", `{"status":"done"}`, 200)
+	c.do("PUT", bo+"/visit", `{"status":"failed"}`, 200)
+	if got = history(); len(got) != 3 {
+		t.Fatalf("history: %v", got)
+	}
+	// Bo has a phone but no email: the message that cannot go out is written all the same, and says why.
+	c.do("PUT", bo+"/visit", `{"status":"pending"}`, 200)
+	c.do("PUT", bo+"/visit", `{"status":"done"}`, 200)
+	got = history()
+	if len(got) != 5 || got[0]["alias"] != "Bo" || got[1]["alias"] != "Bo" {
+		t.Fatalf("history: %v", got)
+	}
+	for _, n := range got[:2] {
+		if (n["channel"] == "email") != (n["status"] == "no-recipient") || (n["channel"] == "email" && n["to"] != "") {
+			t.Fatalf("Bo: %v", n)
+		}
+	}
+	c.do("GET", "/notifications?from=2031-07-02", "", 400)
+	if other := c.doList("GET", "/notifications?from=2031-08-01&to=2031-08-02", "", 200); len(other) != 0 {
+		t.Fatalf("other days: %v", other)
 	}
 }

@@ -203,6 +203,44 @@ export interface GeofenceSettings {
   minVisitSeconds: number
 }
 
+export type NotificationEvent = 'scheduled' | 'next-stop' | 'geofence-entered' | 'geofence-left' | 'completed' | 'skipped' | 'failed'
+export type NotificationChannel = 'sms' | 'email'
+
+/** A message for one event and one channel. */
+export interface NotificationTemplate {
+  event: NotificationEvent
+  channel: NotificationChannel
+  /** Only for email. */
+  subject: string
+  /** With variables in double braces. */
+  text: string
+  enabled: boolean
+}
+
+/** What the customers of the stops are told, and in which hours (minutes from midnight). */
+export interface NotificationSettings {
+  from: number
+  to: number
+  templates: NotificationTemplate[]
+}
+
+/** A message written for the customer of a stop. */
+export interface NotificationRecord {
+  id: number
+  routeId: string
+  routeName: string
+  driver: string | null
+  at: string
+  event: NotificationEvent
+  channel: NotificationChannel
+  stopId: number
+  alias: string
+  to: string
+  subject: string
+  text: string
+  status: 'recorded' | 'no-recipient' | 'outside-hours'
+}
+
 /** What a team sets once: the names routes are assigned to and where they start. */
 export interface Directory {
   /** Absent until chosen: new routes then start at a demonstration point. */
@@ -221,8 +259,9 @@ export interface Directory {
   serviceRules: ServiceRule[]
   alerts: DriverAlerts
   geofences: GeofenceSettings
+  notifications: NotificationSettings
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts' | 'geofences'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts' | 'geofences' | 'notifications'>
 
 export interface PlannedRoute {
   /** Null while only looking. */

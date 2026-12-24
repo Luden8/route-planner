@@ -176,7 +176,7 @@ func (r Route) Copy(id, createdAt string) Route {
 	r.Destinations = slices.Clone(r.Destinations)
 	// The legs name the stops of the original, which the copy does not share.
 	r.Roads = nil
-	r.Share, r.Events, r.Messages, r.Alerts, r.AdherenceAlertAt = "", nil, nil, nil, ""
+	r.Share, r.Events, r.Messages, r.Alerts, r.AdherenceAlertAt, r.Notifications = "", nil, nil, nil, "", nil
 	if r.Recurrence != nil {
 		again := *r.Recurrence
 		again.Rules, again.Exceptions, again.Generated = slices.Clone(again.Rules), slices.Clone(again.Exceptions), nil

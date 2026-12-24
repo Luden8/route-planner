@@ -199,6 +199,12 @@ func (u *Routes) save(ctx context.Context, tx Tx, before domain.Route, r *domain
 	u.settle(ctx, r)
 	// A template that changed in what is driven passes it on to the routes that are still to be driven.
 	passes := r.Recurrence != nil && !r.SameWork(before)
+	// The team's messages are looked up only for the changes that call for one.
+	if r.HasNotifications(before) {
+		if directory, err := tx.Directory(); err == nil {
+			r.Notify(before, directory.Notifications, u.now())
+		}
+	}
 	r.Record(before, u.timestamp(), actor(ctx))
 	if err := tx.Save(*r); err != nil {
 		return err

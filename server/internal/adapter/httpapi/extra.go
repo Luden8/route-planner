@@ -119,3 +119,19 @@ func (h handler) GetActivity(w http.ResponseWriter, r *http.Request, params GetA
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+func (h handler) GetNotifications(w http.ResponseWriter, r *http.Request, params GetNotificationsParams) {
+	found, err := h.routes.Notifications(r.Context(), string(params.From), string(params.To))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]NotificationRecord, len(found))
+	for i, n := range found {
+		out[i] = NotificationRecord{
+			Id: n.ID, RouteId: n.RouteID, RouteName: n.RouteName, Driver: nullableOf(n.Driver), At: n.At, Event: n.Event, Channel: n.Channel, StopId: n.StopID,
+			Alias: n.Alias, To: n.To, Subject: n.Subject, Text: n.Text, Status: NotificationRecordStatus(n.Status),
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}

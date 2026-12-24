@@ -35,6 +35,8 @@ type Directory struct {
 	Alerts DriverAlerts
 	// Geofences say how a driver's positions tell that they are at a stop.
 	Geofences Geofences
+	// Notifications say what the customers of the stops are told.
+	Notifications Notifications
 }
 
 type Depot struct {

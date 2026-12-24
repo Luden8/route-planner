@@ -50,8 +50,29 @@ func directoryOut(d domain.Directory) Directory {
 		Depot:   (*Depot)(d.Depot),
 		Drivers: names(d.Drivers), Facilities: names(d.Facilities), Contracts: names(d.Contracts),
 		Customers: names(d.Customers), Crews: names(d.Crews), Vehicles: vehicles, DriverSkills: driverSkills, Profiles: profiles, DefaultProfile: d.DefaultProfile, ServiceRules: serviceRules,
-		Alerts:    DriverAlerts{Voice: d.Alerts.Voice, Adherence: d.Alerts.Threshold()},
-		Geofences: GeofenceSettings{Enabled: d.Geofences.Auto, Radius: d.Geofences.Meters(), MinVisitSeconds: d.Geofences.MinVisitSeconds},
+		Alerts:        DriverAlerts{Voice: d.Alerts.Voice, Adherence: d.Alerts.Threshold()},
+		Geofences:     GeofenceSettings{Enabled: d.Geofences.Auto, Radius: d.Geofences.Meters(), MinVisitSeconds: d.Geofences.MinVisitSeconds},
+		Notifications: notificationSettingsOut(d.Notifications),
+	}
+}
+
+func notificationSettingsOut(n domain.Notifications) NotificationSettings {
+	from, to := n.Hours()
+	templates := make([]NotificationTemplate, len(n.Templates))
+	for i, t := range n.Templates {
+		templates[i] = NotificationTemplate{Event: NotificationTemplateEvent(t.Event), Channel: NotificationTemplateChannel(t.Channel), Subject: t.Subject, Text: t.Text, Enabled: t.Enabled}
+	}
+	return NotificationSettings{From: from, To: to, Templates: templates}
+}
+
+func (h handler) SetNotifications(w http.ResponseWriter, r *http.Request) {
+	if body, ok := decode[NotificationSettings](w, r); ok {
+		n := domain.Notifications{From: body.From, To: body.To, Templates: make([]domain.Template, len(body.Templates))}
+		for i, t := range body.Templates {
+			n.Templates[i] = domain.Template{Event: string(t.Event), Channel: string(t.Channel), Subject: t.Subject, Text: t.Text, Enabled: t.Enabled}
+		}
+		d, err := h.routes.SetNotifications(r.Context(), n)
+		respondDirectory(w, http.StatusOK, d, err)
 	}
 }
 

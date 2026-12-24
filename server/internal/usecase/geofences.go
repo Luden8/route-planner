@@ -12,6 +12,11 @@ func (u *Routes) SetGeofences(ctx context.Context, g domain.Geofences) (domain.D
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetGeofences(g) })
 }
 
+// SetNotifications chooses what customers are told, and in which hours.
+func (u *Routes) SetNotifications(ctx context.Context, n domain.Notifications) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetNotifications(n) })
+}
+
 // detectVisits writes down the arrivals and departures that the positions of a route tell. The
 // positions are already kept, so a failure here is not the driver's: the next report finds the
 // same visits again.

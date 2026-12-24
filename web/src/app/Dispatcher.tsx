@@ -4,6 +4,7 @@ import { AssignmentsPage } from '@/pages/assignments'
 import { AddressBookPage } from '@/pages/address-book'
 import { IncidentsPage } from '@/pages/incidents'
 import { InsightsPage } from '@/pages/insights'
+import { NotificationsPage } from '@/pages/notifications'
 import { OperationsPage } from '@/pages/operations'
 import { OrdersPage } from '@/pages/orders'
 import { AvoidanceZonesPage } from '@/pages/avoidance-zones'
@@ -28,6 +29,7 @@ export default function Dispatcher({ hash }: { hash: string }) {
     if (hash === '#/live') return <LivePage />
     if (hash === '#/operations') return <OperationsPage />
     if (hash === '#/insights') return <InsightsPage />
+    if (hash === '#/notifications') return <NotificationsPage />
     if (incidents) return <IncidentsPage replay={replay} />
     if (hash === '#/assignments') return <AssignmentsPage />
     if (hash === '#/contacts') return <AddressBookPage />
