@@ -18,6 +18,8 @@ const HOUSE =
 export interface MapHandle {
   fit: () => void
   zoom: (delta: number) => void
+  /** Moves the view so that the point is in the middle, at once. */
+  center: (point: { lat: number; lng: number }) => void
 }
 
 export interface MapPin {
@@ -183,6 +185,7 @@ export function MapView({ ref, tracks, dots = NO_DOTS, areas = NO_AREAS, satelli
   useImperativeHandle(ref, () => ({
     fit: () => fit(),
     zoom: (delta) => mapRef.current?.zoomTo(mapRef.current.getZoom() + delta),
+    center: ({ lat, lng }) => mapRef.current?.jumpTo({ center: [lng, lat] }),
   }))
 
   useEffect(() => {

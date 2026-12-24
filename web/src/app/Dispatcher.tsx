@@ -2,6 +2,7 @@
 import { StoreProvider } from '@/entities/route'
 import { AssignmentsPage } from '@/pages/assignments'
 import { AddressBookPage } from '@/pages/address-book'
+import { IncidentsPage } from '@/pages/incidents'
 import { InsightsPage } from '@/pages/insights'
 import { OperationsPage } from '@/pages/operations'
 import { OrdersPage } from '@/pages/orders'
@@ -19,12 +20,15 @@ import { TeamPage } from '@/pages/team'
 export default function Dispatcher({ hash }: { hash: string }) {
   const manifest = hash.match(/^#\/manifest\/(.+)$/)?.[1]
   const id = hash.match(/^#\/routes\/(.+)$/)?.[1]
+  const incidents = hash.match(/^#\/incidents(\?|$)/)
+  const replay = incidents ? new URLSearchParams(hash.slice(hash.indexOf('?') + 1)).get('replay') : null
   const page = () => {
     if (manifest) return <ManifestPage ids={manifest.split(',')} />
     if (id) return <RouteEditorPage key={id} id={id} />
     if (hash === '#/live') return <LivePage />
     if (hash === '#/operations') return <OperationsPage />
     if (hash === '#/insights') return <InsightsPage />
+    if (incidents) return <IncidentsPage replay={replay} />
     if (hash === '#/assignments') return <AssignmentsPage />
     if (hash === '#/contacts') return <AddressBookPage />
     if (hash === '#/orders') return <OrdersPage />
