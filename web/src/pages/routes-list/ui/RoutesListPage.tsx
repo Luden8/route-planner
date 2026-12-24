@@ -1,4 +1,4 @@
-import { Ban, BookUser, CalendarClock, CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Hexagon, LogOut, Map as MapIcon, MapPinned, PackageCheck, PanelRight, Radio, Search, Settings, SlidersHorizontal, Timer, Upload, Users, X } from 'lucide-react'
+import { Ban, BookUser, CalendarClock, CalendarDays, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Hexagon, LogOut, Map as MapIcon, MapPinned, PackageCheck, PanelRight, Radio, Search, Settings, SlidersHorizontal, Timer, Upload, UserCog, Users, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { MetricsTable, sumMetrics, useStore } from '@/entities/route'
 import { session } from '@/entities/session'
@@ -143,6 +143,7 @@ export function RoutesListPage() {
           <a href="#/avoidance-zones" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Ban className="size-4" />Avoidance Zones</a>
           <a href="#/profiles" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><SlidersHorizontal className="size-4" />Profiles</a>
           <a href="#/service-rules" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Timer className="size-4" />Service Rules</a>
+          <a href="#/assignments" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><UserCog className="size-4" />Assignments</a>
           <a href="#/templates" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><CalendarClock className="size-4" />Route Templates</a>
           <a href="#/team" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Users className="size-4" />Team</a>
           <Button className="px-4 py-2" onClick={() => setImporting(true)}><Upload className="size-4" />Import</Button>

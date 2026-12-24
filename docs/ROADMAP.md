@@ -40,7 +40,7 @@
 - ~~Повторяющиеся маршруты: шаблоны и расписания~~ сделаны 17.12.2026 (UC-59: правила daily/weekly/monthly/annually, исключения, создание на N дней вперёд; не сделано см. там же). Остались массовые действия над шаблонами и Bulk Address Operations, календарь событий. Исходная строка: мастер-маршруты, расписания, шаблоны, массовое управление, календарь событий (create-recurring-schedules, manage-master-routes, manage-recurring-routes, recurring-route-bulk-management, viewing-scheduled-events-in-the-routing-calendar). У нас только базовые повторы (UC-39).
 
 ### 3. Диспетчерская работа
-- Монитор операций и панель операций (operations-monitor, operations-dashboard), панель назначений (assignment-dashboard).
+- Монитор операций и панель операций (operations-monitor, operations-dashboard). ~~Панель назначений~~ сделана 24.12.2026 (UC-62; не сделано: Filters, Group by, Auto Assign на один день, навыки и вместимость при раздаче).
 - Инциденты: центр, отчёты, повтор записи (incident-center, incident-reports, incident-replay).
 - ~~Сообщения водителям~~ сделаны 18.12.2026 (UC-60; голосовой ввод владельцу не нужен; не сделано: заготовки, статусы доставки). ~~Оповещения водителю о съезде с порядка и о низком соблюдении порядка~~ сделаны 24.12.2026 (UC-61; не сделано: оповещения диспетчеру на экране и почтой, геозона, фильтр важного клиента).
 - Геозоны и оповещения по ним (custom-geofences, geofence-triggered-alerts-forms).
