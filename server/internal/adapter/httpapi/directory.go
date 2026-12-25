@@ -53,6 +53,7 @@ func directoryOut(d domain.Directory) Directory {
 		Alerts:        DriverAlerts{Voice: d.Alerts.Voice, Adherence: d.Alerts.Threshold()},
 		Geofences:     GeofenceSettings{Enabled: d.Geofences.Auto, Radius: d.Geofences.Meters(), MinVisitSeconds: d.Geofences.MinVisitSeconds},
 		Notifications: notificationSettingsOut(d.Notifications),
+		TrackingPage:  trackingPageOut(d.TrackingPage),
 	}
 }
 

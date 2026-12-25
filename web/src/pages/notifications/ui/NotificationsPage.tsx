@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { cx } from '@/shared/ui'
 import { History } from './History'
 import { Templates } from './Templates'
+import { TrackingSettings } from './TrackingSettings'
 
-const TABS = { templates: 'Notifications', history: 'Notification History' } as const
+const TABS = { templates: 'Notifications', history: 'Notification History', tracking: 'Tracking Page' } as const
 
 /** What the customers of the stops are told about their stop, and what was written for them. */
 export function NotificationsPage() {
@@ -22,10 +23,13 @@ export function NotificationsPage() {
           ))}
         </div>
       </header>
-      <p className="mb-4 max-w-3xl text-slate-500">
-        Messages are written down for each stop as its route goes on; none is handed to a provider of SMS or email yet, so the history shows what customers would be told.
-      </p>
-      {tab === 'templates' ? <Templates /> : <History />}
+      {tab !== 'tracking' && (
+        <p className="mb-4 max-w-3xl text-slate-500">
+          Messages are written down for each stop as its route goes on; none is handed to a provider of SMS or email yet, so the history shows what customers would be told.
+        </p>
+      )}
+      {tab === 'tracking' && <p className="mb-4 max-w-3xl text-slate-500">The page where a customer follows an order by its tracking number. It needs no login.</p>}
+      {tab === 'templates' ? <Templates /> : tab === 'history' ? <History /> : <TrackingSettings />}
     </main>
   )
 }

@@ -260,8 +260,55 @@ export interface Directory {
   alerts: DriverAlerts
   geofences: GeofenceSettings
   notifications: NotificationSettings
+  trackingPage: TrackingPageSettings
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts' | 'geofences' | 'notifications'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts' | 'geofences' | 'notifications' | 'trackingPage'>
+
+/** How the page where a customer follows an order looks, and when it hides things. */
+export interface TrackingPageSettings {
+  logoUrl: string
+  hideDriverName: boolean
+  phone: string
+  hideAddress: boolean
+  /** Minutes added to the arrival time to make a window. */
+  etaPadding: number
+  /** Hours after the visit when the details are hidden; 0 never. */
+  expireHours: number
+  hideAddressHours: number
+  /** The driver shows on the map when the arrival is this many minutes away or less; 0 always. */
+  driverWithin: number
+  etaSource: 'planned' | 'predicted'
+  orderTitle: string
+  orderFields: string[]
+  gallery: 'off' | 'all' | 'first' | 'last'
+  showNotes: boolean
+}
+
+export type TrackedStatus = 'preparing' | 'on-its-way' | 'done' | 'not-delivered'
+
+/** What a customer sees of one stop. Minutes are from midnight of the date. */
+export interface TrackedOrder {
+  number: string
+  status: TrackedStatus
+  date: string
+  logo: string
+  driver: string
+  phone: string
+  address: string
+  lat?: number
+  lng?: number
+  from?: number
+  to?: number
+  visitedAt?: number
+  driverLat?: number
+  driverLng?: number
+  driverAt?: string
+  title: string
+  info: { name: string; value: string }[]
+  photos: number[]
+  notes: string[]
+  expired: boolean
+}
 
 export interface PlannedRoute {
   /** Null while only looking. */

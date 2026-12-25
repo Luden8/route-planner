@@ -61,7 +61,7 @@
 
 ### 5. Клиенты
 - ~~Уведомления клиентам, шаблоны и подстановки (notification-settings, customer-notifications-placeholders, notifications-history)~~ сделаны 25.12.2026 (UC-67): сообщения по семи событиям, часы отправки, история с выгрузкой. **Сообщения только записываются, никуда не отправляются**: нет провайдеров SMS и почты. Не сделано: сама отправка (SendGrid, Twilio), страница отслеживания заказа клиентом, **Scheduled** за дни вперёд, согласие и отписка, звонок, **Salesforce**.
-- Портал отслеживания заказа для клиента (route4me-real-time-order-tracking-portal-for-customers).
+- ~~Портал отслеживания заказа для клиента (route4me-real-time-order-tracking-portal-for-customers)~~ сделан 25.12.2026 (UC-68): страница по номеру без входа, статусы, ожидаемое время, водитель на карте, галерея, настройки. Не сделано: значки карты, формат даты и времени, **Open In App**, оценка водителя, свой домен, защита от перебора номеров.
 - Оценка водителя и опрос клиента (customer-satisfaction-survey-and-driver-rating).
 - Печать накладных и квитанций доставки (print-invoices-and-delivery-receipts, set-up-invoice-printing).
 - Водяной знак со временем на фото (delivery-photo-timestamp-watermarks).

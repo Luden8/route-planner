@@ -699,6 +699,7 @@ func avoidanceZones(t *testing.T, c client) {
 	activity(t, c)
 	geofences(t, c)
 	notifications(t, c)
+	trackedOrders(t, c)
 }
 
 // messages: the office tells the driver of a route something, which the driver sees and cannot answer.
@@ -1026,4 +1027,36 @@ func notifications(t *testing.T, c client) {
 	if other := c.doList("GET", "/notifications?from=2031-08-01&to=2031-08-02", "", 200); len(other) != 0 {
 		t.Fatalf("other days: %v", other)
 	}
+}
+
+// Whoever has the number of a stop finds it, whatever the case; of one number on two routes the later date wins.
+func trackedOrders(t *testing.T, c client) {
+	anonymous := c
+	anonymous.session = ""
+	var ids []string
+	removed := map[string]bool{}
+	for _, date := range []string{"2031-08-01", "2031-08-02"} {
+		made := c.do("POST", "/routes", `{"name":"Tracked `+date+`","date":"`+date+`","startMinutes":540,"stops":[{"alias":"Jo","address":"1 A St","lat":29.8,"lng":-95.4}]}`, 201)
+		id := "/routes/" + made["id"].(string)
+		defer func() {
+			if !removed[id] {
+				c.do("DELETE", id, "", 204)
+			}
+		}()
+		stop := jsonNumber(c.do("GET", id, "", 200)["destinations"].([]any)[1].(map[string]any)["id"])
+		c.do("PATCH", id+"/stops/"+stop, `{"trackingNumber":"Same-Number-77"}`, 200)
+		ids = append(ids, id)
+	}
+	got := anonymous.do("GET", "/track/same-number-77", "", 200)
+	if got["number"] != "Same-Number-77" || got["date"] != "2031-08-02" || got["status"] != "preparing" {
+		t.Fatalf("tracked: %v", got)
+	}
+	// The route that was found is gone: the other one answers.
+	c.do("DELETE", ids[1], "", 204)
+	removed[ids[1]] = true
+	if got = anonymous.do("GET", "/track/Same-Number-77", "", 200); got["date"] != "2031-08-01" {
+		t.Fatalf("tracked after: %v", got)
+	}
+	anonymous.do("GET", "/track/Same-Number-7", "", 404)
+	anonymous.do("GET", "/track/%25", "", 404)
 }

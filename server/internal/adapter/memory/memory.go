@@ -115,6 +115,24 @@ func (m *Repository) Shared(_ context.Context, token string) (domain.Route, erro
 	return domain.Route{}, domain.ErrNoRoute
 }
 
+func (m *Repository) Tracked(_ context.Context, number string) (domain.Route, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var found *domain.Route
+	for _, r := range m.state.routes {
+		if r.Recurrence != nil || r.FindStop(number) < 0 {
+			continue
+		}
+		if found == nil || r.Date > found.Date || (r.Date == found.Date && r.ID > found.ID) {
+			found = &r
+		}
+	}
+	if found == nil {
+		return domain.Route{}, domain.ErrNoTracked
+	}
+	return clone(*found), nil
+}
+
 func (m *Repository) Track(_ context.Context, id string) ([]domain.Fix, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -265,13 +283,13 @@ func (t *tx) AddOrder(o domain.Order) error {
 func (t *tx) OrderForUpdate(id int64) (domain.Order, error) {
 	o, ok := t.orders[id]
 	if !ok {
-		return o, domain.ErrNoOrder
+		return o, domain.ErrNoTracked
 	}
 	return o, nil
 }
 func (t *tx) UpdateOrder(o domain.Order) error {
 	if _, ok := t.orders[o.ID]; !ok {
-		return domain.ErrNoOrder
+		return domain.ErrNoTracked
 	}
 	return t.AddOrder(o)
 }

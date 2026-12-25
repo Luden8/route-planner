@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react'
 import { useState, type InputHTMLAttributes } from 'react'
-import { MAX_PAIR_LABEL, formatSkills, parseSkills, STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
+import { MAX_PAIR_LABEL, trackingLink, formatSkills, parseSkills, STOP_TYPE_LABELS, TimeWindows, VISIT_LABELS, VISIT_STATUSES, type Destination, type RouteSettings, type StopPatch, type StopType, type VisitStatus, type VisitTimes } from '@/entities/route'
 import { formatDayTime, fromTimeInput, parsePoint, toTimeInput } from '@/shared/lib'
 import { CustomFields, Row, Section, SidePanel, Toggle, inputClass } from '@/shared/ui'
 import { AddressField } from './AddressField'
@@ -148,6 +148,13 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
         {showAll && !d.isDepot && (
           <Section title="Order">
             {text('Tracking No', 'trackingNumber')}
+            {d.trackingNumber.trim() !== '' && (
+              <Row label="Tracking Page">
+                <a href={trackingLink(d.trackingNumber.trim(), window.location.origin)} target="_blank" rel="noreferrer" className="text-brand-700 underline">
+                  Open the tracking page
+                </a>
+              </Row>
+            )}
             {text('Order ID', 'orderNo')}
             {text('Invoice No', 'invoiceNo')}
             {text('Reference No', 'referenceNo')}

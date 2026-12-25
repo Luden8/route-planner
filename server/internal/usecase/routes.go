@@ -23,6 +23,8 @@ type Repository interface {
 	Get(ctx context.Context, id string) (domain.Route, error)
 	// Shared returns the route with that public link, or domain.ErrNoRoute.
 	Shared(ctx context.Context, token string) (domain.Route, error)
+	// Tracked returns the newest route that has a stop with that tracking number, or domain.ErrNoTracked.
+	Tracked(ctx context.Context, number string) (domain.Route, error)
 	// Track gives the reported positions of a route, oldest first.
 	Track(ctx context.Context, id string) ([]domain.Fix, error)
 	// AddTrack keeps more positions of an existing route; they go when it is removed.
@@ -67,9 +69,9 @@ type Tx interface {
 	RemoveContacts(ids []int64) error
 	NewOrderID() (int64, error)
 	AddOrder(domain.Order) error
-	// OrderForUpdate returns domain.ErrNoOrder for an unknown id.
+	// OrderForUpdate returns domain.ErrNoTracked for an unknown id.
 	OrderForUpdate(id int64) (domain.Order, error)
-	// UpdateOrder returns domain.ErrNoOrder for an unknown id.
+	// UpdateOrder returns domain.ErrNoTracked for an unknown id.
 	UpdateOrder(domain.Order) error
 	// RemoveOrders ignores ids that are not there.
 	RemoveOrders(ids []int64) error

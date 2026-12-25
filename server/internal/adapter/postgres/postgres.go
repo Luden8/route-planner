@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -102,6 +103,21 @@ func (p *Repository) Get(ctx context.Context, id string) (domain.Route, error) {
 
 func (p *Repository) Shared(ctx context.Context, token string) (domain.Route, error) {
 	return scan(p.pool.QueryRow(ctx, `SELECT doc FROM routes WHERE doc->>'share' = $1`, token))
+}
+
+func (p *Repository) Tracked(ctx context.Context, number string) (domain.Route, error) {
+	number = strings.TrimSpace(number)
+	if number == "" {
+		return domain.Route{}, domain.ErrNoTracked
+	}
+	r, err := scan(p.pool.QueryRow(ctx, `SELECT doc FROM routes WHERE doc->'recurrence' IS NULL AND EXISTS (
+		SELECT 1 FROM jsonb_array_elements(doc->'destinations') d
+		WHERE d->>'trackingNumber' <> '' AND lower(d->>'trackingNumber') = lower($1)
+	) ORDER BY doc->>'date' DESC, id DESC LIMIT 1`, number))
+	if errors.Is(err, domain.ErrNoRoute) {
+		return domain.Route{}, domain.ErrNoTracked
+	}
+	return r, err
 }
 
 func (p *Repository) Track(ctx context.Context, id string) ([]domain.Fix, error) {

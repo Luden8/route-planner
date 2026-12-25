@@ -25,7 +25,7 @@ func userOf(ctx context.Context) domain.User {
 
 // open is what needs no login.
 func open(pattern string) bool {
-	return pattern == "/auth/login" || strings.HasPrefix(pattern, "/shared/")
+	return pattern == "/auth/login" || strings.HasPrefix(pattern, "/shared/") || strings.HasPrefix(pattern, "/track/")
 }
 
 // allowed tells whether a signed-in account of that role may call the route.

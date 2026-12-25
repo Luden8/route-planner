@@ -80,7 +80,7 @@ func TestNobodyGetsPastTheirRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A value that satisfies the schema of any path parameter.
-	parameter := strings.NewReplacer("{routeId}", "r1", "{stopId}", "1", "{noteId}", "1", "{proofId}", "1", "{contactId}", "1", "{orderId}", "1", "{territoryId}", "1", "{kind}", "drivers", "{name}", "x", "{token}", "x", "{login}", "x")
+	parameter := strings.NewReplacer("{routeId}", "r1", "{stopId}", "1", "{noteId}", "1", "{proofId}", "1", "{contactId}", "1", "{orderId}", "1", "{territoryId}", "1", "{kind}", "drivers", "{name}", "x", "{number}", "x", "{token}", "x", "{login}", "x")
 	filled := regexp.MustCompile(`\{\w+\}`)
 	checked := 0
 	for pattern, item := range spec.Paths.Map() {
@@ -89,7 +89,7 @@ func TestNobodyGetsPastTheirRole(t *testing.T) {
 			t.Fatalf("no sample value for %s", pattern)
 		}
 		for method, operation := range item.Operations() {
-			open := pattern == "/auth/login" || strings.HasPrefix(pattern, "/shared/")
+			open := pattern == "/auth/login" || strings.HasPrefix(pattern, "/shared/") || strings.HasPrefix(pattern, "/track/")
 			forDriver := strings.HasPrefix(pattern, "/driver/")
 			forAll := strings.HasPrefix(pattern, "/auth/")
 			// A request the schema refuses is answered before the role is looked at, so only
@@ -384,5 +384,95 @@ func TestDriverAlertsAboutTheOrderOfVisits(t *testing.T) {
 	}
 	if len(kinds) != 3 { // the quiet visit, the same visit again, and the warning
 		t.Fatalf("history: %v", kinds)
+	}
+}
+
+// The tracking page is open to whoever has a number; it gives that stop and only what the team chose.
+func TestTheTrackingPageIsOpenAndGivesOnlyWhatIsChosen(t *testing.T) {
+	anonymous, _ := newServer(t, httpapi.Config{})
+	boss := anonymous.logIn("boss", "boss password")
+	driver := anonymous.logIn("ann", "ann password")
+	id := boss.do("POST", "/routes", `{"name":"Parcels","date":"2026-12-07","startMinutes":540}`, 201)["id"].(string)
+	boss.do("PATCH", "/routes/"+id, `{"driver":"Driver 0001","vehicle":"Vehicle 0001","contract":"Contract 0001"}`, 200)
+	var stops []string
+	for i, number := range []string{"WEB-1", "WEB-2"} {
+		added := boss.do("POST", "/routes/"+id+"/stops", `{"alias":"Home","address":"`+number+` Main St","lat":29.8,"lng":-95.4}`, 201)
+		stop := jsonNumber(added["destinations"].([]any)[i+1].(map[string]any)["id"])
+		boss.do("PATCH", "/routes/"+id+"/stops/"+stop, `{"trackingNumber":"`+number+`","orderNo":"O-`+number+`","revenue":500,"customerName":"Jo Smith","phone":"+1 555 0100","weight":2}`, 200)
+		stops = append(stops, stop)
+	}
+	boss.do("POST", "/routes/"+id+"/stops/"+stops[0]+"/notes", `{"text":"Gate code 1234"}`, 201)
+	boss.do("POST", "/routes/"+id+"/dispatch", "", 200)
+
+	one := anonymous.do("GET", "/track/WEB-1", "", 200)
+	if one["status"] != "preparing" || one["number"] != "WEB-1" || one["driver"] != "Driver 0001" || one["address"] != "WEB-1 Main St" || one["from"] == nil || one["driverLat"] != nil {
+		t.Fatalf("not started: %v", one)
+	}
+	if lower := anonymous.do("GET", "/track/web-1", "", 200); lower["number"] != "WEB-1" {
+		t.Fatalf("lower case: %v", lower)
+	}
+	anonymous.do("GET", "/track/NOPE", "", 404)
+	anonymous.do("GET", "/track/%20", "", 404)
+	raw := string(anonymous.send("GET", "/track/WEB-1", "", 200))
+	for _, private := range []string{"500", "Jo Smith", "555", "O-WEB", "Gate code", "WEB-2", "Parcels"} {
+		if strings.Contains(raw, private) {
+			t.Fatalf("by default the page gives away %q: %s", private, raw)
+		}
+	}
+
+	// Settings that are not valid are refused; the logo must be a web address.
+	page := func(extra string) string {
+		return `{"logoUrl":"","hideDriverName":false,"phone":"","hideAddress":false,"etaPadding":0,"expireHours":0,"hideAddressHours":0,"driverWithin":0,"etaSource":"planned","orderTitle":"","orderFields":[],"gallery":"off","showNotes":false` + extra + `}`
+	}
+	boss.do("PUT", "/directory/tracking-page", strings.Replace(page(""), `"logoUrl":""`, `"logoUrl":"javascript:alert(1)"`, 1), 409)
+	boss.do("PUT", "/directory/tracking-page", strings.Replace(page(""), `"orderFields":[]`, `"orderFields":["revenue"]`, 1), 409)
+	defer boss.do("PUT", "/directory/tracking-page", page(""), 200)
+	chosen := strings.NewReplacer(`"gallery":"off"`, `"gallery":"all"`, `"showNotes":false`, `"showNotes":true`, `"orderFields":[]`, `"orderFields":["weight","order_no"]`,
+		`"phone":""`, `"phone":"555 0000"`, `"orderTitle":""`, `"orderTitle":"Your parcel"`, `"etaPadding":0`, `"etaPadding":30`).Replace(page(""))
+	if d := boss.do("PUT", "/directory/tracking-page", chosen, 200); d["trackingPage"].(map[string]any)["gallery"] != "all" {
+		t.Fatalf("settings: %v", d["trackingPage"])
+	}
+
+	// A photo is taken while the route is driven; the page shows it and no other stop's.
+	own := "/driver/routes/" + id
+	driver.do("PUT", own+"/status", `{"status":"started"}`, 200)
+	photo := func(key string) string {
+		return `{"kind":"photo","key":"` + key + `","data":"` + base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n"+key)) + `"}`
+	}
+	taken := driver.do("POST", own+"/stops/"+stops[0]+"/proofs", photo("photo-key-1"), 201)["destinations"].([]any)[1].(map[string]any)["proofs"].([]any)
+	proof := jsonNumber(taken[0].(map[string]any)["id"])
+	one = anonymous.do("GET", "/track/WEB-1", "", 200)
+	info := one["info"].([]any)
+	if one["status"] != "on-its-way" || one["title"] != "Your parcel" || one["phone"] != "555 0000" || len(info) != 2 || info[0].(map[string]any)["name"] != "Weight" ||
+		len(one["photos"].([]any)) != 1 || len(one["notes"].([]any)) != 1 {
+		t.Fatalf("on its way: %v", one)
+	}
+	if to, from := one["to"].(float64), one["from"].(float64); to-from != 30 {
+		t.Fatalf("a window of 30 minutes: %v to %v", from, to)
+	}
+	got := fetch(anonymous, "/track/WEB-1/photos/"+proof)
+	if got.Code != 200 || got.Header().Get("Content-Type") != "image/png" || !strings.HasSuffix(got.Body.String(), "photo-key-1") {
+		t.Fatalf("the photo: %d %v", got.Code, got.Header())
+	}
+	if code := fetch(anonymous, "/track/WEB-2/photos/"+proof).Code; code != 404 {
+		t.Fatalf("a photo through another stop's number: %d", code)
+	}
+	if code := fetch(anonymous, "/track/NOPE/photos/"+proof).Code; code != 404 {
+		t.Fatalf("a photo through an unknown number: %d", code)
+	}
+	if two := anonymous.do("GET", "/track/WEB-2", "", 200); len(two["photos"].([]any)) != 0 || len(two["notes"].([]any)) != 0 {
+		t.Fatalf("the other stop: %v", two)
+	}
+
+	// With the gallery off the photo is not served, and once the details expire nothing is left of them.
+	boss.do("PUT", "/directory/tracking-page", page(""), 200)
+	if code := fetch(anonymous, "/track/WEB-1/photos/"+proof).Code; code != 404 {
+		t.Fatalf("the gallery is off: %d", code)
+	}
+	boss.do("PUT", "/routes/"+id+"/stops/"+stops[0]+"/visit", `{"status":"done","arrivedAt":420}`, 200)
+	boss.do("PUT", "/directory/tracking-page", strings.Replace(page(""), `"expireHours":0`, `"expireHours":1`, 1), 200)
+	gone := anonymous.do("GET", "/track/WEB-1", "", 200)
+	if gone["status"] != "done" || gone["expired"] != true || gone["address"] != "" || gone["driver"] != "" {
+		t.Fatalf("expired: %v", gone)
 	}
 }

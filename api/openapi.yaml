@@ -385,6 +385,22 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Route' }
         default: { $ref: '#/components/responses/Error' }
+  /track/{number}:
+    parameters: [{ name: number, in: path, required: true, schema: { type: string } }]
+    get:
+      operationId: getTracked
+      description: What the customer sees of one stop by its tracking number, without logging in. Only that stop, and only what the tracking page settings show. 404 for an unknown number.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TrackedOrder' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /track/{number}/photos/{proofId}:
+    parameters: [{ name: number, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/ProofId' }]
+    get:
+      operationId: getTrackedPhoto
+      description: A photo the tracking page shows. 404 for one it does not show.
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
+        default: { $ref: '#/components/responses/Error' }
   /geocode:
     get:
       operationId: findAddress
@@ -620,6 +636,14 @@ paths:
       operationId: setNotifications
       description: What the customers of the stops are told, and in which hours. The whole list of messages is replaced.
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationSettings' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+  /directory/tracking-page:
+    put:
+      operationId: setTrackingPage
+      description: How the order tracking page looks and when it hides things.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TrackingPageSettings' } } } }
       responses:
         '200': { $ref: '#/components/responses/Directory' }
         default: { $ref: '#/components/responses/Error' }
@@ -1299,7 +1323,7 @@ components:
         attributes: { allOf: [{ $ref: '#/components/schemas/Skills' }], description: What the vehicle has. Set by the skills call, ignored when the vehicle is added or its capacity changed. }
     Directory:
       type: object
-      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile, serviceRules, alerts, geofences, notifications]
+      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile, serviceRules, alerts, geofences, notifications, trackingPage]
       properties:
         drivers: { type: array, items: { type: string } }
         vehicles: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
@@ -1315,6 +1339,55 @@ components:
         alerts: { $ref: '#/components/schemas/DriverAlerts' }
         geofences: { $ref: '#/components/schemas/GeofenceSettings' }
         notifications: { $ref: '#/components/schemas/NotificationSettings' }
+        trackingPage: { $ref: '#/components/schemas/TrackingPageSettings' }
+    TrackingPageSettings:
+      type: object
+      additionalProperties: false
+      required: [logoUrl, hideDriverName, phone, hideAddress, etaPadding, expireHours, hideAddressHours, driverWithin, etaSource, orderTitle, orderFields, gallery, showNotes]
+      properties:
+        logoUrl: { type: string, maxLength: 500, description: A picture at a public web address; empty for none. }
+        hideDriverName: { type: boolean }
+        phone: { type: string, maxLength: 40, description: The number the customer may call; empty shows none. }
+        hideAddress: { type: boolean }
+        etaPadding: { type: integer, minimum: 0, maximum: 720, description: Minutes added to the arrival time to make a window. }
+        expireHours: { type: integer, minimum: 0, maximum: 8760, description: Hours after the visit when the details are hidden; 0 never. }
+        hideAddressHours: { type: integer, minimum: 0, maximum: 8760, description: Hours after the visit when the address is hidden; 0 never. }
+        driverWithin: { type: integer, minimum: 0, maximum: 1440, description: The driver shows on the map when the arrival is that many minutes away or less; 0 always. }
+        etaSource: { type: string, enum: [planned, predicted] }
+        orderTitle: { type: string, maxLength: 100 }
+        orderFields: { type: array, maxItems: 30, items: { type: string }, description: 'order_no, invoice_no, reference_no, customer_name, alias, service_type, pieces, weight, cube, or custom_fields.<name>.' }
+        gallery: { type: string, enum: [off, all, first, last] }
+        showNotes: { type: boolean }
+    TrackedOrder:
+      type: object
+      required: [number, status, date, logo, driver, phone, address, title, info, photos, notes, expired]
+      properties:
+        number: { type: string }
+        status: { type: string, enum: [preparing, on-its-way, done, not-delivered] }
+        date: { type: string, description: The day of the route. }
+        logo: { type: string }
+        driver: { type: string }
+        phone: { type: string }
+        address: { type: string, description: Empty when it is hidden. }
+        lat: { type: number, format: double, description: Where the customer is; absent when the address is hidden. }
+        lng: { type: number, format: double }
+        from: { type: integer, description: The arrival, in minutes from midnight of the date; absent once the stop is visited. }
+        to: { type: integer }
+        visitedAt: { type: integer, description: When the driver came, in minutes from midnight of the date, if they said. }
+        driverLat: { type: number, format: double, description: Where the driver is; only while on the way and near. }
+        driverLng: { type: number, format: double }
+        driverAt: { type: string, description: When the driver was there (RFC 3339), if known. }
+        title: { type: string }
+        info: { type: array, items: { $ref: '#/components/schemas/TrackedField' } }
+        photos: { type: array, items: { type: integer, format: int64 }, description: 'The ids to ask the photos call for.' }
+        notes: { type: array, items: { type: string } }
+        expired: { type: boolean, description: The details are hidden for good. }
+    TrackedField:
+      type: object
+      required: [name, value]
+      properties:
+        name: { type: string }
+        value: { type: string }
     NotificationSettings:
       type: object
       additionalProperties: false

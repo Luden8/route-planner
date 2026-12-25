@@ -12,6 +12,11 @@ func (u *Routes) SetGeofences(ctx context.Context, g domain.Geofences) (domain.D
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetGeofences(g) })
 }
 
+// SetTrackingPage chooses how the order tracking page looks.
+func (u *Routes) SetTrackingPage(ctx context.Context, t domain.TrackingPage) (domain.Directory, error) {
+	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetTrackingPage(t) })
+}
+
 // SetNotifications chooses what customers are told, and in which hours.
 func (u *Routes) SetNotifications(ctx context.Context, n domain.Notifications) (domain.Directory, error) {
 	return u.changeDirectory(ctx, func(d *domain.Directory) error { return d.SetNotifications(n) })

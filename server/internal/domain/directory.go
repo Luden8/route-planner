@@ -37,6 +37,8 @@ type Directory struct {
 	Geofences Geofences
 	// Notifications say what the customers of the stops are told.
 	Notifications Notifications
+	// TrackingPage is how the order tracking page looks.
+	TrackingPage TrackingPage
 }
 
 type Depot struct {

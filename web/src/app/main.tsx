@@ -8,6 +8,7 @@ import { ApiError, SESSION_ENDED } from '@/shared/api'
 
 const Dispatcher = lazy(() => import('./Dispatcher'))
 const SharedRoutePage = lazy(() => import('@/pages/shared-route').then((m) => ({ default: m.SharedRoutePage })))
+const TrackingPage = lazy(() => import('@/pages/tracking').then((m) => ({ default: m.TrackingPage })))
 
 const subscribe = (cb: () => void) => {
   window.addEventListener('hashchange', cb)
@@ -60,6 +61,17 @@ function App() {
   // The public link needs no login and shows one route only.
   const token = hash.match(/^#\/shared\/(.+)$/)?.[1]
   if (token) return <Suspense fallback={waiting}><SharedRoutePage key={token} token={token} /></Suspense>
+  // So does the page where a customer follows an order by its number.
+  const tracking = hash.match(/^#\/track(?:\/(.*))?$/)
+  if (tracking) {
+    let number = tracking[1] ?? ''
+    try {
+      number = decodeURIComponent(number)
+    } catch {
+      // A number that is not written right is looked for as it is.
+    }
+    return <Suspense fallback={waiting}><TrackingPage number={number} /></Suspense>
+  }
   return <SignedIn hash={hash} />
 }
 
