@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"routeplanner/internal/domain"
+	"routeplanner/internal/usecase"
 )
 
 func trackingPageOut(t domain.TrackingPage) TrackingPageSettings {
@@ -13,7 +14,7 @@ func trackingPageOut(t domain.TrackingPage) TrackingPageSettings {
 		fields = []string{}
 	}
 	return TrackingPageSettings{
-		LogoUrl: t.LogoURL, HideDriverName: t.HideDriverName, Phone: t.Phone, HideAddress: t.HideAddress, EtaPadding: t.ETAPadding,
+		LogoUrl: t.LogoURL, BaseUrl: t.BaseURL, HideDriverName: t.HideDriverName, Phone: t.Phone, HideAddress: t.HideAddress, EtaPadding: t.ETAPadding,
 		ExpireHours: t.ExpireHours, HideAddressHours: t.HideAddressHours, DriverWithin: t.DriverWithin, EtaSource: TrackingPageSettingsEtaSource(t.Source()),
 		OrderTitle: t.OrderTitle, OrderFields: fields, Gallery: TrackingPageSettingsGallery(t.GalleryMode()), ShowNotes: t.ShowNotes,
 	}
@@ -22,7 +23,7 @@ func trackingPageOut(t domain.TrackingPage) TrackingPageSettings {
 func (h handler) SetTrackingPage(w http.ResponseWriter, r *http.Request) {
 	if body, ok := decode[TrackingPageSettings](w, r); ok {
 		d, err := h.routes.SetTrackingPage(r.Context(), domain.TrackingPage{
-			LogoURL: body.LogoUrl, HideDriverName: body.HideDriverName, Phone: body.Phone, HideAddress: body.HideAddress, ETAPadding: body.EtaPadding,
+			LogoURL: body.LogoUrl, BaseURL: body.BaseUrl, HideDriverName: body.HideDriverName, Phone: body.Phone, HideAddress: body.HideAddress, ETAPadding: body.EtaPadding,
 			ExpireHours: body.ExpireHours, HideAddressHours: body.HideAddressHours, DriverWithin: body.DriverWithin, ETASource: string(body.EtaSource),
 			OrderTitle: body.OrderTitle, OrderFields: body.OrderFields, Gallery: string(body.Gallery), ShowNotes: body.ShowNotes,
 		})
@@ -67,4 +68,57 @@ func orEmpty[T any](list []T) []T {
 		return []T{}
 	}
 	return list
+}
+
+func surveySettingsOut(s domain.Survey) SurveySettings {
+	return SurveySettings{Question: s.Question, LogoUrl: s.LogoURL, Color: s.Color}
+}
+
+func surveyPageOut(p usecase.SurveyPage) SurveyPage {
+	out := SurveyPage{Number: p.Number, Question: p.Question, Logo: p.Logo, Color: p.Color, Available: p.Available}
+	if p.Rating != nil {
+		out.Score, out.Comment = p.Rating.Score, p.Rating.Comment
+	}
+	return out
+}
+
+func (h handler) SetSurvey(w http.ResponseWriter, r *http.Request) {
+	if body, ok := decode[SurveySettings](w, r); ok {
+		d, err := h.routes.SetSurvey(r.Context(), domain.Survey{Question: body.Question, LogoURL: body.LogoUrl, Color: body.Color})
+		respondDirectory(w, http.StatusOK, d, err)
+	}
+}
+
+func (h handler) GetRatingPage(w http.ResponseWriter, r *http.Request, number string) {
+	page, err := h.routes.RatingPage(r.Context(), number)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, surveyPageOut(page))
+}
+
+func (h handler) RateOrder(w http.ResponseWriter, r *http.Request, number string) {
+	if body, ok := decode[RatingInput](w, r); ok {
+		page, err := h.routes.Rate(r.Context(), number, body.Score, body.Comment)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, surveyPageOut(page))
+	}
+}
+
+func (h handler) GetRatings(w http.ResponseWriter, r *http.Request, params GetRatingsParams) {
+	found, err := h.routes.Ratings(r.Context(), string(params.From), string(params.To))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]RatingRecord, len(found))
+	for i, x := range found {
+		out[i] = RatingRecord{RouteId: x.RouteID, RouteName: x.RouteName, Driver: nullableOf(x.Driver), Date: x.Date, StopId: x.StopID, Alias: x.Alias, Customer: x.Customer, Number: x.Number, Score: x.Score, Comment: x.Comment, At: x.At}
+	}
+	writeJSON(w, http.StatusOK, out)
 }

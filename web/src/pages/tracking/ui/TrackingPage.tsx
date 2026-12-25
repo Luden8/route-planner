@@ -59,6 +59,9 @@ function Details({ order }: { order: TrackedOrder }) {
         </div>
         <Steps status={order.status} />
         <p className="mt-3 text-slate-600">{TRACKED_HELP[order.status]}</p>
+        {order.status === 'done' && (
+          <a href={`#/rate/${encodeURIComponent(order.number)}`} className="mt-3 inline-block rounded-md bg-brand-800 px-4 py-2 font-medium text-white hover:bg-brand-600">Rate your delivery</a>
+        )}
         {order.expired ? (
           <p className="mt-3 text-slate-500">The details of this order are no longer shown.</p>
         ) : (
@@ -91,7 +94,7 @@ function Details({ order }: { order: TrackedOrder }) {
               <div>
                 <dt className="text-xs font-medium text-slate-500">Phone</dt>
                 <dd>
-                  <a href={`tel:${order.phone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1.5 text-brand-700 underline"><Phone className="size-3.5" />{order.phone}</a>
+                  <a href={`tel:${order.phone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1.5 text-brand-600 underline"><Phone className="size-3.5" />{order.phone}</a>
                 </dd>
               </div>
             )}
@@ -149,7 +152,7 @@ function Lookup({ number }: { number: string }) {
         <span className="mb-1 block text-xs font-medium text-slate-500">Tracking Number</span>
         <input aria-label="Tracking Number" className="w-full rounded-md border border-slate-300 px-3 py-2 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20" maxLength={500} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      <button type="submit" disabled={!text.trim()} className="rounded-md bg-brand-800 px-5 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-50">Track Order</button>
+      <button type="submit" disabled={!text.trim()} className="rounded-md bg-brand-800 px-5 py-2 font-medium text-white hover:bg-brand-600 disabled:opacity-50">Track Order</button>
     </form>
   )
 }

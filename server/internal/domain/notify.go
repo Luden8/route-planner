@@ -91,7 +91,7 @@ var Placeholders = []string{
 	"order_no", "tracking_number", "invoice_no", "reference_no", "sequence_no",
 	"weight", "cost", "cube", "pieces", "revenue",
 	"arrival_time_formatted", "arrival_date_formatted", "projected_eta_time_formatted", "time_window_start", "time_window_end",
-	"now_date", "now_time_formatted", "driver_name", "route_name",
+	"now_date", "now_time_formatted", "driver_name", "route_name", "tracking_link", "driver_rating_short_link",
 }
 
 const customPrefix = "custom_fields."
@@ -221,7 +221,8 @@ func (r Route) triggers(before Route) (out []trigger) {
 func (r Route) HasNotifications(before Route) bool { return len(r.triggers(before)) > 0 }
 
 // Notify writes the messages that the change from before calls for, in the hours of sending.
-func (r *Route) Notify(before Route, n Notifications, at time.Time) {
+// base is the address of the pages for customers, for the links in a message.
+func (r *Route) Notify(before Route, n Notifications, base string, at time.Time) {
 	calls := r.triggers(before)
 	if len(calls) == 0 {
 		return
@@ -250,7 +251,7 @@ func (r *Route) Notify(before Route, n Notifications, at time.Time) {
 			if t.Channel == ChannelEmail {
 				e.To = d.Email
 			}
-			values := r.values(c.stop, arrivals[c.stop], at)
+			values := r.values(c.stop, arrivals[c.stop], at, base)
 			e.Subject, e.Text = fill(t.Subject, values), fill(t.Text, values)
 			switch {
 			case e.To == "":
@@ -283,7 +284,7 @@ func btoi(b bool) int {
 func number(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 // values are what a message can say about the stop with this index; planned is when the route plans to get there.
-func (r Route) values(stop, planned int, at time.Time) map[string]string {
+func (r Route) values(stop, planned int, at time.Time, base string) map[string]string {
 	d := r.Destinations[stop]
 	first, last, _ := strings.Cut(strings.TrimSpace(d.CustomerName), " ")
 	arrival := planned
@@ -300,7 +301,7 @@ func (r Route) values(stop, planned int, at time.Time) map[string]string {
 		"reference_no": d.ReferenceNo, "weight": number(d.Weight), "cost": number(d.Cost), "cube": number(d.Cube), "pieces": number(d.Pieces),
 		"revenue": number(d.Revenue), "arrival_time_formatted": clock12(arrival), "arrival_date_formatted": date,
 		"projected_eta_time_formatted": clock12(planned), "now_date": at.Format("Jan 2, 2006"), "now_time_formatted": clock12(at.Hour()*60 + at.Minute()),
-		"route_name": r.Name,
+		"route_name": r.Name, "tracking_link": link(base, "track", d.TrackingNumber), "driver_rating_short_link": link(base, "rate", d.TrackingNumber),
 	}
 	if r.Driver != nil {
 		v["driver_name"] = *r.Driver

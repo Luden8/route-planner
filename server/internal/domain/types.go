@@ -54,6 +54,8 @@ type Destination struct {
 	ContactID int64
 	// OrderID is the order it was made from, 0 for none.
 	OrderID int64
+	// Rating is what the customer said of the delivery; nil until they did.
+	Rating *Rating
 }
 
 // NewDestination is a stop that has no order data yet.

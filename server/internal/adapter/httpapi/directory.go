@@ -54,6 +54,7 @@ func directoryOut(d domain.Directory) Directory {
 		Geofences:     GeofenceSettings{Enabled: d.Geofences.Auto, Radius: d.Geofences.Meters(), MinVisitSeconds: d.Geofences.MinVisitSeconds},
 		Notifications: notificationSettingsOut(d.Notifications),
 		TrackingPage:  trackingPageOut(d.TrackingPage),
+		Survey:        surveySettingsOut(d.Survey),
 	}
 }
 

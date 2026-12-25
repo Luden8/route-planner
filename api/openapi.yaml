@@ -393,6 +393,21 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TrackedOrder' } } } }
         default: { $ref: '#/components/responses/Error' }
+  /track/{number}/survey:
+    parameters: [{ name: number, in: path, required: true, schema: { type: string } }]
+    get:
+      operationId: getRatingPage
+      description: The survey of one stop, without logging in; available once the order is delivered.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SurveyPage' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: rateOrder
+      description: What the customer says of the delivery, without logging in. Saying it again takes the place of the first. 409 until the order is delivered.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RatingInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SurveyPage' } } } }
+        default: { $ref: '#/components/responses/Error' }
   /track/{number}/photos/{proofId}:
     parameters: [{ name: number, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/ProofId' }]
     get:
@@ -638,6 +653,24 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationSettings' } } } }
       responses:
         '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+  /directory/survey:
+    put:
+      operationId: setSurvey
+      description: How the page where customers rate a delivery looks.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SurveySettings' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        default: { $ref: '#/components/responses/Error' }
+  /ratings:
+    get:
+      operationId: getRatings
+      description: What customers said of the deliveries of the routes dated within the days, newest first, at most 500.
+      parameters:
+        - { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/Date' } }
+        - { name: to, in: query, required: true, schema: { $ref: '#/components/schemas/Date' } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RatingRecord' } } } } }
         default: { $ref: '#/components/responses/Error' }
   /directory/tracking-page:
     put:
@@ -1323,7 +1356,7 @@ components:
         attributes: { allOf: [{ $ref: '#/components/schemas/Skills' }], description: What the vehicle has. Set by the skills call, ignored when the vehicle is added or its capacity changed. }
     Directory:
       type: object
-      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile, serviceRules, alerts, geofences, notifications, trackingPage]
+      required: [drivers, vehicles, facilities, contracts, customers, crews, driverSkills, profiles, defaultProfile, serviceRules, alerts, geofences, notifications, trackingPage, survey]
       properties:
         drivers: { type: array, items: { type: string } }
         vehicles: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
@@ -1340,12 +1373,55 @@ components:
         geofences: { $ref: '#/components/schemas/GeofenceSettings' }
         notifications: { $ref: '#/components/schemas/NotificationSettings' }
         trackingPage: { $ref: '#/components/schemas/TrackingPageSettings' }
+        survey: { $ref: '#/components/schemas/SurveySettings' }
+    SurveySettings:
+      type: object
+      additionalProperties: false
+      required: [question, logoUrl, color]
+      properties:
+        question: { type: string, maxLength: 200, description: 'What the customer is asked; empty for the usual question.' }
+        logoUrl: { type: string, maxLength: 500 }
+        color: { type: string, maxLength: 7, description: 'The background of the page, #rrggbb; empty for the usual one.' }
+    SurveyPage:
+      type: object
+      required: [number, question, logo, color, available, score, comment]
+      properties:
+        number: { type: string }
+        question: { type: string }
+        logo: { type: string }
+        color: { type: string }
+        available: { type: boolean, description: The order is delivered, so it can be rated. }
+        score: { type: integer, description: 'What was said, 1 to 5; 0 while nothing was.' }
+        comment: { type: string }
+    RatingInput:
+      type: object
+      additionalProperties: false
+      required: [score, comment]
+      properties:
+        score: { type: integer, minimum: 1, maximum: 5, description: '1 Very Dissatisfied, 2 Dissatisfied, 3 Neutral, 4 Satisfied, 5 Very Satisfied.' }
+        comment: { type: string, maxLength: 1000 }
+    RatingRecord:
+      type: object
+      required: [routeId, routeName, driver, date, stopId, alias, customer, number, score, comment, at]
+      properties:
+        routeId: { type: string }
+        routeName: { type: string }
+        driver: { type: string, nullable: true }
+        date: { type: string }
+        stopId: { type: integer, format: int64 }
+        alias: { type: string }
+        customer: { type: string }
+        number: { type: string }
+        score: { type: integer }
+        comment: { type: string }
+        at: { type: string }
     TrackingPageSettings:
       type: object
       additionalProperties: false
-      required: [logoUrl, hideDriverName, phone, hideAddress, etaPadding, expireHours, hideAddressHours, driverWithin, etaSource, orderTitle, orderFields, gallery, showNotes]
+      required: [logoUrl, baseUrl, hideDriverName, phone, hideAddress, etaPadding, expireHours, hideAddressHours, driverWithin, etaSource, orderTitle, orderFields, gallery, showNotes]
       properties:
         logoUrl: { type: string, maxLength: 500, description: A picture at a public web address; empty for none. }
+        baseUrl: { type: string, maxLength: 500, description: 'The address the pages of customers are at; messages use it for tracking_link and driver_rating_short_link.' }
         hideDriverName: { type: boolean }
         phone: { type: string, maxLength: 40, description: The number the customer may call; empty shows none. }
         hideAddress: { type: boolean }

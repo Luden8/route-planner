@@ -204,7 +204,7 @@ func (u *Routes) save(ctx context.Context, tx Tx, before domain.Route, r *domain
 	// The team's messages are looked up only for the changes that call for one.
 	if r.HasNotifications(before) {
 		if directory, err := tx.Directory(); err == nil {
-			r.Notify(before, directory.Notifications, u.now())
+			r.Notify(before, directory.Notifications, directory.TrackingPage.BaseURL, u.now())
 		}
 	}
 	r.Record(before, u.timestamp(), actor(ctx))

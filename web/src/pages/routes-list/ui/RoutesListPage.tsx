@@ -1,4 +1,4 @@
-import { Activity, Ban, BookUser, CalendarClock, CalendarDays, ChartColumn, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Hexagon, LogOut, Map as MapIcon, MapPinned, PackageCheck, PanelRight, Radio, Search, Settings, SlidersHorizontal, Timer, TriangleAlert, Upload, Bell, UserCog, Users, X } from 'lucide-react'
+import { Activity, Ban, BookUser, CalendarClock, CalendarDays, ChartColumn, ChartGantt, CheckCircle2, ChevronDown, Clock, Columns3, Filter, Gauge, Group as GroupIcon, Hexagon, LogOut, Map as MapIcon, MapPinned, PackageCheck, PanelRight, Radio, Search, Settings, SlidersHorizontal, Star, Timer, TriangleAlert, Upload, Bell, UserCog, Users, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { MetricsTable, sumMetrics, useStore } from '@/entities/route'
 import { session } from '@/entities/session'
@@ -147,6 +147,7 @@ export function RoutesListPage() {
           <a href="#/insights" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><ChartColumn className="size-4" />Insights</a>
           <a href="#/incidents" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><TriangleAlert className="size-4" />Incidents</a>
           <a href="#/notifications" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Bell className="size-4" />Notifications</a>
+          <a href="#/ratings" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Star className="size-4" />Ratings</a>
           <a href="#/assignments" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><UserCog className="size-4" />Assignments</a>
           <a href="#/templates" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><CalendarClock className="size-4" />Route Templates</a>
           <a href="#/team" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Users className="size-4" />Team</a>

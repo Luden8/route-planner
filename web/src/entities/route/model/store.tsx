@@ -4,7 +4,7 @@ import { Button } from '@/shared/ui'
 import { api, type ImportStop, type NewStop, type Plan, type PlanRequest, type RoutePatch, type StopPatch, type VisitTimes } from '../api/routeApi'
 import { moveStop, reverseOrder } from './math'
 import { applyEdit, applyStatus, applyVisitStatus, cancelDispatch, dispatchRoute, mergeFields } from './rules'
-import type { RecurrenceInput, Depot, Directory, DriverAlerts, GeofenceSettings, NotificationSettings, TrackingPageSettings, DirectoryKind, Profile, Route, RouteStatus, ServiceRule, Vehicle, VisitStatus } from './types'
+import type { RecurrenceInput, Depot, Directory, DriverAlerts, GeofenceSettings, NotificationSettings, TrackingPageSettings, SurveySettings, DirectoryKind, Profile, Route, RouteStatus, ServiceRule, Vehicle, VisitStatus } from './types'
 
 interface Store {
   today: string
@@ -20,6 +20,7 @@ interface Store {
   setGeofences: (settings: GeofenceSettings) => void
   setNotifications: (settings: NotificationSettings) => void
   setTrackingPage: (settings: TrackingPageSettings) => void
+  setSurvey: (settings: SurveySettings) => void
   addEntry: (kind: DirectoryKind, name: string) => void
   setCapacity: (vehicle: Vehicle) => void
   /** Skills of a driver, or what a vehicle has. */
@@ -210,6 +211,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setGeofences: (settings: GeofenceSettings) => void send(() => api.setGeofences(settings), setDirectory),
       setNotifications: (settings: NotificationSettings) => void send(() => api.setNotifications(settings), setDirectory),
       setTrackingPage: (settings: TrackingPageSettings) => void send(() => api.setTrackingPage(settings), setDirectory),
+      setSurvey: (settings: SurveySettings) => void send(() => api.setSurvey(settings), setDirectory),
       addEntry: (kind: DirectoryKind, name: string) => void send(() => api.addEntry(kind, { name }), setDirectory),
       setCapacity: (vehicle: Vehicle) => void send(() => api.setCapacity(vehicle), setDirectory),
       setSkills: (kind: 'drivers' | 'vehicles', name: string, skills: string[]) => void send(() => api.setSkills(kind, name, skills), setDirectory),

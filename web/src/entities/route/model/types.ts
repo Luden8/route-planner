@@ -261,12 +261,15 @@ export interface Directory {
   geofences: GeofenceSettings
   notifications: NotificationSettings
   trackingPage: TrackingPageSettings
+  survey: SurveySettings
 }
-export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts' | 'geofences' | 'notifications' | 'trackingPage'>
+export type DirectoryKind = Exclude<keyof Directory, 'depot' | 'driverSkills' | 'profiles' | 'defaultProfile' | 'serviceRules' | 'alerts' | 'geofences' | 'notifications' | 'trackingPage' | 'survey'>
 
 /** How the page where a customer follows an order looks, and when it hides things. */
 export interface TrackingPageSettings {
   logoUrl: string
+  /** Where the pages of customers are, for the links in messages. */
+  baseUrl: string
   hideDriverName: boolean
   phone: string
   hideAddress: boolean
@@ -282,6 +285,43 @@ export interface TrackingPageSettings {
   orderFields: string[]
   gallery: 'off' | 'all' | 'first' | 'last'
   showNotes: boolean
+}
+
+/** How the page where a customer rates a delivery looks. */
+export interface SurveySettings {
+  /** Empty for the usual question. */
+  question: string
+  logoUrl: string
+  /** The background of the page, #rrggbb; empty for the usual one. */
+  color: string
+}
+
+/** What the page of the survey shows of one stop. */
+export interface SurveyPage {
+  number: string
+  question: string
+  logo: string
+  color: string
+  /** The order is delivered, so it can be rated. */
+  available: boolean
+  /** 1 to 5; 0 while nothing was said. */
+  score: number
+  comment: string
+}
+
+/** What a customer said of a delivery. */
+export interface RatingRecord {
+  routeId: string
+  routeName: string
+  driver: string | null
+  date: string
+  stopId: number
+  alias: string
+  customer: string
+  number: string
+  score: number
+  comment: string
+  at: string
 }
 
 export type TrackedStatus = 'preparing' | 'on-its-way' | 'done' | 'not-delivered'

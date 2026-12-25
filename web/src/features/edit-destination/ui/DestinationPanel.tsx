@@ -150,7 +150,7 @@ export function DestinationPanel({ destination: d, visit, settings, readOnly, on
             {text('Tracking No', 'trackingNumber')}
             {d.trackingNumber.trim() !== '' && (
               <Row label="Tracking Page">
-                <a href={trackingLink(d.trackingNumber.trim(), window.location.origin)} target="_blank" rel="noreferrer" className="text-brand-700 underline">
+                <a href={trackingLink(d.trackingNumber.trim(), window.location.origin)} target="_blank" rel="noreferrer" className="text-brand-600 underline">
                   Open the tracking page
                 </a>
               </Row>

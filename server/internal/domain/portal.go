@@ -59,7 +59,9 @@ var orderFieldLabels = map[string]string{
 // address, and no photos, notes or order fields.
 type TrackingPage struct {
 	// LogoURL is a picture at a public address, shown at the top.
-	LogoURL        string
+	LogoURL string
+	// BaseURL is the address the pages of customers are at, such as https://track.example.com; messages use it for their links.
+	BaseURL        string
 	HideDriverName bool
 	// Phone is the number the customer may call; empty shows none.
 	Phone       string
@@ -107,6 +109,7 @@ func knownOrderField(name string) bool {
 // SetTrackingPage replaces how the page looks.
 func (d *Directory) SetTrackingPage(t TrackingPage) error {
 	t.LogoURL, t.Phone, t.OrderTitle = strings.TrimSpace(t.LogoURL), strings.TrimSpace(t.Phone), strings.TrimSpace(t.OrderTitle)
+	t.BaseURL = strings.TrimRight(strings.TrimSpace(t.BaseURL), "/")
 	if t.Gallery == "" {
 		t.Gallery = GalleryOff
 	}
@@ -116,6 +119,8 @@ func (d *Directory) SetTrackingPage(t TrackingPage) error {
 	switch {
 	case t.LogoURL != "" && !publicURL(t.LogoURL):
 		return RuleError("The logo is a web address that begins with http:// or https://")
+	case t.BaseURL != "" && !publicURL(t.BaseURL):
+		return RuleError("The address is a web address that begins with http:// or https://")
 	case utf8.RuneCountInString(t.Phone) > maxPortalPhone:
 		return RuleError(fmt.Sprintf("The phone number is at most %d characters", maxPortalPhone))
 	case utf8.RuneCountInString(t.OrderTitle) > maxOrderTitle:

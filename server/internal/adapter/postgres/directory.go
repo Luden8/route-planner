@@ -54,10 +54,18 @@ type directoryDoc struct {
 	Geofences      geofencesDoc        `json:"geofences,omitempty"`
 	Notifications  notificationsDoc    `json:"notifications,omitempty"`
 	TrackingPage   trackingPageDoc     `json:"trackingPage,omitempty"`
+	Survey         surveyDoc           `json:"survey,omitempty"`
+}
+
+type surveyDoc struct {
+	Question string `json:"question,omitempty"`
+	LogoURL  string `json:"logoUrl,omitempty"`
+	Color    string `json:"color,omitempty"`
 }
 
 type trackingPageDoc struct {
 	LogoURL          string   `json:"logoUrl,omitempty"`
+	BaseURL          string   `json:"baseUrl,omitempty"`
 	HideDriverName   bool     `json:"hideDriverName,omitempty"`
 	Phone            string   `json:"phone,omitempty"`
 	HideAddress      bool     `json:"hideAddress,omitempty"`
@@ -105,7 +113,7 @@ type depotDoc struct {
 
 func directoryToDoc(d domain.Directory) directoryDoc {
 	return directoryDoc{
-		Depot: (*depotDoc)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: alertsDoc(d.Alerts), Geofences: geofencesDoc(d.Geofences), TrackingPage: trackingPageDoc(d.TrackingPage),
+		Depot: (*depotDoc)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: alertsDoc(d.Alerts), Geofences: geofencesDoc(d.Geofences), TrackingPage: trackingPageDoc(d.TrackingPage), Survey: surveyDoc(d.Survey),
 		Notifications: notificationsDoc{Templates: each(d.Notifications.Templates, func(t domain.Template) templateDoc { return templateDoc(t) }), From: d.Notifications.From, To: d.Notifications.To},
 		ServiceRules: each(d.ServiceRules, func(v domain.ServiceRule) serviceRuleDoc {
 			return serviceRuleDoc{v.Name, v.ServiceType, v.Customer, v.BaseSeconds, v.Relative, v.Priority,
@@ -121,7 +129,7 @@ func directoryToDoc(d domain.Directory) directoryDoc {
 
 func (d directoryDoc) toDomain() domain.Directory {
 	return domain.Directory{
-		Depot: (*domain.Depot)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: domain.DriverAlerts(d.Alerts), Geofences: domain.Geofences(d.Geofences), TrackingPage: domain.TrackingPage(d.TrackingPage),
+		Depot: (*domain.Depot)(d.Depot), Skills: d.Skills, DefaultProfile: d.DefaultProfile, Alerts: domain.DriverAlerts(d.Alerts), Geofences: domain.Geofences(d.Geofences), TrackingPage: domain.TrackingPage(d.TrackingPage), Survey: domain.Survey(d.Survey),
 		Notifications: domain.Notifications{Templates: each(d.Notifications.Templates, func(t templateDoc) domain.Template { return domain.Template(t) }), From: d.Notifications.From, To: d.Notifications.To},
 		ServiceRules: each(d.ServiceRules, func(v serviceRuleDoc) domain.ServiceRule {
 			return domain.ServiceRule{Name: v.Name, ServiceType: v.ServiceType, Customer: v.Customer, BaseSeconds: v.BaseSeconds, Relative: v.Relative, Priority: v.Priority,

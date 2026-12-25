@@ -30,7 +30,7 @@ func everything(text string) Notifications {
 
 func notify(r *Route, before Route, n Notifications, at time.Time) []string {
 	known := len(r.Notifications)
-	r.Notify(before, n, at)
+	r.Notify(before, n, "", at)
 	var out []string
 	for _, e := range r.Notifications[known:] {
 		out = append(out, e.Event+"/"+e.Channel+"/"+e.Alias+"/"+e.Status)
@@ -155,7 +155,7 @@ func TestVariablesAreFilled(t *testing.T) {
 	before := snap(r)
 	_ = r.SetVisitStatus(ids[0], Report{Status: Done})
 	text := "{{name}}|{{last_name}}|{{ order_no }}|{{sequence_no}}|{{time_window_start}}-{{time_window_end}}|{{driver_name}}|{{route_name}}|{{arrival_date_formatted}}|{{now_time_formatted}}|{{custom_fields.gate}}|{{custom_fields.none}}|{{nope}}"
-	r.Notify(before, Notifications{Templates: []Template{{Event: NotifyCompleted, Channel: ChannelSMS, Text: text, Enabled: true}}}, tenAM)
+	r.Notify(before, Notifications{Templates: []Template{{Event: NotifyCompleted, Channel: ChannelSMS, Text: text, Enabled: true}}}, "", tenAM)
 	want := "Jo Smith|Smith|O-9|1|10:00 AM-11:00 AM|Ann|North|Dec 25, 2026|10:00 AM|7||"
 	// A variable that has no value says nothing.
 	if got := r.Notifications[0].Text; got != want {

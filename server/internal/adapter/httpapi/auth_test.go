@@ -422,7 +422,7 @@ func TestTheTrackingPageIsOpenAndGivesOnlyWhatIsChosen(t *testing.T) {
 
 	// Settings that are not valid are refused; the logo must be a web address.
 	page := func(extra string) string {
-		return `{"logoUrl":"","hideDriverName":false,"phone":"","hideAddress":false,"etaPadding":0,"expireHours":0,"hideAddressHours":0,"driverWithin":0,"etaSource":"planned","orderTitle":"","orderFields":[],"gallery":"off","showNotes":false` + extra + `}`
+		return `{"logoUrl":"","baseUrl":"","hideDriverName":false,"phone":"","hideAddress":false,"etaPadding":0,"expireHours":0,"hideAddressHours":0,"driverWithin":0,"etaSource":"planned","orderTitle":"","orderFields":[],"gallery":"off","showNotes":false` + extra + `}`
 	}
 	boss.do("PUT", "/directory/tracking-page", strings.Replace(page(""), `"logoUrl":""`, `"logoUrl":"javascript:alert(1)"`, 1), 409)
 	boss.do("PUT", "/directory/tracking-page", strings.Replace(page(""), `"orderFields":[]`, `"orderFields":["revenue"]`, 1), 409)
@@ -474,5 +474,53 @@ func TestTheTrackingPageIsOpenAndGivesOnlyWhatIsChosen(t *testing.T) {
 	gone := anonymous.do("GET", "/track/WEB-1", "", 200)
 	if gone["status"] != "done" || gone["expired"] != true || gone["address"] != "" || gone["driver"] != "" {
 		t.Fatalf("expired: %v", gone)
+	}
+}
+
+func TestACustomerRatesTheDeliveryAndTheOfficeReadsIt(t *testing.T) {
+	anonymous, _ := newServer(t, httpapi.Config{})
+	boss := anonymous.logIn("boss", "boss password")
+	id := boss.do("POST", "/routes", `{"name":"Rated","date":"2026-12-07","startMinutes":540}`, 201)["id"].(string)
+	boss.do("PATCH", "/routes/"+id, `{"driver":"Driver 0001","vehicle":"Vehicle 0001","contract":"Contract 0001"}`, 200)
+	added := boss.do("POST", "/routes/"+id+"/stops", `{"alias":"Jo","address":"1 Main St","lat":29.8,"lng":-95.4}`, 201)
+	stop := jsonNumber(added["destinations"].([]any)[1].(map[string]any)["id"])
+	boss.do("PATCH", "/routes/"+id+"/stops/"+stop, `{"trackingNumber":"RATE-1","customerName":"Jo Smith"}`, 200)
+	boss.do("POST", "/routes/"+id+"/dispatch", "", 200)
+
+	page := anonymous.do("GET", "/track/RATE-1/survey", "", 200)
+	if page["available"] != false || page["question"] != "How satisfied are you with the delivery?" || page["score"] != 0.0 {
+		t.Fatalf("not delivered: %v", page)
+	}
+	anonymous.do("PUT", "/track/RATE-1/survey", `{"score":5,"comment":"Great"}`, 409)
+	anonymous.do("GET", "/track/NOPE/survey", "", 404)
+	anonymous.do("PUT", "/track/NOPE/survey", `{"score":5,"comment":""}`, 404)
+
+	boss.do("PUT", "/directory/survey", `{"question":"Did we do well?","logoUrl":"","color":"blue"}`, 409)
+	boss.do("PUT", "/directory/survey", `{"question":"Did we do well?","logoUrl":"","color":"#a0b1c2"}`, 200)
+	defer boss.do("PUT", "/directory/survey", `{"question":"","logoUrl":"","color":""}`, 200)
+
+	boss.do("PUT", "/routes/"+id+"/stops/"+stop+"/visit", `{"status":"done","arrivedAt":600}`, 200)
+	anonymous.do("PUT", "/track/RATE-1/survey", `{"score":6,"comment":""}`, 400)
+	anonymous.do("PUT", "/track/RATE-1/survey", `{"score":0,"comment":""}`, 400)
+	if got := anonymous.do("PUT", "/track/rate-1/survey", `{"score":2,"comment":"  Late  "}`, 200); got["score"] != 2.0 || got["comment"] != "Late" || got["available"] != true || got["question"] != "Did we do well?" || got["color"] != "#a0b1c2" {
+		t.Fatalf("rated: %v", got)
+	}
+	anonymous.do("PUT", "/track/RATE-1/survey", `{"score":4,"comment":"Better"}`, 200)
+	if got := anonymous.do("GET", "/track/RATE-1/survey", "", 200); got["score"] != 4.0 || got["comment"] != "Better" {
+		t.Fatalf("the last word stays: %v", got)
+	}
+
+	rated := boss.doList("GET", "/ratings?from=2026-12-07&to=2026-12-07", "", 200)
+	if len(rated) != 1 || rated[0]["score"] != 4.0 || rated[0]["driver"] != "Driver 0001" || rated[0]["customer"] != "Jo Smith" || rated[0]["routeId"] != id || rated[0]["number"] != "RATE-1" {
+		t.Fatalf("ratings: %v", rated)
+	}
+	if none := boss.doList("GET", "/ratings?from=2026-12-08&to=2026-12-09", "", 200); len(none) != 0 {
+		t.Fatalf("other days: %v", none)
+	}
+	// Ratings are the office's: not the page's, not the shared link's, not the driver's.
+	anonymous.do("GET", "/ratings?from=2026-12-07&to=2026-12-07", "", 401)
+	anonymous.logIn("ann", "ann password").do("GET", "/ratings?from=2026-12-07&to=2026-12-07", "", 403)
+	if strings.Contains(string(anonymous.send("GET", "/track/RATE-1", "", 200)), "Better") {
+		t.Fatal("the tracking page gives the comment back")
 	}
 }

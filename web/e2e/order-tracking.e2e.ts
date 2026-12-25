@@ -4,7 +4,7 @@ import { API } from './auth'
 import { backdoor, dialog, expect, getRoute, getSchedule, inDays, makeRoute, newTag, openEditor, openStop, test, visit } from './fixtures'
 
 const DEFAULTS = {
-  logoUrl: '', hideDriverName: false, phone: '', hideAddress: false, etaPadding: 0, expireHours: 0, hideAddressHours: 0, driverWithin: 0,
+  logoUrl: '', baseUrl: '', hideDriverName: false, phone: '', hideAddress: false, etaPadding: 0, expireHours: 0, hideAddressHours: 0, driverWithin: 0,
   etaSource: 'planned', orderTitle: '', orderFields: [] as string[], gallery: 'off', showNotes: false,
 }
 /** One transparent pixel: a picture that is a picture. */

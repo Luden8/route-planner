@@ -37,7 +37,7 @@ export const VARIABLES = [
   'order_no', 'tracking_number', 'invoice_no', 'reference_no', 'sequence_no',
   'weight', 'cost', 'cube', 'pieces', 'revenue',
   'arrival_time_formatted', 'arrival_date_formatted', 'projected_eta_time_formatted', 'time_window_start', 'time_window_end',
-  'now_date', 'now_time_formatted', 'driver_name', 'route_name',
+  'now_date', 'now_time_formatted', 'driver_name', 'route_name', 'tracking_link', 'driver_rating_short_link',
 ] as const
 
 export const MAX_TEXT = 1000

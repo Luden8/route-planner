@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   CUSTOM_FIELD_PREFIX, GALLERY_MODES, MAX_ORDER_TITLE, MAX_TRACKING_PHONE, ORDER_FIELDS, orderFieldLabel, useStore,
   type TrackingPageSettings,
@@ -68,14 +68,17 @@ export function TrackingSettings() {
   const saved = directory.trackingPage
   const [draft, setDraft] = useState<TrackingPageSettings>(saved)
   const [fields, setFields] = useState(false)
+  // What the server kept, such as an address without its last slash, takes the place of what was typed.
+  useEffect(() => setDraft(saved), [saved])
   const set = <K extends keyof TrackingPageSettings>(key: K, value: TrackingPageSettings[K]) => setDraft((d) => ({ ...d, [key]: value }))
   const changed = JSON.stringify(draft) !== JSON.stringify(saved)
+  const badBase = draft.baseUrl.trim() !== '' && !/^https?:\/\/[^\s/]+/i.test(draft.baseUrl.trim())
   const badLogo = draft.logoUrl.trim() !== '' && !/^https?:\/\/[^\s/]+/i.test(draft.logoUrl.trim())
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="primary" disabled={!changed || badLogo} onClick={() => setTrackingPage({ ...draft, logoUrl: draft.logoUrl.trim(), phone: draft.phone.trim(), orderTitle: draft.orderTitle.trim() })}>
+        <Button variant="primary" disabled={!changed || badLogo || badBase} onClick={() => setTrackingPage({ ...draft, logoUrl: draft.logoUrl.trim(), baseUrl: draft.baseUrl.trim(), phone: draft.phone.trim(), orderTitle: draft.orderTitle.trim() })}>
           Save Tracking Page
         </Button>
         {changed && <Button onClick={() => setDraft(saved)}>Discard Changes</Button>}
@@ -83,6 +86,18 @@ export function TrackingSettings() {
           Open Your Customer Portal <ExternalLink className="size-4" />
         </a>
       </div>
+
+      <Block title="Page Address">
+        <div className="max-w-xl">
+          <Field label="Address of the Pages for Customers">
+            <input aria-label="Address of the Pages for Customers" className={inputClass} maxLength={500} placeholder="https://track.example.com" value={draft.baseUrl} onChange={(e) => set('baseUrl', e.target.value)} />
+          </Field>
+          {badBase && <p role="alert" className="mt-1 text-red-700">The address is a web address that begins with http:// or https://.</p>}
+          <p className="mt-1 text-slate-500">
+            The links <code>{'{{tracking_link}}'}</code> and <code>{'{{driver_rating_short_link}}'}</code> in a message begin with it. Empty leaves them as a path.
+          </p>
+        </div>
+      </Block>
 
       <Block title="Logo">
         <div className="max-w-xl">

@@ -39,6 +39,8 @@ type Directory struct {
 	Notifications Notifications
 	// TrackingPage is how the order tracking page looks.
 	TrackingPage TrackingPage
+	// Survey is how the page where customers rate a delivery looks.
+	Survey Survey
 }
 
 type Depot struct {

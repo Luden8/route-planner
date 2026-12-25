@@ -1,7 +1,7 @@
 // Calls of api/openapi.yaml.
 import { request } from '@/shared/api'
 import type { RouteEdit } from '../model/rules'
-import type { ActivityEvent, RecurrenceInput, Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DriverAlerts, GeofenceSettings, NotificationRecord, NotificationSettings, TrackedOrder, TrackingPageSettings, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
+import type { ActivityEvent, RecurrenceInput, Contact, NewContact, NewOrder, NewTerritory, Order, Territory, Depot, Destination, Directory, DriverAlerts, GeofenceSettings, NotificationRecord, NotificationSettings, RatingRecord, SurveyPage, SurveySettings, TrackedOrder, TrackingPageSettings, DirectoryKind, Fix, LiveRoute, Insertion, Place, PlannedRoute, Profile, ProofKind, Route, RouteEvent, RouteStatus, ServiceRule, Vehicle, VisitStatus } from '../model/types'
 
 export type RoutePatch = Omit<RouteEdit, 'destinations'>
 /** `after` puts the stop right after another one and keeps the order. */
@@ -95,6 +95,10 @@ export const api = {
   setGeofences: (settings: GeofenceSettings) => request<Directory>('PUT', '/directory/geofences', settings),
   setNotifications: (settings: NotificationSettings) => request<Directory>('PUT', '/directory/notifications', settings),
   setTrackingPage: (settings: TrackingPageSettings) => request<Directory>('PUT', '/directory/tracking-page', settings),
+  setSurvey: (settings: SurveySettings) => request<Directory>('PUT', '/directory/survey', settings),
+  ratings: (from: string, to: string) => request<RatingRecord[]>('GET', `/ratings?from=${from}&to=${to}`),
+  ratingPage: (number: string) => request<SurveyPage>('GET', `/track/${encodeURIComponent(number)}/survey`),
+  rate: (number: string, score: number, comment: string) => request<SurveyPage>('PUT', `/track/${encodeURIComponent(number)}/survey`, { score, comment }),
   /** Open to anybody who has the number. */
   tracked: (number: string) => request<TrackedOrder>('GET', `/track/${encodeURIComponent(number)}`),
   trackedPhotoUrl: (number: string, proofId: number) => `/api/v1/track/${encodeURIComponent(number)}/photos/${proofId}`,

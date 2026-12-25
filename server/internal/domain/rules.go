@@ -186,6 +186,7 @@ func (r Route) Copy(id, createdAt string) Route {
 	for i := range r.Destinations {
 		r.Destinations[i].Notes = []Note{}
 		r.Destinations[i].Proofs = []Proof{}
+		r.Destinations[i].Rating = nil
 	}
 	return r
 }
