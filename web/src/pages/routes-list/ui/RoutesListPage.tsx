@@ -130,27 +130,27 @@ export function RoutesListPage() {
             />
           )}
         </Popover>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
           {toggle('Toggle metrics', showMetrics, () => setShowMetrics((v) => !v), <Gauge className="size-5" />)}
           {toggle('Toggle timeline', showTimeline, () => { seedShown(); setShowTimeline((v) => !v) }, <ChartGantt className="size-5" />)}
           {toggle('Toggle map', showMap, () => { seedShown(); setShowMap((v) => !v) }, <MapIcon className="size-5" />)}
           {toggle('Toggle metrics panel', showPanel, () => setShowPanel((v) => !v), <PanelRight className="size-5" />)}
           <Button variant="ghost" aria-label="Log out" title="Log out" onClick={() => void session.logout().then(() => window.location.reload())}><LogOut className="size-4" /></Button>
-          <a href="#/live" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Radio className="size-4" />Live</a>
-          <a href="#/contacts" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><BookUser className="size-4" />Address Book</a>
-          <a href="#/orders" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><PackageCheck className="size-4" />Orders</a>
-          <a href="#/territories" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Hexagon className="size-4" />Territories</a>
-          <a href="#/avoidance-zones" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Ban className="size-4" />Avoidance Zones</a>
-          <a href="#/profiles" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><SlidersHorizontal className="size-4" />Profiles</a>
-          <a href="#/service-rules" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Timer className="size-4" />Service Rules</a>
-          <a href="#/operations" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Activity className="size-4" />Operations</a>
-          <a href="#/insights" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><ChartColumn className="size-4" />Insights</a>
-          <a href="#/incidents" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><TriangleAlert className="size-4" />Incidents</a>
-          <a href="#/notifications" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Bell className="size-4" />Notifications</a>
-          <a href="#/ratings" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Star className="size-4" />Ratings</a>
-          <a href="#/assignments" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><UserCog className="size-4" />Assignments</a>
-          <a href="#/templates" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><CalendarClock className="size-4" />Route Templates</a>
-          <a href="#/team" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Users className="size-4" />Team</a>
+          <a href="#/live" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Radio className="size-4" />Live</a>
+          <a href="#/contacts" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><BookUser className="size-4" />Address Book</a>
+          <a href="#/orders" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><PackageCheck className="size-4" />Orders</a>
+          <a href="#/territories" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Hexagon className="size-4" />Territories</a>
+          <a href="#/avoidance-zones" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Ban className="size-4" />Avoidance Zones</a>
+          <a href="#/profiles" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><SlidersHorizontal className="size-4" />Profiles</a>
+          <a href="#/service-rules" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Timer className="size-4" />Service Rules</a>
+          <a href="#/operations" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Activity className="size-4" />Operations</a>
+          <a href="#/insights" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><ChartColumn className="size-4" />Insights</a>
+          <a href="#/incidents" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><TriangleAlert className="size-4" />Incidents</a>
+          <a href="#/notifications" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Bell className="size-4" />Notifications</a>
+          <a href="#/ratings" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Star className="size-4" />Ratings</a>
+          <a href="#/assignments" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><UserCog className="size-4" />Assignments</a>
+          <a href="#/templates" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><CalendarClock className="size-4" />Route Templates</a>
+          <a href="#/team" className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-white"><Users className="size-4" />Team</a>
           <Button className="px-4 py-2" onClick={() => setImporting(true)}><Upload className="size-4" />Import</Button>
           <Button variant="primary" className="px-4 py-2" onClick={() => setDialog({ kind: 'create', ids: [] })}>
             Plan New Route
